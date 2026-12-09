@@ -1362,7 +1362,7 @@ button { color: inherit; cursor: pointer; }
   }
 }
 
-/* HEADER — RESTORE SINGLE LINE WORDMARK */
+/* HEADER — BRAND WORDMARK */
 
 .header-brand {
   display: flex;
@@ -1378,15 +1378,10 @@ button { color: inherit; cursor: pointer; }
   height: 43px;
 }
 
-.header-wordmark {
+.header-brand .brand-wordmark {
   display: inline-block;
-  white-space: nowrap;
-  color: #e8f7f7;
-  font-family: "Space Grotesk", sans-serif;
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: 2px;
-  line-height: 1;
+  width: 170px;
+  flex: 0 0 170px;
 }
 
 @media (max-width: 600px) {
@@ -1400,9 +1395,9 @@ button { color: inherit; cursor: pointer; }
     height: 31px;
   }
 
-  .header-wordmark {
-    font-size: 12px;
-    letter-spacing: 1px;
+  .header-brand .brand-wordmark {
+    width: 125px;
+    flex-basis: 125px;
   }
 }
 
@@ -1413,8 +1408,8 @@ button { color: inherit; cursor: pointer; }
     height: 27px;
   }
 
-  .header-wordmark {
-    font-size: 10px;
-    letter-spacing: .6px;
+  .header-brand .brand-wordmark {
+    width: 108px;
+    flex-basis: 108px;
   }
 }
