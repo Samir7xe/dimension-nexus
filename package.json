@@ -1,22 +1,30 @@
+
 {
   "name": "dimension-nexus",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "prisma generate && next build",
     "start": "next start",
     "lint": "next lint"
   },
   "dependencies": {
+    "@prisma/adapter-pg": "^7.10.0",
+    "@prisma/client": "^7.10.0",
+    "dotenv": "^17.2.0",
     "next": "15.5.29",
+    "pg": "^8.16.0",
     "react": "19.1.8",
     "react-dom": "19.1.8"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "@types/pg": "^8.15.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "prisma": "^7.10.0",
     "typescript": "^5.0.0"
   }
 }
