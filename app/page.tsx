@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -12,15 +11,14 @@ const languages: { code: Language; label: string }[] = [
   { code: "ES", label: "Español" },
   { code: "FR", label: "Français" },
   { code: "AR", label: "العربية" },
-  { code: "中文", label: "中文" }
+  { code: "中文", label: "中文" },
 ];
 
 const translations: Record<Language, Record<string, string>> = {
   EN: {
     tagline: "Innovating Beyond Dimensions.",
     intro: "Independent technology. Connected possibilities.",
-    description:
-      "Discover digital products, applications, and emerging technology experiences — brought together in one connected ecosystem.",
+    description: "Discover digital products, applications, and emerging technology experiences — brought together in one connected ecosystem.",
     explore: "Explore Products",
     vision: "Discover Our Vision",
     products: "Products & Apps",
@@ -40,19 +38,16 @@ const translations: Record<Language, Record<string, string>> = {
     coming: "Coming Soon",
     view: "View Product",
     aboutTitle: "One Vision. Multiple Dimensions.",
-    aboutText:
-      "DIMENSION NEXUS is an independent technology initiative focused on creating useful digital products, applications, and thoughtful technology experiences.",
-    updatesText:
-      "Product announcements, release notes, and important platform updates will appear here.",
+    aboutText: "DIMENSION NEXUS is an independent technology initiative focused on creating useful digital products, applications, and thoughtful technology experiences.",
+    updatesText: "Product announcements, release notes, and important platform updates will appear here.",
     footer: "Innovating Beyond Dimensions.",
     menu: "Explore DIMENSION NEXUS",
-    close: "Close menu"
+    close: "Close menu",
   },
   "বাংলা": {
-    tagline: "সীমাহীন উদ্ভাবনের পথে।",
+    tagline: "Innovating Beyond Dimensions.",
     intro: "স্বাধীন প্রযুক্তি। সংযুক্ত সম্ভাবনা।",
-    description:
-      "ডিজিটাল প্রোডাক্ট, অ্যাপ্লিকেশন এবং নতুন প্রযুক্তির অভিজ্ঞতা—সবকিছু একটি সংযুক্ত ইকোসিস্টেমে।",
+    description: "ডিজিটাল প্রোডাক্ট, অ্যাপ্লিকেশন এবং নতুন প্রযুক্তির অভিজ্ঞতা—সবকিছু একটি সংযুক্ত ইকোসিস্টেমে।",
     explore: "প্রোডাক্ট দেখুন",
     vision: "আমাদের লক্ষ্য জানুন",
     products: "প্রোডাক্ট ও অ্যাপ",
@@ -72,19 +67,16 @@ const translations: Record<Language, Record<string, string>> = {
     coming: "শীঘ্রই আসছে",
     view: "প্রোডাক্ট দেখুন",
     aboutTitle: "একটি লক্ষ্য। অসংখ্য সম্ভাবনা।",
-    aboutText:
-      "DIMENSION NEXUS একটি স্বাধীন প্রযুক্তি উদ্যোগ। আমাদের লক্ষ্য উপকারী ডিজিটাল প্রোডাক্ট, অ্যাপ্লিকেশন ও অর্থবহ প্রযুক্তির অভিজ্ঞতা তৈরি করা।",
-    updatesText:
-      "নতুন প্রোডাক্ট, রিলিজ নোট এবং গুরুত্বপূর্ণ আপডেট এখানে প্রকাশ করা হবে।",
-    footer: "সীমাহীন উদ্ভাবনের পথে।",
+    aboutText: "DIMENSION NEXUS একটি স্বাধীন প্রযুক্তি উদ্যোগ। আমাদের লক্ষ্য উপকারী ডিজিটাল প্রোডাক্ট, অ্যাপ্লিকেশন ও অর্থবহ প্রযুক্তির অভিজ্ঞতা তৈরি করা।",
+    updatesText: "নতুন প্রোডাক্ট, রিলিজ নোট এবং গুরুত্বপূর্ণ আপডেট এখানে প্রকাশ করা হবে।",
+    footer: "Innovating Beyond Dimensions.",
     menu: "DIMENSION NEXUS ঘুরে দেখুন",
-    close: "মেনু বন্ধ করুন"
+    close: "মেনু বন্ধ করুন",
   },
   "हिन्दी": {
     tagline: "आयामों से आगे नवाचार।",
     intro: "स्वतंत्र तकनीक। जुड़ी हुई संभावनाएँ।",
-    description:
-      "डिजिटल उत्पादों, एप्लिकेशन और नई तकनीकी अनुभवों को एक ही इकोसिस्टम में खोजें।",
+    description: "डिजिटल उत्पादों, एप्लिकेशन और नई तकनीकी अनुभवों को एक ही इकोसिस्टम में खोजें।",
     explore: "उत्पाद देखें",
     vision: "हमारा दृष्टिकोण",
     products: "उत्पाद और ऐप्स",
@@ -104,18 +96,16 @@ const translations: Record<Language, Record<string, string>> = {
     coming: "जल्द आ रहा है",
     view: "उत्पाद देखें",
     aboutTitle: "एक दृष्टि। अनेक संभावनाएँ।",
-    aboutText:
-      "DIMENSION NEXUS एक स्वतंत्र तकनीकी पहल है, जिसका उद्देश्य उपयोगी डिजिटल उत्पाद और तकनीकी अनुभव बनाना है।",
+    aboutText: "DIMENSION NEXUS एक स्वतंत्र तकनीकी पहल है, जिसका उद्देश्य उपयोगी डिजिटल उत्पाद और तकनीकी अनुभव बनाना है।",
     updatesText: "नई घोषणाएँ और अपडेट यहाँ प्रकाशित किए जाएँगे।",
     footer: "आयामों से आगे नवाचार।",
     menu: "DIMENSION NEXUS देखें",
-    close: "मेनू बंद करें"
+    close: "मेनू बंद करें",
   },
   ES: {
     tagline: "Innovando más allá de las dimensiones.",
     intro: "Tecnología independiente. Posibilidades conectadas.",
-    description:
-      "Descubre productos digitales, aplicaciones y nuevas experiencias tecnológicas en un ecosistema conectado.",
+    description: "Descubre productos digitales, aplicaciones y nuevas experiencias tecnológicas en un ecosistema conectado.",
     explore: "Explorar productos",
     vision: "Descubre nuestra visión",
     products: "Productos y aplicaciones",
@@ -135,18 +125,16 @@ const translations: Record<Language, Record<string, string>> = {
     coming: "Próximamente",
     view: "Ver producto",
     aboutTitle: "Una visión. Múltiples dimensiones.",
-    aboutText:
-      "DIMENSION NEXUS es una iniciativa tecnológica independiente centrada en crear productos digitales útiles.",
+    aboutText: "DIMENSION NEXUS es una iniciativa tecnológica independiente centrada en crear productos digitales útiles.",
     updatesText: "Aquí aparecerán anuncios y actualizaciones.",
     footer: "Innovando más allá de las dimensiones.",
     menu: "Explorar DIMENSION NEXUS",
-    close: "Cerrar menú"
+    close: "Cerrar menú",
   },
   FR: {
     tagline: "Innover au-delà des dimensions.",
     intro: "Technologie indépendante. Possibilités connectées.",
-    description:
-      "Découvrez des produits numériques, des applications et de nouvelles expériences technologiques.",
+    description: "Découvrez des produits numériques, des applications et de nouvelles expériences technologiques.",
     explore: "Explorer les produits",
     vision: "Découvrir notre vision",
     products: "Produits et applications",
@@ -166,18 +154,16 @@ const translations: Record<Language, Record<string, string>> = {
     coming: "Bientôt disponible",
     view: "Voir le produit",
     aboutTitle: "Une vision. Plusieurs dimensions.",
-    aboutText:
-      "DIMENSION NEXUS est une initiative technologique indépendante qui crée des produits numériques utiles.",
+    aboutText: "DIMENSION NEXUS est une initiative technologique indépendante qui crée des produits numériques utiles.",
     updatesText: "Les annonces et mises à jour seront publiées ici.",
     footer: "Innover au-delà des dimensions.",
     menu: "Explorer DIMENSION NEXUS",
-    close: "Fermer le menu"
+    close: "Fermer le menu",
   },
   AR: {
     tagline: "ابتكار يتجاوز الأبعاد.",
     intro: "تقنية مستقلة. إمكانيات مترابطة.",
-    description:
-      "اكتشف المنتجات الرقمية والتطبيقات والتجارب التقنية الجديدة ضمن نظام متكامل.",
+    description: "اكتشف المنتجات الرقمية والتطبيقات والتجارب التقنية الجديدة ضمن نظام متكامل.",
     explore: "استكشف المنتجات",
     vision: "اكتشف رؤيتنا",
     products: "المنتجات والتطبيقات",
@@ -197,18 +183,16 @@ const translations: Record<Language, Record<string, string>> = {
     coming: "قريباً",
     view: "عرض المنتج",
     aboutTitle: "رؤية واحدة. أبعاد متعددة.",
-    aboutText:
-      "DIMENSION NEXUS مبادرة تقنية مستقلة تهدف إلى إنشاء منتجات رقمية وتجارب تقنية مفيدة.",
+    aboutText: "DIMENSION NEXUS مبادرة تقنية مستقلة تهدف إلى إنشاء منتجات رقمية وتجارب تقنية مفيدة.",
     updatesText: "ستظهر هنا الإعلانات والتحديثات الجديدة.",
     footer: "ابتكار يتجاوز الأبعاد.",
     menu: "استكشف DIMENSION NEXUS",
-    close: "إغلاق القائمة"
+    close: "إغلاق القائمة",
   },
   "中文": {
     tagline: "创新，超越维度。",
     intro: "独立科技，连接无限可能。",
-    description:
-      "探索数字产品、应用程序和新兴科技体验，汇聚于一个互联生态系统。",
+    description: "探索数字产品、应用程序和新兴科技体验，汇聚于一个互联生态系统。",
     explore: "探索产品",
     vision: "了解我们的愿景",
     products: "产品与应用",
@@ -228,19 +212,18 @@ const translations: Record<Language, Record<string, string>> = {
     coming: "即将推出",
     view: "查看产品",
     aboutTitle: "一个愿景，多重维度。",
-    aboutText:
-      "DIMENSION NEXUS 是一个独立科技项目，专注于打造实用的数字产品与技术体验。",
+    aboutText: "DIMENSION NEXUS 是一个独立科技项目，专注于打造实用的数字产品与技术体验。",
     updatesText: "产品公告和重要更新将在这里发布。",
     footer: "创新，超越维度。",
     menu: "探索 DIMENSION NEXUS",
-    close: "关闭菜单"
-  }
+    close: "关闭菜单",
+  },
 };
 
 function BrandMark({ large = false }: { large?: boolean }) {
   return (
     <span className={`brand-mark ${large ? "brand-mark-large" : ""}`}>
-      <svg viewBox="0 0 100 100" aria-label="DIMENSION NEXUS logo">
+      <svg viewBox="0 0 100 100" role="img" aria-label="DIMENSION NEXUS logo">
         <defs>
           <linearGradient id="dimensionLogoGradient" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stopColor="#35d9f2" />
@@ -275,7 +258,7 @@ const navigation = [
   { key: "privacy", href: "/privacy" },
   { key: "terms", href: "/terms" },
   { key: "cookie", href: "/cookies" },
-  { key: "security", href: "/security" }
+  { key: "security", href: "/security" },
 ];
 
 export default function Home() {
@@ -290,7 +273,7 @@ export default function Home() {
   const isRTL = language === "AR";
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setIntroVisible(false), 2400);
+    const timer = window.setTimeout(() => setIntroVisible(false), 3200);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -333,7 +316,9 @@ export default function Home() {
         <div className="intro-screen" aria-label="DIMENSION NEXUS introduction">
           <div className="intro-glow" />
           <div className="intro-brand">
-            <BrandMark large />
+            <div className="intro-logo-reveal">
+              <BrandMark large />
+            </div>
             <div className="intro-wordmark">
               <span>DIMENSION</span>
               <b>NEXUS</b>
@@ -425,10 +410,15 @@ export default function Home() {
         <div className="hero-brand-stage">
           <div className="hero-brand-copy">
             <span className="hero-overline">{t.intro}</span>
-            <h1 className="hero-company-name">
-              DIMENSION
-              <span>NEXUS</span>
-            </h1>
+
+            <div className="hero-brand-lockup">
+              <BrandMark large />
+              <h1 className="hero-company-name">
+                DIMENSION
+                <span>NEXUS</span>
+              </h1>
+            </div>
+
             <p className="hero-tagline">{t.tagline}</p>
             <p className="hero-description">{t.description}</p>
 
@@ -482,7 +472,9 @@ export default function Home() {
               <span className="featured-orbit featured-orbit-one" />
               <span className="featured-orbit featured-orbit-two" />
               <div className="featured-app-icon">RF</div>
-              <span className="featured-visual-label">REAL FRIENDS. REAL CONNECTIONS.</span>
+              <span className="featured-visual-label">
+                REAL FRIENDS. REAL CONNECTIONS.
+              </span>
             </div>
 
             <a
