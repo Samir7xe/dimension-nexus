@@ -234,11 +234,13 @@ button { color: inherit; cursor: pointer; }
   align-items: center;
   justify-content: space-between;
   gap: 22px;
-  position: relative;
-  z-index: 50;
-  border-bottom: 1px solid var(--line);
-  background: rgba(4,19,27,.82);
-  backdrop-filter: blur(18px);
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  background: rgba(4, 19, 27, .92);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(169, 220, 220, .10);
 }
 
 .header-left,.header-right {
