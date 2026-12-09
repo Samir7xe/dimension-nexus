@@ -1,4 +1,3 @@
-
 import React from "react";
 
 type BrandWordmarkProps = {
@@ -12,7 +11,9 @@ export default function BrandWordmark({
 }: BrandWordmarkProps) {
   return (
     <span
-      className={`brand-wordmark ${compact ? "brand-wordmark-compact" : ""} ${className}`}
+      className={`brand-wordmark ${
+        compact ? "brand-wordmark-compact" : ""
+      } ${className}`}
     >
       <svg
         viewBox="0 0 390 112"
