@@ -1634,3 +1634,57 @@ button { color: inherit; cursor: pointer; }
     padding: 0 11px;
   }
 }
+
+/* PRODUCT LIST RESPONSIVE GRID */
+
+.product-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+}
+
+.product-detail-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.product-detail-card p {
+  flex-grow: 1;
+}
+
+.product-details-actions {
+  width: 100%;
+}
+
+.product-action-button {
+  min-height: 40px;
+  padding: 0 15px;
+  border: 1px solid rgba(91, 218, 225, .42);
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #c9faff;
+  text-decoration: none;
+  transition: .2s ease;
+}
+
+.product-action-button:hover {
+  color: #031c25;
+  background: var(--cyan);
+  border-color: var(--cyan);
+}
+
+@media (max-width: 900px) {
+  .product-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .product-list {
+    grid-template-columns: 1fr;
+  }
+}
