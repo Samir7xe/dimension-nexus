@@ -1434,3 +1434,203 @@ button { color: inherit; cursor: pointer; }
     flex-basis: 108px;
   }
 }
+
+/* =====================================
+   DIMENSION NEXUS - HERO BUTTONS
+===================================== */
+
+.hero-brand-stage {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.hero-brand-copy {
+  max-width: 850px;
+}
+
+.hero-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.button-secondary {
+  min-height: 54px;
+  padding: 0 22px;
+  border: 1px solid rgba(91, 218, 225, .42);
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 39, 51, .55);
+  color: #c1d7d9;
+  font-size: 12px;
+  font-weight: 700;
+  transition: .2s ease;
+}
+
+.button-secondary:hover {
+  color: #e8ffff;
+  border-color: var(--cyan);
+  background: rgba(15, 72, 83, .72);
+  transform: translateY(-3px);
+}
+
+/* =====================================
+   SCROLL DOWN CUE
+===================================== */
+
+.scroll-cue {
+  position: fixed;
+  z-index: 50;
+  left: 50%;
+  bottom: 26px;
+  width: 48px;
+  height: 48px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(91, 218, 225, .65);
+  border-radius: 50%;
+  color: #dffeff;
+  background: rgba(4, 24, 35, .90);
+  box-shadow: 0 0 24px rgba(35, 205, 207, .20);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  animation: cueIn .35s ease both,
+             cueFloat 1.5s .35s ease-in-out infinite;
+}
+
+.scroll-cue span {
+  font-size: 25px;
+  line-height: 1;
+}
+
+@keyframes cueIn {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes cueFloat {
+  0%, 100% {
+    margin-bottom: 0;
+  }
+  50% {
+    margin-bottom: 5px;
+  }
+}
+
+/* =====================================
+   PRODUCT SEE MORE BUTTON
+===================================== */
+
+.product-see-more {
+  min-height: 40px;
+  width: fit-content;
+  margin-top: 13px;
+  padding: 0 15px;
+  border: 1px solid rgba(91, 218, 225, .42);
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #c9faff;
+  font-size: 11px;
+  font-weight: 750;
+  transition: .2s ease;
+  text-decoration: none;
+}
+
+.product-see-more:hover {
+  color: #031c25;
+  background: var(--cyan);
+  border-color: var(--cyan);
+}
+
+/* =====================================
+   PRODUCT DETAILS PAGE
+===================================== */
+
+.product-details-page {
+  min-height: 100vh;
+}
+
+.product-details-content {
+  width: min(850px, 90%);
+  margin: 20px auto 80px;
+  padding: clamp(24px, 5vw, 48px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(7, 28, 39, .72);
+}
+
+.product-details-content h2 {
+  color: #e8fbfc;
+  margin: 28px 0 12px;
+  font-size: 20px;
+}
+
+.product-details-content h2:first-child {
+  margin-top: 0;
+}
+
+.product-details-content p,
+.product-details-content li {
+  color: #a9c2c7;
+  line-height: 1.9;
+  font-size: 14px;
+}
+
+.product-details-content ul {
+  padding-left: 22px;
+}
+
+.product-details-content li {
+  margin: 9px 0;
+}
+
+.product-details-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 30px;
+}
+
+/* =====================================
+   MOBILE RESPONSIVE
+===================================== */
+
+@media (max-width: 600px) {
+  .hero-actions {
+    flex-direction: row !important;
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+
+  .button-primary,
+  .button-secondary {
+    min-height: 48px;
+    padding: 0 14px;
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 370px) {
+  .hero-actions {
+    flex-direction: row !important;
+    gap: 8px;
+  }
+
+  .button-primary,
+  .button-secondary {
+    padding: 0 11px;
+  }
+}
