@@ -27,4 +27,8 @@
     "prisma": "^7.10.0",
     "typescript": "^5.0.0"
   }
-}
+  ,
+"trustedDependencies": [
+  "prisma",
+  "@prisma/engines"
+]}
