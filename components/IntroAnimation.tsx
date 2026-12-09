@@ -1,4 +1,3 @@
-
 "use client";
 
 import React from "react";
@@ -29,7 +28,7 @@ export default function IntroAnimation({
       <div className="intro-animation-glow" />
 
       <div className="intro-animation-particles" aria-hidden="true">
-        {Array.from({ length: 18 }, (_, index) => (
+        {Array.from({ length: 28 }, (_, index) => (
           <span
             key={index}
             className={`intro-particle particle-${index + 1}`}
