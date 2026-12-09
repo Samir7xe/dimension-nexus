@@ -246,6 +246,7 @@ export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
   const [introVisible, setIntroVisible] = useState(true);
+  const [showScrollCue, setShowScrollCue] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const languageRef = useRef<HTMLDivElement>(null);
 
@@ -273,6 +274,33 @@ export default function Home() {
       document.removeEventListener("keydown", handleEscape);
     };
   }, []);
+  
+  useEffect(() => {
+  if (introVisible) return;
+
+  let dismissed = false;
+
+  const hideCue = () => {
+    dismissed = true;
+    setShowScrollCue(false);
+  };
+
+  window.addEventListener("scroll", hideCue, {
+    once: true,
+    passive: true,
+  });
+
+  const timer = window.setTimeout(() => {
+    if (!dismissed) {
+      setShowScrollCue(true);
+    }
+  }, 500);
+
+  return () => {
+    window.clearTimeout(timer);
+    window.removeEventListener("scroll", hideCue);
+  };
+}, [introVisible]);
 
   function closeMenu() {
     setMenuOpen(false);
@@ -361,20 +389,22 @@ export default function Home() {
               <a href="/about" className="button-secondary">{t.vision}</a>
             </div>
           </div>
-
-          <div className="hero-main-logo" aria-label="DIMENSION NEXUS emblem">
-            <div className="logo-orbit logo-orbit-one" />
-            <div className="logo-orbit logo-orbit-two" />
-            <div className="logo-orbit logo-orbit-three" />
-            <div className="logo-glass"><BrandMark large /></div>
-            <span className="logo-star logo-star-one">✦</span>
-            <span className="logo-star logo-star-two">✧</span>
-            <span className="logo-caption logo-caption-one">CREATE</span>
-            <span className="logo-caption logo-caption-two">CONNECT</span>
-          </div>
         </div>
       </section>
-
+{showScrollCue && (
+  <button
+    className="scroll-cue"
+    type="button"
+    aria-label="Scroll to Products and Apps"
+    onClick={() =>
+      document.getElementById("products")?.scrollIntoView({
+        behavior: "smooth",
+      })
+    }
+  >
+    <span>↓</span>
+  </button>
+)}
       <section className="products-section" id="products">
         <div className="section-heading">
           <div>
@@ -415,6 +445,12 @@ export default function Home() {
             <a href="https://real-friend-finder-samir.onrender.com" target="_blank" rel="noreferrer" className="product-action">
               {t.play}
             </a>
+            <a
+  href="/products/real-friend-finder"
+  className="product-see-more"
+>
+  See More <span>↗</span>
+</a>
           </article>
 
           <article className="product-card">
@@ -436,6 +472,12 @@ export default function Home() {
                 : "An AI platform currently being developed."}
             </p>
             <span className="product-action product-action-disabled">{t.coming}</span>
+            <a
+  href="/products/dimensions-ai"
+  className="product-see-more"
+>
+  See More <span>↗</span>
+</a>
           </article>
 
           <article className="product-card">
@@ -455,6 +497,12 @@ export default function Home() {
                 : "A planned ecosystem bringing AI tools and workflows together."}
             </p>
             <span className="product-action product-action-disabled">{t.coming}</span>
+            <a
+  href="/products/nexora"
+  className="product-see-more"
+>
+  See More <span>↗</span>
+</a>
           </article>
         </div>
       </section>
