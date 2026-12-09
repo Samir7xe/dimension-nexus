@@ -2,6 +2,7 @@
 import { cookies } from "next/headers";
 import { createHmac, timingSafeEqual } from "crypto";
 import { redirect } from "next/navigation";
+import ProductManager from "./product-manager";
 
 const COOKIE = "dimension_admin_session";
 const EMAIL_COOKIE = "dimension_admin_email";
@@ -487,6 +488,8 @@ export default async function AdminPage({
           Authentication successful.
           Admin workspace is ready.
         </p>
+
+        <ProductManager />
 
         <form action={logout}>
           <button type="submit" style={styles.button}>
