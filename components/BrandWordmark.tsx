@@ -18,6 +18,7 @@ export default function BrandWordmark({
         viewBox="0 0 390 112"
         role="img"
         aria-label="DIMENSION NEXUS"
+        xmlns="http://www.w3.org/2000/svg"
       >
         <defs>
           <linearGradient
@@ -37,6 +38,7 @@ export default function BrandWordmark({
           x="3"
           y="31"
           fill="#e8f7f7"
+          fontFamily="Arial, sans-serif"
           fontSize="22"
           fontWeight="400"
           letterSpacing="8.2"
