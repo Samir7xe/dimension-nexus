@@ -1,3 +1,4 @@
+
 "use client";
 
 import React from "react";
@@ -25,10 +26,12 @@ export default function IntroAnimation({
         }
       }}
     >
+      {/* Background glow */}
       <div className="intro-animation-glow" />
 
+      {/* Floating particles */}
       <div className="intro-animation-particles" aria-hidden="true">
-        {Array.from({ length: 28 }, (_, index) => (
+        {Array.from({ length: 18 }, (_, index) => (
           <span
             key={index}
             className={`intro-particle particle-${index + 1}`}
@@ -36,16 +39,22 @@ export default function IntroAnimation({
         ))}
       </div>
 
+      {/* Moving light trails */}
       <div className="intro-light-trail trail-one" />
       <div className="intro-light-trail trail-two" />
       <div className="intro-light-trail trail-three" />
 
+      {/* Light flare */}
       <div className="intro-flare" />
 
+      {/* Brand reveal */}
       <div className="intro-animation-brand">
         <div className="intro-emblem-reveal">
           <div className="intro-emblem-aura" />
-          <BrandLogo size={150} className="intro-emblem" />
+          <BrandLogo
+            size={150}
+            className="intro-emblem"
+          />
         </div>
 
         <div className="intro-wordmark-reveal">
