@@ -1,3 +1,4 @@
+
 import React from "react";
 
 type BrandWordmarkProps = {
@@ -11,51 +12,86 @@ export default function BrandWordmark({
 }: BrandWordmarkProps) {
   return (
     <span
-      className={`brand-wordmark ${
-        compact ? "brand-wordmark-compact" : ""
-      } ${className}`}
+      className={`brand-wordmark ${compact ? "brand-wordmark-compact" : ""} ${className}`}
+      style={{ display: "inline-block", width: "100%" }}
     >
       <svg
-        viewBox="0 0 390 112"
+        viewBox="0 0 840 200"
+        width="100%"
         role="img"
         aria-label="DIMENSION NEXUS"
         xmlns="http://www.w3.org/2000/svg"
+        preserveAspectRatio="none"
       >
         <defs>
-          <linearGradient
-            id="dnWordGradient"
-            x1="0"
-            y1="0"
-            x2="1"
-            y2="0"
-          >
-            <stop offset="0%" stopColor="#39def2" />
-            <stop offset="52%" stopColor="#168fbd" />
-            <stop offset="100%" stopColor="#4ce3a0" />
+          <linearGradient id="dnN" x1="0" y1="0" x2="155" y2="0" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#00D5E8" />
+            <stop offset="100%" stopColor="#079DEB" />
+          </linearGradient>
+          <linearGradient id="dnE" x1="170" y1="0" x2="325" y2="0" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#08D7E5" />
+            <stop offset="100%" stopColor="#087DCE" />
+          </linearGradient>
+          <linearGradient id="dnX" x1="330" y1="0" x2="515" y2="0" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#087ED0" />
+            <stop offset="100%" stopColor="#08D5D8" />
+          </linearGradient>
+          <linearGradient id="dnU" x1="515" y1="0" x2="680" y2="0" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#08D8D4" />
+            <stop offset="100%" stopColor="#00D99A" />
+          </linearGradient>
+          <linearGradient id="dnS" x1="680" y1="0" x2="840" y2="0" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#00D99B" />
+            <stop offset="100%" stopColor="#08D5D5" />
           </linearGradient>
         </defs>
 
+        {/* DIMENSION */}
         <text
-          x="3"
-          y="31"
-          fill="#e8f7f7"
-          fontFamily="Arial, sans-serif"
-          fontSize="22"
-          fontWeight="400"
-          letterSpacing="8.2"
+          x="420"
+          y="65"
+          textAnchor="middle"
+          fill="#F4F5F7"
+          fontFamily="Arial, Helvetica, sans-serif"
+          fontSize="58"
+          fontWeight="300"
+          letterSpacing="13"
+          textLength="810"
+          lengthAdjust="spacingAndGlyphs"
         >
           DIMENSION
         </text>
 
-        <g fill="url(#dnWordGradient)">
-          <path d="M4 49 H31 C50 49 62 61 62 80 C62 99 50 111 31 111 H4 Z M17 62 V98 H30 C42 98 49 91 49 80 C49 69 42 62 30 62 Z" />
-          <path d="M72 49 H86 V111 H72 Z" />
-          <path d="M97 111 V49 H112 L139 85 V49 H153 V111 H139 L111 75 V111 Z" />
-          <path d="M164 49 H211 V62 H178 V73 H207 V86 H178 V98 H212 V111 H164 Z" />
-          <path d="M222 49 H238 L268 88 V49 H282 V111 H267 L236 72 V111 H222 Z" />
-          <path d="M293 49 H307 L322 70 L338 49 H355 L331 80 L356 111 H339 L322 90 L306 111 H289 L313 80 Z" />
-          <path d="M364 49 H389 V62 H378 V98 H389 V111 H364 V98 H365 V62 H364 Z" />
-        </g>
+        {/* N */}
+        <path
+          fill="url(#dnN)"
+          fillRule="evenodd"
+          d="M5 87 H36 L149 197 H116 Z M5 87 H35 V197 H5 Z M119 87 H149 V197 H119 Z"
+        />
+
+        {/* E */}
+        <path
+          fill="url(#dnE)"
+          d="M178 87 H323 L305 116 H178 Z M178 128 H307 L290 155 H178 Z M178 168 H323 L305 197 H178 Z M178 87 H208 V197 H178 Z"
+        />
+
+        {/* X */}
+        <path
+          fill="url(#dnX)"
+          d="M334 87 H382 L512 197 H464 Z M465 87 H513 L382 197 H334 Z"
+        />
+
+        {/* U */}
+        <path
+          fill="url(#dnU)"
+          d="M525 87 H555 V150 C555 166 566 177 584 177 H612 C630 177 641 166 641 150 V87 H671 V151 C671 181 649 197 614 197 H582 C547 197 525 181 525 151 Z"
+        />
+
+        {/* S */}
+        <path
+          fill="url(#dnS)"
+          d="M835 87 H730 C701 87 687 102 687 125 C687 147 701 158 727 163 L794 176 C802 178 805 182 805 187 C805 194 799 197 789 197 H680 L698 168 H785 C793 168 798 165 798 160 C798 155 794 152 785 150 L720 138 C692 133 680 120 680 105 C680 93 688 87 704 87 H835 Z"
+        />
       </svg>
     </span>
   );
