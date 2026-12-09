@@ -338,9 +338,11 @@ export default function Home() {
         </div>
 
         <a className="header-brand" href="/" aria-label="DIMENSION NEXUS Home">
-          <BrandMark />
-          <BrandWordmark compact />
-        </a>
+  <BrandMark />
+  <span className="header-wordmark">
+    DIMENSION NEXUS
+  </span>
+</a>
 
         <div className="header-right" ref={languageRef}>
           <button className="language-button" onClick={() => setLanguageOpen(value => !value)} aria-expanded={languageOpen}>
