@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import IntroAnimation from "@/components/IntroAnimation";
+import BrandLogo from "@/components/BrandLogo";
 
 type Language = "EN" | "বাংলা" | "हिन्दी" | "ES" | "FR" | "AR" | "中文";
 
@@ -215,30 +216,10 @@ const translations: Record<Language, Record<string, string>> = {
   },
 };
 
-/* Code-generated D emblem with four-point sparkle cutout */
 function BrandMark({ large = false }: { large?: boolean }) {
   return (
     <span className={`brand-mark ${large ? "brand-mark-large" : ""}`}>
-      <svg viewBox="0 0 120 120" role="img" aria-label="DIMENSION NEXUS emblem">
-        <defs>
-          <linearGradient id="dnMarkGradient" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#38dff5" />
-            <stop offset="48%" stopColor="#168fbd" />
-            <stop offset="100%" stopColor="#48e3a0" />
-          </linearGradient>
-          <mask id="dnMarkMask">
-            <rect width="120" height="120" fill="white" />
-            <path d="M60 35 L67 52 L84 60 L67 68 L60 85 L53 68 L36 60 L53 52 Z" fill="black" />
-          </mask>
-        </defs>
-        <path
-          d="M13 9 H58 C91 9 111 29 111 60 C111 91 91 111 58 111 H13 Z
-             M35 31 V89 H57 C77 89 89 78 89 60 C89 42 77 31 57 31 Z"
-          fill="url(#dnMarkGradient)"
-          fillRule="evenodd"
-          mask="url(#dnMarkMask)"
-        />
-      </svg>
+      <BrandLogo size={120} title="DIMENSION NEXUS emblem" />
     </span>
   );
 }
