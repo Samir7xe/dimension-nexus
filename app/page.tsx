@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -259,6 +260,8 @@ const navigation = [
   { key: "terms", href: "/terms" },
   { key: "cookie", href: "/cookies" },
   { key: "security", href: "/security" },
+  { label: "Downloads", href: "/downloads" },
+  { label: "Support", href: "/support" },
 ];
 
 export default function Home() {
@@ -358,7 +361,7 @@ export default function Home() {
 
                 {navigation.map((item) => (
                   <a key={item.href} href={item.href} onClick={closeMenu}>
-                    {t[item.key]}
+                    {"label" in item ? item.label : t[item.key]}
                     <span>↗</span>
                   </a>
                 ))}
@@ -632,6 +635,8 @@ export default function Home() {
             <a href="/terms">{t.terms}</a>
             <a href="/cookies">{t.cookie}</a>
             <a href="/security">{t.security}</a>
+            <a href="/downloads">Downloads</a>
+            <a href="/support">Support</a>
           </div>
         </div>
         <div className="footer-bottom">
