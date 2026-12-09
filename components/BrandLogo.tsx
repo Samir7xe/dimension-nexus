@@ -1,3 +1,4 @@
+
 import React from "react";
 
 type BrandLogoProps = {
@@ -9,7 +10,7 @@ type BrandLogoProps = {
 export default function BrandLogo({
   size = 64,
   className = "",
-  title = "Dimension Nexus",
+  title = "Dimension Nexus emblem",
 }: BrandLogoProps) {
   return (
     <svg
@@ -25,11 +26,11 @@ export default function BrandLogo({
     >
       <defs>
         <linearGradient
-          id="brandMarkGradient"
+          id="dimensionNexusEmblemGradient"
           x1="8"
           y1="8"
-          x2="150"
-          y2="150"
+          x2="152"
+          y2="152"
           gradientUnits="userSpaceOnUse"
         >
           <stop offset="0" stopColor="#08E4D4" />
@@ -39,6 +40,9 @@ export default function BrandLogo({
       </defs>
 
       <path
+        fill="url(#dimensionNexusEmblemGradient)"
+        fillRule="evenodd"
+        clipRule="evenodd"
         d="
           M 8 8
           H 78
@@ -54,9 +58,6 @@ export default function BrandLogo({
           C 64 68 75 55 80 27
           Z
         "
-        fill="url(#brandMarkGradient)"
-        fillRule="evenodd"
-        clipRule="evenodd"
       />
     </svg>
   );
