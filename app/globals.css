@@ -1361,3 +1361,60 @@ button { color: inherit; cursor: pointer; }
     animation-delay: 0ms !important;
   }
 }
+
+/* HEADER — RESTORE SINGLE LINE WORDMARK */
+
+.header-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  white-space: nowrap;
+}
+
+.header-brand .brand-mark {
+  flex: 0 0 43px;
+  width: 43px;
+  height: 43px;
+}
+
+.header-wordmark {
+  display: inline-block;
+  white-space: nowrap;
+  color: #e8f7f7;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  line-height: 1;
+}
+
+@media (max-width: 600px) {
+  .header-brand {
+    gap: 6px;
+  }
+
+  .header-brand .brand-mark {
+    flex: 0 0 31px;
+    width: 31px;
+    height: 31px;
+  }
+
+  .header-wordmark {
+    font-size: 12px;
+    letter-spacing: 1px;
+  }
+}
+
+@media (max-width: 370px) {
+  .header-brand .brand-mark {
+    flex-basis: 27px;
+    width: 27px;
+    height: 27px;
+  }
+
+  .header-wordmark {
+    font-size: 10px;
+    letter-spacing: .6px;
+  }
+}
