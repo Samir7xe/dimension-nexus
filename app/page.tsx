@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import IntroAnimation from "@/components/IntroAnimation";
 
 type Language = "EN" | "বাংলা" | "हिन्दी" | "ES" | "FR" | "AR" | "中文";
 
@@ -295,11 +296,6 @@ export default function Home() {
   const isRTL = language === "AR";
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setIntroVisible(false), 3600);
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  useEffect(() => {
     function handlePointerDown(event: PointerEvent) {
       const target = event.target as Node;
       if (menuRef.current && !menuRef.current.contains(target)) setMenuOpen(false);
@@ -328,22 +324,7 @@ export default function Home() {
   return (
     <main className={isRTL ? "site-shell rtl-site" : "site-shell"}>
       {introVisible && (
-        <div className="intro-screen" aria-label="DIMENSION NEXUS introduction">
-          <div className="intro-glow" />
-          <div className="intro-brand">
-            <div className="intro-logo-reveal">
-              <BrandMark large />
-            </div>
-            <div className="intro-vector-wordmark">
-              <BrandWordmark />
-            </div>
-            <p>INNOVATING BEYOND DIMENSIONS</p>
-          </div>
-          <div className="intro-progress"><span /></div>
-          <div className="intro-particles" aria-hidden="true">
-            {Array.from({ length: 18 }).map((_, i) => <i key={i} style={{ "--i": i } as React.CSSProperties} />)}
-          </div>
-        </div>
+        <IntroAnimation onComplete={() => setIntroVisible(false)} />
       )}
 
       <header className="site-header">
