@@ -23,7 +23,6 @@ const translations: Record<Language, Record<string, string>> = {
     explore: "Explore Products",
     vision: "Discover Our Vision",
     products: "Products & Apps",
-    featured: "Featured Product",
     updates: "What's New",
     about: "About Us",
     help: "Help Center",
@@ -52,7 +51,6 @@ const translations: Record<Language, Record<string, string>> = {
     explore: "প্রোডাক্ট দেখুন",
     vision: "আমাদের লক্ষ্য জানুন",
     products: "প্রোডাক্ট ও অ্যাপ",
-    featured: "বিশেষ প্রোডাক্ট",
     updates: "নতুন আপডেট",
     about: "আমাদের সম্পর্কে",
     help: "সহায়তা কেন্দ্র",
@@ -81,7 +79,6 @@ const translations: Record<Language, Record<string, string>> = {
     explore: "उत्पाद देखें",
     vision: "हमारा दृष्टिकोण",
     products: "उत्पाद और ऐप्स",
-    featured: "विशेष उत्पाद",
     updates: "नया क्या है",
     about: "हमारे बारे में",
     help: "सहायता केंद्र",
@@ -110,7 +107,6 @@ const translations: Record<Language, Record<string, string>> = {
     explore: "Explorar productos",
     vision: "Descubre nuestra visión",
     products: "Productos y aplicaciones",
-    featured: "Producto destacado",
     updates: "Novedades",
     about: "Sobre nosotros",
     help: "Centro de ayuda",
@@ -139,7 +135,6 @@ const translations: Record<Language, Record<string, string>> = {
     explore: "Explorer les produits",
     vision: "Découvrir notre vision",
     products: "Produits et applications",
-    featured: "Produit à la une",
     updates: "Actualités",
     about: "À propos",
     help: "Centre d'aide",
@@ -168,7 +163,6 @@ const translations: Record<Language, Record<string, string>> = {
     explore: "استكشف المنتجات",
     vision: "اكتشف رؤيتنا",
     products: "المنتجات والتطبيقات",
-    featured: "منتج مميز",
     updates: "آخر الأخبار",
     about: "من نحن",
     help: "مركز المساعدة",
@@ -197,7 +191,6 @@ const translations: Record<Language, Record<string, string>> = {
     explore: "探索产品",
     vision: "了解我们的愿景",
     products: "产品与应用",
-    featured: "精选产品",
     updates: "最新动态",
     about: "关于我们",
     help: "帮助中心",
@@ -221,30 +214,56 @@ const translations: Record<Language, Record<string, string>> = {
   },
 };
 
+/* Code-generated D emblem with four-point sparkle cutout */
 function BrandMark({ large = false }: { large?: boolean }) {
   return (
     <span className={`brand-mark ${large ? "brand-mark-large" : ""}`}>
-      <svg viewBox="0 0 100 100" role="img" aria-label="DIMENSION NEXUS logo">
+      <svg viewBox="0 0 120 120" role="img" aria-label="DIMENSION NEXUS emblem">
         <defs>
-          <linearGradient id="dimensionLogoGradient" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#35d9f2" />
-            <stop offset="55%" stopColor="#16b9b0" />
-            <stop offset="100%" stopColor="#55e39a" />
+          <linearGradient id="dnMarkGradient" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#38dff5" />
+            <stop offset="48%" stopColor="#168fbd" />
+            <stop offset="100%" stopColor="#48e3a0" />
           </linearGradient>
-          <mask id="dimensionSparkCutout">
-            <rect width="100" height="100" fill="white" />
-            <path
-              d="M50 29 L56 44 L71 50 L56 56 L50 71 L44 56 L29 50 L44 44 Z"
-              fill="black"
-            />
+          <mask id="dnMarkMask">
+            <rect width="120" height="120" fill="white" />
+            <path d="M60 35 L67 52 L84 60 L67 68 L60 85 L53 68 L36 60 L53 52 Z" fill="black" />
           </mask>
         </defs>
         <path
-          d="M13 9 H48 C76 9 92 26 92 50 S76 91 48 91 H13 Z M34 29 V71 H48 C62 71 70 63 70 50 S62 29 48 29 Z"
-          fill="url(#dimensionLogoGradient)"
+          d="M13 9 H58 C91 9 111 29 111 60 C111 91 91 111 58 111 H13 Z
+             M35 31 V89 H57 C77 89 89 78 89 60 C89 42 77 31 57 31 Z"
+          fill="url(#dnMarkGradient)"
           fillRule="evenodd"
-          mask="url(#dimensionSparkCutout)"
+          mask="url(#dnMarkMask)"
         />
+      </svg>
+    </span>
+  );
+}
+
+/* Custom vector wordmark */
+function BrandWordmark({ compact = false }: { compact?: boolean }) {
+  return (
+    <span className={`brand-wordmark ${compact ? "brand-wordmark-compact" : ""}`}>
+      <svg viewBox="0 0 390 112" role="img" aria-label="DIMENSION NEXUS">
+        <defs>
+          <linearGradient id="dnWordGradient" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#39def2" />
+            <stop offset="52%" stopColor="#168fbd" />
+            <stop offset="100%" stopColor="#4ce3a0" />
+          </linearGradient>
+        </defs>
+        <text x="3" y="31" fill="#e8f7f7" fontSize="22" fontWeight="400" letterSpacing="8.2">DIMENSION</text>
+        <g fill="url(#dnWordGradient)">
+          <path d="M4 49 H31 C50 49 62 61 62 80 C62 99 50 111 31 111 H4 Z M17 62 V98 H30 C42 98 49 91 49 80 C49 69 42 62 30 62 Z" />
+          <path d="M72 49 H86 V111 H72 Z" />
+          <path d="M97 111 V49 H112 L139 85 V49 H153 V111 H139 L111 75 V111 Z" />
+          <path d="M164 49 H211 V62 H178 V73 H207 V86 H178 V98 H212 V111 H164 Z" />
+          <path d="M222 49 H238 L268 88 V49 H282 V111 H267 L236 72 V111 H222 Z" />
+          <path d="M293 49 H307 L322 70 L338 49 H355 L331 80 L356 111 H339 L322 90 L306 111 H289 L313 80 Z" />
+          <path d="M364 49 H389 V62 H378 V98 H389 V111 H364 V98 H365 V62 H364 Z" />
+        </g>
       </svg>
     </span>
   );
@@ -276,21 +295,15 @@ export default function Home() {
   const isRTL = language === "AR";
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setIntroVisible(false), 3200);
+    const timer = window.setTimeout(() => setIntroVisible(false), 3600);
     return () => window.clearTimeout(timer);
   }, []);
 
   useEffect(() => {
     function handlePointerDown(event: PointerEvent) {
       const target = event.target as Node;
-
-      if (menuRef.current && !menuRef.current.contains(target)) {
-        setMenuOpen(false);
-      }
-
-      if (languageRef.current && !languageRef.current.contains(target)) {
-        setLanguageOpen(false);
-      }
+      if (menuRef.current && !menuRef.current.contains(target)) setMenuOpen(false);
+      if (languageRef.current && !languageRef.current.contains(target)) setLanguageOpen(false);
     }
 
     function handleEscape(event: KeyboardEvent) {
@@ -302,7 +315,6 @@ export default function Home() {
 
     document.addEventListener("pointerdown", handlePointerDown);
     document.addEventListener("keydown", handleEscape);
-
     return () => {
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("keydown", handleEscape);
@@ -322,14 +334,14 @@ export default function Home() {
             <div className="intro-logo-reveal">
               <BrandMark large />
             </div>
-            <div className="intro-wordmark">
-              <span>DIMENSION</span>
-              <b>NEXUS</b>
+            <div className="intro-vector-wordmark">
+              <BrandWordmark />
             </div>
-            <p>Innovating Beyond Dimensions.</p>
+            <p>INNOVATING BEYOND DIMENSIONS</p>
           </div>
-          <div className="intro-progress">
-            <span />
+          <div className="intro-progress"><span /></div>
+          <div className="intro-particles" aria-hidden="true">
+            {Array.from({ length: 18 }).map((_, i) => <i key={i} style={{ "--i": i } as React.CSSProperties} />)}
           </div>
         </div>
       )}
@@ -340,26 +352,19 @@ export default function Home() {
             className={`menu-toggle ${menuOpen ? "menu-toggle-active" : ""}`}
             aria-label={menuOpen ? t.close : "Open navigation"}
             aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((value) => !value)}
+            onClick={() => setMenuOpen(value => !value)}
           >
-            <span />
-            <span />
-            <span />
+            <span /><span /><span />
           </button>
 
           {menuOpen && (
             <div className="menu-backdrop" onClick={closeMenu}>
-              <nav
-                className="menu-panel"
-                aria-label="Main navigation"
-                onClick={(event) => event.stopPropagation()}
-              >
+              <nav className="menu-panel" aria-label="Main navigation" onClick={event => event.stopPropagation()}>
                 <div className="menu-heading">
                   <BrandMark />
                   <span>{t.menu}</span>
                 </div>
-
-                {navigation.map((item) => (
+                {navigation.map(item => (
                   <a key={item.href} href={item.href} onClick={closeMenu}>
                     {"label" in item ? item.label : t[item.key]}
                     <span>↗</span>
@@ -372,24 +377,16 @@ export default function Home() {
 
         <a className="header-brand" href="/" aria-label="DIMENSION NEXUS Home">
           <BrandMark />
-          <span className="header-wordmark">
-            DIMENSION <b>NEXUS</b>
-          </span>
+          <BrandWordmark compact />
         </a>
 
         <div className="header-right" ref={languageRef}>
-          <button
-            className="language-button"
-            onClick={() => setLanguageOpen((value) => !value)}
-            aria-expanded={languageOpen}
-          >
-            {language}
-            <span className="language-chevron">⌄</span>
+          <button className="language-button" onClick={() => setLanguageOpen(value => !value)} aria-expanded={languageOpen}>
+            {language}<span className="language-chevron">⌄</span>
           </button>
-
           {languageOpen && (
             <div className="language-menu">
-              {languages.map((item) => (
+              {languages.map(item => (
                 <button
                   key={item.code}
                   className={language === item.code ? "language-selected" : ""}
@@ -409,30 +406,21 @@ export default function Home() {
 
       <section className="hero-section" id="home">
         <div className="hero-background-glow" />
-
         <div className="hero-brand-stage">
           <div className="hero-brand-copy">
             <span className="hero-overline">{t.intro}</span>
 
             <div className="hero-brand-lockup">
               <BrandMark large />
-              <h1 className="hero-company-name">
-                DIMENSION
-                <span>NEXUS</span>
-              </h1>
+              <BrandWordmark />
             </div>
 
             <p className="hero-tagline">{t.tagline}</p>
             <p className="hero-description">{t.description}</p>
 
             <div className="hero-actions">
-              <a href="/products" className="button-primary">
-                {t.explore}
-                <span>↗</span>
-              </a>
-              <a href="/about" className="button-secondary">
-                {t.vision}
-              </a>
+              <a href="/products" className="button-primary">{t.explore}</a>
+              <a href="/about" className="button-secondary">{t.vision}</a>
             </div>
           </div>
 
@@ -440,87 +428,19 @@ export default function Home() {
             <div className="logo-orbit logo-orbit-one" />
             <div className="logo-orbit logo-orbit-two" />
             <div className="logo-orbit logo-orbit-three" />
-            <div className="logo-glass">
-              <BrandMark large />
-            </div>
+            <div className="logo-glass"><BrandMark large /></div>
             <span className="logo-star logo-star-one">✦</span>
             <span className="logo-star logo-star-two">✧</span>
             <span className="logo-caption logo-caption-one">CREATE</span>
             <span className="logo-caption logo-caption-two">CONNECT</span>
           </div>
         </div>
-
-        <div className="hero-bottom-line">
-          <span>INDEPENDENT TECHNOLOGY</span>
-          <span className="hero-bottom-center">DIMENSION NEXUS ✦</span>
-          <span>EST. 2026</span>
-        </div>
-      </section>
-
-      <section className="featured-section" id="featured">
-        <div className="section-heading">
-          <div>
-            <span className="section-eyebrow">01 / FEATURED EXPERIENCE</span>
-            <h2>{t.featured}</h2>
-          </div>
-          <a href="/products" className="text-link">
-            {t.products} <span>↗</span>
-          </a>
-        </div>
-
-        <article className="featured-product">
-          <div className="featured-visual">
-            <div className="featured-visual-glow" />
-            <div className="featured-visual-pattern">
-              <span className="featured-orbit featured-orbit-one" />
-              <span className="featured-orbit featured-orbit-two" />
-              <div className="featured-app-icon">RF</div>
-              <span className="featured-visual-label">
-                REAL FRIENDS. REAL CONNECTIONS.
-              </span>
-            </div>
-
-            <a
-              className="featured-play-button"
-              href="https://real-friend-finder-samir.onrender.com"
-              target="_blank"
-              rel="noreferrer"
-              aria-label={t.play}
-            >
-              <span>▶</span>
-            </a>
-          </div>
-
-          <div className="featured-info">
-            <div className="product-meta">
-              <span>WEB APPLICATION</span>
-              <span className="available-status">
-                <i />
-                {t.available}
-              </span>
-            </div>
-            <h3>Real Friend Finder</h3>
-            <p>
-              {language === "বাংলা"
-                ? "বন্ধুরা আপনাকে কতটা ভালো চেনে, তা মজার কুইজের মাধ্যমে আবিষ্কার করুন।"
-                : "Discover how well your friends know you through a fun and interactive friendship quiz."}
-            </p>
-            <a
-              href="https://real-friend-finder-samir.onrender.com"
-              target="_blank"
-              rel="noreferrer"
-              className="featured-cta"
-            >
-              {t.play} <span>↗</span>
-            </a>
-          </div>
-        </article>
       </section>
 
       <section className="products-section" id="products">
         <div className="section-heading">
           <div>
-            <span className="section-eyebrow">02 / THE ECOSYSTEM</span>
+            <span className="section-eyebrow">01 / THE ECOSYSTEM</span>
             <h2>{t.products}</h2>
           </div>
           <p className="section-description">
@@ -533,7 +453,18 @@ export default function Home() {
         <div className="product-grid">
           <article className="product-card">
             <div className="product-card-top">
-              <div className="product-icon product-icon-rf">RF</div>
+              <div className="product-icon product-icon-rf">
+                <svg viewBox="0 0 64 64" aria-label="Real Friend Finder icon">
+                  <defs>
+                    <linearGradient id="rffIconGradient" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stopColor="#45e4d1" />
+                      <stop offset="100%" stopColor="#168fbd" />
+                    </linearGradient>
+                  </defs>
+                  <path d="M32 8 L38 22 L53 28 L38 34 L32 49 L26 34 L11 28 L26 22 Z" fill="url(#rffIconGradient)" />
+                  <circle cx="32" cy="28" r="4" fill="#08232d" />
+                </svg>
+              </div>
               <span className="product-badge badge-available">{t.available}</span>
             </div>
             <span className="product-category">WEB APPLICATION</span>
@@ -543,19 +474,20 @@ export default function Home() {
                 ? "বন্ধুত্বের মজার কুইজ ও অভিজ্ঞতা।"
                 : "A fun friendship quiz and interactive experience."}
             </p>
-            <a
-              href="https://real-friend-finder-samir.onrender.com"
-              target="_blank"
-              rel="noreferrer"
-              className="product-action"
-            >
-              {t.play} <span>↗</span>
+            <a href="https://real-friend-finder-samir.onrender.com" target="_blank" rel="noreferrer" className="product-action">
+              {t.play}
             </a>
           </article>
 
           <article className="product-card">
             <div className="product-card-top">
-              <div className="product-icon product-icon-ai">AI</div>
+              <div className="product-icon product-icon-ai">
+                <svg viewBox="0 0 64 64" aria-label="Dimensions AI icon">
+                  <path d="M32 7 L52 19 V45 L32 57 L12 45 V19 Z" fill="none" stroke="#5cd9f0" strokeWidth="2.5" />
+                  <circle cx="32" cy="32" r="10" fill="none" stroke="#5cd9f0" strokeWidth="2.5" />
+                  <path d="M32 17 V22 M32 42 V47 M17 32 H22 M42 32 H47" stroke="#5cd9f0" strokeWidth="2.5" />
+                </svg>
+              </div>
               <span className="product-badge badge-development">{t.development}</span>
             </div>
             <span className="product-category">AI PLATFORM</span>
@@ -565,14 +497,16 @@ export default function Home() {
                 ? "একটি উন্নত AI প্ল্যাটফর্ম তৈরির কাজ চলছে।"
                 : "An AI platform currently being developed."}
             </p>
-            <span className="product-action product-action-disabled">
-              {t.coming}
-            </span>
+            <span className="product-action product-action-disabled">{t.coming}</span>
           </article>
 
           <article className="product-card">
             <div className="product-card-top">
-              <div className="product-icon product-icon-nx">NX</div>
+              <div className="product-icon product-icon-nx">
+                <svg viewBox="0 0 64 64" aria-label="NEXORA icon">
+                  <path d="M12 48 V16 L32 39 V16 M39 48 L52 16 M52 16 L59 48" fill="none" stroke="#7ce5a7" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </div>
               <span className="product-badge badge-planned">{t.planned}</span>
             </div>
             <span className="product-category">AI ECOSYSTEM</span>
@@ -582,9 +516,7 @@ export default function Home() {
                 ? "বিভিন্ন AI টুল ও ওয়ার্কফ্লো নিয়ে পরিকল্পিত ইকোসিস্টেম।"
                 : "A planned ecosystem bringing AI tools and workflows together."}
             </p>
-            <span className="product-action product-action-disabled">
-              {t.coming}
-            </span>
+            <span className="product-action product-action-disabled">{t.coming}</span>
           </article>
         </div>
       </section>
@@ -595,23 +527,19 @@ export default function Home() {
           <BrandMark large />
         </div>
         <div className="about-copy">
-          <span className="section-eyebrow">03 / OUR PHILOSOPHY</span>
+          <span className="section-eyebrow">02 / OUR PHILOSOPHY</span>
           <h2>{t.aboutTitle}</h2>
           <p>{t.aboutText}</p>
-          <a href="/about" className="text-link">
-            {t.about} <span>↗</span>
-          </a>
+          <a href="/about" className="text-link">{t.about}</a>
         </div>
       </section>
 
       <section className="updates-section" id="updates">
         <div>
-          <span className="section-eyebrow">04 / LATEST UPDATES</span>
+          <span className="section-eyebrow">03 / LATEST UPDATES</span>
           <h2>{t.updates}</h2>
           <p>{t.updatesText}</p>
-          <a href="/updates" className="text-link">
-            {t.view} <span>↗</span>
-          </a>
+          <a href="/updates" className="text-link">{t.view}</a>
         </div>
         <div className="updates-symbol">✦</div>
       </section>
@@ -620,9 +548,7 @@ export default function Home() {
         <div className="footer-main">
           <a href="/" className="footer-brand">
             <BrandMark />
-            <span>
-              DIMENSION <b>NEXUS</b>
-            </span>
+            <BrandWordmark compact />
           </a>
           <p>{t.footer}</p>
           <div className="footer-navigation">
