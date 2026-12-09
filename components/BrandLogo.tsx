@@ -1,4 +1,3 @@
-
 import React from "react";
 
 type BrandLogoProps = {
@@ -26,10 +25,10 @@ export default function BrandLogo({
       <defs>
         <linearGradient
           id="dimensionNexusEmblemGradient"
-          x1="8"
-          y1="8"
-          x2="152"
-          y2="152"
+          x1="10"
+          y1="10"
+          x2="150"
+          y2="150"
           gradientUnits="userSpaceOnUse"
         >
           <stop offset="0%" stopColor="#08E4D4" />
@@ -50,10 +49,10 @@ export default function BrandLogo({
           Z
 
           M 80 16
-          C 86 48 101 65 144 80
-          C 101 95 86 112 80 144
-          C 74 112 59 95 16 80
-          C 59 65 74 48 80 16
+          C 88 43 104 63 144 80
+          C 104 97 88 117 80 144
+          C 72 117 56 97 16 80
+          C 56 63 72 43 80 16
           Z
         "
       />
