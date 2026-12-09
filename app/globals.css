@@ -38,7 +38,7 @@ button { color: inherit; cursor: pointer; }
 .site-shell {
   position: relative;
   min-height: 100vh;
-  overflow: hidden;
+  overflow: clip;
   background:
     radial-gradient(ellipse at 90% 12%,rgba(14,106,113,.12),transparent 34%),
     radial-gradient(ellipse at 5% 60%,rgba(17,91,81,.10),transparent 35%),
