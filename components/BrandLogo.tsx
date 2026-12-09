@@ -18,7 +18,6 @@ export default function BrandLogo({
       width={size}
       height={size}
       viewBox="0 0 160 160"
-      fill="none"
       xmlns="http://www.w3.org/2000/svg"
       role="img"
       aria-label={title}
@@ -33,16 +32,15 @@ export default function BrandLogo({
           y2="152"
           gradientUnits="userSpaceOnUse"
         >
-          <stop offset="0" stopColor="#08E4D4" />
-          <stop offset="0.48" stopColor="#078BEA" />
-          <stop offset="1" stopColor="#00E6A8" />
+          <stop offset="0%" stopColor="#08E4D4" />
+          <stop offset="48%" stopColor="#078BEA" />
+          <stop offset="100%" stopColor="#00E6A8" />
         </linearGradient>
       </defs>
 
       <path
         fill="url(#dimensionNexusEmblemGradient)"
         fillRule="evenodd"
-        clipRule="evenodd"
         d="
           M 8 8
           H 78
@@ -51,11 +49,11 @@ export default function BrandLogo({
           H 8
           Z
 
-          M 80 27
-          C 85 55 96 68 130 80
-          C 96 92 85 105 80 133
-          C 75 105 64 92 30 80
-          C 64 68 75 55 80 27
+          M 80 16
+          C 86 48 101 65 144 80
+          C 101 95 86 112 80 144
+          C 74 112 59 95 16 80
+          C 59 65 74 48 80 16
           Z
         "
       />
