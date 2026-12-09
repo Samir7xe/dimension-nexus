@@ -1113,3 +1113,251 @@ button { color: inherit; cursor: pointer; }
     transition-duration: .01ms !important;
   }
 }
+
+/* DIMENSION NEXUS — 5 SECOND INTRO */
+
+.intro-animation {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  isolation: isolate;
+  background: #020b16;
+  animation: introAnimationExit 5s ease forwards;
+}
+
+.intro-animation-glow {
+  position: absolute;
+  width: min(75vw, 520px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(0, 190, 210, .19),
+    rgba(0, 90, 150, .08) 42%,
+    transparent 72%
+  );
+  filter: blur(30px);
+  animation: introGlowPulse 5s ease both;
+}
+
+.intro-animation-particles {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.intro-particle {
+  position: absolute;
+  left: calc((var(--particle-x, 50)) * 1%);
+  top: calc((var(--particle-y, 50)) * 1%);
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #51e9ed;
+  box-shadow: 0 0 12px #16c9e8;
+  opacity: 0;
+  animation: introParticleFloat 3.8s ease-in-out infinite;
+}
+
+.particle-1 { left: 12%; top: 18%; animation-delay: .1s; }
+.particle-2 { left: 25%; top: 72%; animation-delay: .4s; }
+.particle-3 { left: 39%; top: 24%; animation-delay: .7s; }
+.particle-4 { left: 58%; top: 16%; animation-delay: .2s; }
+.particle-5 { left: 77%; top: 30%; animation-delay: .9s; }
+.particle-6 { left: 88%; top: 68%; animation-delay: .5s; }
+.particle-7 { left: 17%; top: 82%; animation-delay: 1s; }
+.particle-8 { left: 69%; top: 84%; animation-delay: .3s; }
+.particle-9 { left: 48%; top: 8%; animation-delay: 1.2s; }
+.particle-10 { left: 92%; top: 14%; animation-delay: .8s; }
+.particle-11 { left: 7%; top: 48%; animation-delay: .6s; }
+.particle-12 { left: 33%; top: 91%; animation-delay: 1.1s; }
+.particle-13 { left: 63%; top: 55%; animation-delay: .2s; }
+.particle-14 { left: 82%; top: 48%; animation-delay: .9s; }
+.particle-15 { left: 45%; top: 78%; animation-delay: .5s; }
+.particle-16 { left: 28%; top: 39%; animation-delay: 1.3s; }
+.particle-17 { left: 73%; top: 10%; animation-delay: .7s; }
+.particle-18 { left: 53%; top: 93%; animation-delay: 1s; }
+
+.intro-light-trail {
+  position: absolute;
+  left: -120%;
+  width: 140%;
+  height: 2px;
+  opacity: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #08bde8,
+    #20f0d0,
+    transparent
+  );
+  box-shadow: 0 0 18px rgba(0, 205, 235, .8);
+  transform: rotate(-17deg);
+}
+
+.trail-one {
+  top: 36%;
+  animation: introTrailMove 1.5s .65s ease-out both;
+}
+
+.trail-two {
+  top: 58%;
+  animation: introTrailMove 1.5s 1s ease-out both;
+}
+
+.trail-three {
+  top: 49%;
+  height: 1px;
+  animation: introTrailMove 1.3s 1.35s ease-out both;
+}
+
+.intro-flare {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: white;
+  box-shadow:
+    0 0 15px 8px rgba(0, 220, 255, .7),
+    0 0 55px 24px rgba(0, 180, 210, .35);
+  opacity: 0;
+  animation: introFlare 1.1s 1.65s ease-out both;
+}
+
+.intro-animation-brand {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(90vw, 540px);
+}
+
+.intro-emblem-reveal {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 180px;
+  height: 180px;
+  opacity: 0;
+  transform: scale(.35) rotate(-18deg);
+  animation: introEmblemReveal 1.15s 1.65s cubic-bezier(.16, 1, .3, 1) forwards;
+}
+
+.intro-emblem-aura {
+  position: absolute;
+  inset: 8px;
+  border: 1px solid rgba(30, 220, 230, .5);
+  border-radius: 32%;
+  box-shadow: 0 0 45px rgba(0, 200, 220, .2);
+  transform: rotate(45deg);
+  animation: introAura 2s 1.8s ease-out both;
+}
+
+.intro-emblem {
+  position: relative;
+  z-index: 1;
+  width: 150px;
+  height: 150px;
+  filter: drop-shadow(0 0 22px rgba(0, 220, 220, .5));
+}
+
+.intro-wordmark-reveal {
+  width: min(390px, 78vw);
+  margin-top: 16px;
+  opacity: 0;
+  transform: translateY(20px);
+  animation: introWordmarkReveal .9s 2.75s ease-out forwards;
+}
+
+.intro-wordmark-reveal .brand-wordmark {
+  width: 100%;
+}
+
+.intro-tagline {
+  margin: 15px 0 0;
+  color: #8dbac4;
+  font-size: 9px;
+  letter-spacing: .34em;
+  text-align: center;
+  opacity: 0;
+  animation: introTaglineReveal .7s 3.35s ease forwards;
+}
+
+@keyframes introParticleFloat {
+  0%, 100% { opacity: 0; transform: translateY(12px) scale(.6); }
+  45% { opacity: .85; }
+  65% { opacity: .5; transform: translateY(-22px) scale(1.2); }
+}
+
+@keyframes introGlowPulse {
+  0% { opacity: 0; transform: scale(.5); }
+  45% { opacity: 1; transform: scale(1.1); }
+  100% { opacity: .65; transform: scale(1); }
+}
+
+@keyframes introTrailMove {
+  0% { left: -120%; opacity: 0; }
+  25% { opacity: 1; }
+  100% { left: 120%; opacity: 0; }
+}
+
+@keyframes introFlare {
+  0% { opacity: 0; transform: scale(.2); }
+  35% { opacity: 1; transform: scale(1.5); }
+  100% { opacity: 0; transform: scale(5); }
+}
+
+@keyframes introEmblemReveal {
+  0% { opacity: 0; transform: scale(.35) rotate(-18deg); }
+  75% { opacity: 1; transform: scale(1.08) rotate(3deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0); }
+}
+
+@keyframes introAura {
+  0% { opacity: 0; transform: rotate(45deg) scale(.5); }
+  55% { opacity: 1; }
+  100% { opacity: .25; transform: rotate(135deg) scale(1.2); }
+}
+
+@keyframes introWordmarkReveal {
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes introTaglineReveal {
+  to { opacity: 1; }
+}
+
+@keyframes introAnimationExit {
+  0%, 86% { opacity: 1; visibility: visible; }
+  100% { opacity: 0; visibility: hidden; pointer-events: none; }
+}
+
+@media (max-width: 480px) {
+  .intro-emblem-reveal {
+    width: 145px;
+    height: 145px;
+  }
+
+  .intro-emblem {
+    width: 120px;
+    height: 120px;
+  }
+
+  .intro-tagline {
+    font-size: 7px;
+    letter-spacing: .22em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro-animation,
+  .intro-animation * {
+    animation-duration: .01ms !important;
+    animation-delay: 0ms !important;
+  }
+}
