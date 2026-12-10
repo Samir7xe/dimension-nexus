@@ -356,7 +356,7 @@ export default async function CategoriesPage({
         </section>
       </main>
 
-      <style jsx>{`
+      <style>{`
         .category-page {
           width: 100%;
           max-width: 1000px;
