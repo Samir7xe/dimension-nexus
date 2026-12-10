@@ -15,36 +15,243 @@ const PRODUCT_TYPES = [
   "DIGITAL_PRODUCT",
 ] as const;
 
-const PUBLISH_STATUSES = [
-  "draft",
-  "published",
-  "archived",
-] as const;
-
-const DOWNLOAD_MODES = [
-  "APK",
-  "PLAY_STORE",
-  "COMING_SOON",
-] as const;
+const PUBLISH_STATUSES = ["draft", "published", "archived"] as const;
+const DOWNLOAD_MODES = ["APK", "PLAY_STORE", "COMING_SOON"] as const;
 
 type ProductType = (typeof PRODUCT_TYPES)[number];
 type PublishStatus = (typeof PUBLISH_STATUSES)[number];
 type DownloadMode = (typeof DOWNLOAD_MODES)[number];
 
-function isValidString(value: unknown, maxLength: number) {
-  return (
-    typeof value === "string" &&
-    value.trim().length <= maxLength
-  );
+type ProductInput = {
+  name: string;
+  slug: string;
+  description: string;
+  shortDescription: string;
+  type: ProductType;
+  publishStatus: PublishStatus;
+  categoryId: string;
+  subcategoryId: string;
+  displayOrder: number;
+  priority: number;
+  isFeatured: boolean;
+  isVisible: boolean;
+  seoTitle: string;
+  seoDescription: string;
+  seoKeywords: string;
+  canonicalUrl: string;
+  downloadMode: DownloadMode | "";
+  apkUrl: string;
+  playStoreUrl: string;
+  comingSoonMessage: string;
+};
+
+function text(value: unknown) {
+  return typeof value === "string" ? value.trim() : "";
 }
 
-function optionalText(value: unknown) {
-  return typeof value === "string" ? value.trim() : "";
+function validLength(value: string, max: number) {
+  return value.length <= max;
+}
+
+function validHttpUrl(value: string) {
+  if (!value) return true;
+
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+function parseProductInput(body: unknown):
+  | { success: true; data: ProductInput }
+  | { success: false; message: string } {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return { success: false, message: "Invalid product data." };
+  }
+
+  const value = body as Record<string, unknown>;
+
+  const name = text(value.name);
+  const slug = text(value.slug).toLowerCase();
+  const description = text(value.description);
+  const shortDescription = text(value.shortDescription);
+  const type = text(value.type) || "DIGITAL_PRODUCT";
+  const publishStatus = text(value.publishStatus) || "draft";
+  const categoryId = text(value.categoryId);
+  const subcategoryId = text(value.subcategoryId);
+  const seoTitle = text(value.seoTitle);
+  const seoDescription = text(value.seoDescription);
+  const seoKeywords = text(value.seoKeywords);
+  const canonicalUrl = text(value.canonicalUrl);
+  const downloadMode = text(value.downloadMode);
+  const apkUrl = text(value.apkUrl);
+  const playStoreUrl = text(value.playStoreUrl);
+  const comingSoonMessage = text(value.comingSoonMessage);
+  const displayOrder = Number(value.displayOrder ?? 0);
+  const priority = Number(value.priority ?? 0);
+
+  if (!name || !validLength(name, 120)) {
+    return {
+      success: false,
+      message: "Product name is required and must be within 120 characters.",
+    };
+  }
+
+  if (
+    !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ||
+    !validLength(slug, 140)
+  ) {
+    return { success: false, message: "Enter a valid unique URL slug." };
+  }
+
+  if (
+    !validLength(description, 20000) ||
+    !validLength(shortDescription, 2000)
+  ) {
+    return { success: false, message: "Product description is too long." };
+  }
+
+  if (!PRODUCT_TYPES.includes(type as ProductType)) {
+    return { success: false, message: "Invalid product type." };
+  }
+
+  if (!PUBLISH_STATUSES.includes(publishStatus as PublishStatus)) {
+    return { success: false, message: "Invalid publishing status." };
+  }
+
+  if (
+    !Number.isInteger(displayOrder) ||
+    displayOrder < 0 ||
+    displayOrder > 100000 ||
+    !Number.isInteger(priority) ||
+    priority < 0 ||
+    priority > 100000
+  ) {
+    return { success: false, message: "Invalid display order or priority." };
+  }
+
+  if (
+    !validLength(seoTitle, 70) ||
+    !validLength(seoDescription, 320) ||
+    !validLength(seoKeywords, 500) ||
+    !validLength(canonicalUrl, 500)
+  ) {
+    return {
+      success: false,
+      message: "SEO information exceeds its character limit.",
+    };
+  }
+
+  if (!validHttpUrl(canonicalUrl)) {
+    return { success: false, message: "Invalid canonical URL." };
+  }
+
+  if (
+    downloadMode &&
+    !DOWNLOAD_MODES.includes(downloadMode as DownloadMode)
+  ) {
+    return { success: false, message: "Invalid download configuration." };
+  }
+
+  if (
+    !validLength(apkUrl, 2000) ||
+    !validLength(playStoreUrl, 2000) ||
+    !validLength(comingSoonMessage, 500)
+  ) {
+    return {
+      success: false,
+      message: "Download information is too long.",
+    };
+  }
+
+  if (!validHttpUrl(apkUrl) || !validHttpUrl(playStoreUrl)) {
+    return {
+      success: false,
+      message: "Download links must be valid HTTP or HTTPS URLs.",
+    };
+  }
+
+  return {
+    success: true,
+    data: {
+      name,
+      slug,
+      description,
+      shortDescription,
+      type: type as ProductType,
+      publishStatus: publishStatus as PublishStatus,
+      categoryId,
+      subcategoryId,
+      displayOrder,
+      priority,
+      isFeatured: value.isFeatured === true,
+      isVisible: value.isVisible !== false,
+      seoTitle,
+      seoDescription,
+      seoKeywords,
+      canonicalUrl,
+      downloadMode: downloadMode as DownloadMode | "",
+      apkUrl,
+      playStoreUrl,
+      comingSoonMessage,
+    },
+  };
 }
 
 async function isAdmin() {
   const session = await getAdminSession();
   return session !== null;
+}
+
+async function validateCategorySelection(
+  categoryId: string,
+  subcategoryId: string
+) {
+  if (categoryId) {
+    const category = await prisma.category.findUnique({
+      where: { id: categoryId },
+      select: { id: true },
+    });
+
+    if (!category) {
+      return "Selected category was not found.";
+    }
+  }
+
+  if (subcategoryId) {
+    const subcategory = await prisma.subcategory.findUnique({
+      where: { id: subcategoryId },
+      select: { id: true, categoryId: true },
+    });
+
+    if (
+      !subcategory ||
+      !categoryId ||
+      subcategory.categoryId !== categoryId
+    ) {
+      return "Selected subcategory does not belong to this category.";
+    }
+  }
+
+  return null;
+}
+
+async function loadProduct(id: string) {
+  return prisma.product.findUnique({
+    where: { id },
+    include: {
+      category: true,
+      subcategory: true,
+      downloadConfig: true,
+      mediaItems: {
+        include: { media: true },
+        orderBy: { displayOrder: "asc" },
+      },
+      logo: true,
+    },
+  });
 }
 
 export async function GET() {
@@ -67,13 +274,10 @@ export async function GET() {
           },
           downloadConfig: true,
           mediaItems: {
-            include: {
-              media: true,
-            },
-            orderBy: {
-              displayOrder: "asc",
-            },
+            include: { media: true },
+            orderBy: { displayOrder: "asc" },
           },
+          logo: true,
         },
         orderBy: [
           { displayOrder: "asc" },
@@ -81,7 +285,6 @@ export async function GET() {
         ],
         take: 200,
       }),
-
       prisma.category.findMany({
         where: { isVisible: true },
         include: {
@@ -103,16 +306,117 @@ export async function GET() {
     console.error("Admin product list failed:", error);
 
     return NextResponse.json(
-      {
-        success: false,
-        message: "Could not load products and categories.",
-      },
+      { success: false, message: "Could not load products and categories." },
       { status: 500 }
     );
   }
 }
 
 export async function POST(request: NextRequest) {
+  if (!(await isAdmin())) {
+    return NextResponse.json(
+      { success: false, message: "Unauthorized" },
+      { status: 401 }
+    );
+  }
+
+  let body: unknown;
+
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { success: false, message: "Invalid JSON body." },
+      { status: 400 }
+    );
+  }
+
+  const parsed = parseProductInput(body);
+
+  if (!parsed.success) {
+    return NextResponse.json(
+      { success: false, message: parsed.message },
+      { status: 400 }
+    );
+  }
+
+  const data = parsed.data;
+
+  try {
+    const categoryError = await validateCategorySelection(
+      data.categoryId,
+      data.subcategoryId
+    );
+
+    if (categoryError) {
+      return NextResponse.json(
+        { success: false, message: categoryError },
+        { status: 400 }
+      );
+    }
+
+    const product = await prisma.product.create({
+      data: {
+        name: data.name,
+        slug: data.slug,
+        description: data.description || null,
+        shortDescription: data.shortDescription || null,
+        type: data.type,
+        status: data.publishStatus,
+        publishStatus: data.publishStatus,
+        isFeatured: data.isFeatured,
+        isVisible: data.isVisible,
+        displayOrder: data.displayOrder,
+        priority: data.priority,
+        categoryId: data.categoryId || null,
+        subcategoryId: data.subcategoryId || null,
+        seoTitle: data.seoTitle || null,
+        seoDescription: data.seoDescription || null,
+        seoKeywords: data.seoKeywords || null,
+        canonicalUrl: data.canonicalUrl || null,
+        publishedAt:
+          data.publishStatus === "published" ? new Date() : null,
+        ...(data.downloadMode
+          ? {
+              downloadConfig: {
+                create: {
+                  mode: data.downloadMode,
+                  apkUrl: data.apkUrl || null,
+                  playStoreUrl: data.playStoreUrl || null,
+                  comingSoonMessage: data.comingSoonMessage || null,
+                  isEnabled: true,
+                },
+              },
+            }
+          : {}),
+      },
+    });
+
+    const completeProduct = await loadProduct(product.id);
+
+    return NextResponse.json(
+      {
+        success: true,
+        message: "Product created successfully.",
+        product: completeProduct,
+      },
+      { status: 201 }
+    );
+  } catch (error) {
+    console.error("Admin product creation failed:", error);
+
+    return NextResponse.json(
+      {
+        success: false,
+        message:
+          "Could not create product. The slug may already exist or the submitted data may be invalid.",
+      },
+      { status: 409 }
+    );
+  }
+}
+
+export async function PATCH(request: NextRequest) {
   if (!(await isAdmin())) {
     return NextResponse.json(
       { success: false, message: "Unauthorized" },
@@ -138,267 +442,182 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const data = body as Record<string, unknown>;
+  const record = body as Record<string, unknown>;
+  const id = text(record.id);
 
-  const name = optionalText(data.name);
-  const slug = optionalText(data.slug).toLowerCase();
-  const description = optionalText(data.description);
-  const shortDescription = optionalText(data.shortDescription);
-
-  const typeValue = optionalText(data.type) || "DIGITAL_PRODUCT";
-  const publishValue = optionalText(data.publishStatus) || "draft";
-
-  const categoryId = optionalText(data.categoryId);
-  const subcategoryId = optionalText(data.subcategoryId);
-
-  const seoTitle = optionalText(data.seoTitle);
-  const seoDescription = optionalText(data.seoDescription);
-  const seoKeywords = optionalText(data.seoKeywords);
-  const canonicalUrl = optionalText(data.canonicalUrl);
-
-  const displayOrder = Number(data.displayOrder ?? 0);
-  const priority = Number(data.priority ?? 0);
-
-  const isFeatured = data.isFeatured === true;
-  const isVisible = data.isVisible !== false;
-
-  if (!name || name.length > 120) {
+  if (!id) {
     return NextResponse.json(
-      {
-        success: false,
-        message: "Product name is required and must be within 120 characters.",
-      },
+      { success: false, message: "Product ID is required." },
       { status: 400 }
     );
   }
 
-  if (
-    !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ||
-    slug.length > 140
-  ) {
+  const parsed = parseProductInput(record);
+
+  if (!parsed.success) {
     return NextResponse.json(
-      { success: false, message: "Enter a valid unique URL slug." },
+      { success: false, message: parsed.message },
       { status: 400 }
     );
   }
 
-  if (
-    !isValidString(description, 20000) ||
-    !isValidString(shortDescription, 2000)
-  ) {
-    return NextResponse.json(
-      { success: false, message: "Product description is too long." },
-      { status: 400 }
-    );
-  }
-
-  if (!PRODUCT_TYPES.includes(typeValue as ProductType)) {
-    return NextResponse.json(
-      { success: false, message: "Invalid product type." },
-      { status: 400 }
-    );
-  }
-
-  if (!PUBLISH_STATUSES.includes(publishValue as PublishStatus)) {
-    return NextResponse.json(
-      { success: false, message: "Invalid publishing status." },
-      { status: 400 }
-    );
-  }
-
-  if (
-    !Number.isInteger(displayOrder) ||
-    displayOrder < 0 ||
-    displayOrder > 100000 ||
-    !Number.isInteger(priority) ||
-    priority < 0 ||
-    priority > 100000
-  ) {
-    return NextResponse.json(
-      { success: false, message: "Invalid display order or priority." },
-      { status: 400 }
-    );
-  }
-
-  if (
-    !isValidString(seoTitle, 70) ||
-    !isValidString(seoDescription, 320) ||
-    !isValidString(seoKeywords, 500) ||
-    !isValidString(canonicalUrl, 500)
-  ) {
-    return NextResponse.json(
-      { success: false, message: "SEO information exceeds its character limit." },
-      { status: 400 }
-    );
-  }
-
-  if (canonicalUrl) {
-    try {
-      const url = new URL(canonicalUrl);
-
-      if (
-        url.protocol !== "https:" &&
-        url.protocol !== "http:"
-      ) {
-        throw new Error("Invalid protocol");
-      }
-    } catch {
-      return NextResponse.json(
-        { success: false, message: "Invalid canonical URL." },
-        { status: 400 }
-      );
-    }
-  }
-
-  const downloadModeValue = optionalText(data.downloadMode);
-  const apkUrl = optionalText(data.apkUrl);
-  const playStoreUrl = optionalText(data.playStoreUrl);
-  const comingSoonMessage = optionalText(data.comingSoonMessage);
-
-  if (
-    downloadModeValue &&
-    !DOWNLOAD_MODES.includes(downloadModeValue as DownloadMode)
-  ) {
-    return NextResponse.json(
-      { success: false, message: "Invalid download configuration." },
-      { status: 400 }
-    );
-  }
-
-  if (
-    !isValidString(apkUrl, 2000) ||
-    !isValidString(playStoreUrl, 2000) ||
-    !isValidString(comingSoonMessage, 500)
-  ) {
-    return NextResponse.json(
-      { success: false, message: "Download information is too long." },
-      { status: 400 }
-    );
-  }
-
-  for (const value of [apkUrl, playStoreUrl]) {
-    if (!value) continue;
-
-    try {
-      const url = new URL(value);
-
-      if (
-        url.protocol !== "https:" &&
-        url.protocol !== "http:"
-      ) {
-        throw new Error("Invalid URL protocol");
-      }
-    } catch {
-      return NextResponse.json(
-        { success: false, message: "Download links must be valid HTTP or HTTPS URLs." },
-        { status: 400 }
-      );
-    }
-  }
+  const data = parsed.data;
 
   try {
-    if (categoryId) {
-      const category = await prisma.category.findUnique({
-        where: { id: categoryId },
-        select: { id: true },
-      });
+    const existing = await prisma.product.findUnique({
+      where: { id },
+      select: { id: true, publishedAt: true },
+    });
 
-      if (!category) {
-        return NextResponse.json(
-          { success: false, message: "Selected category was not found." },
-          { status: 400 }
-        );
-      }
+    if (!existing) {
+      return NextResponse.json(
+        { success: false, message: "Product not found." },
+        { status: 404 }
+      );
     }
 
-    if (subcategoryId) {
-      const subcategory = await prisma.subcategory.findUnique({
-        where: { id: subcategoryId },
-        select: { id: true, categoryId: true },
-      });
+    const categoryError = await validateCategorySelection(
+      data.categoryId,
+      data.subcategoryId
+    );
 
-      if (
-        !subcategory ||
-        !categoryId ||
-        subcategory.categoryId !== categoryId
-      ) {
-        return NextResponse.json(
-          {
-            success: false,
-            message: "Selected subcategory does not belong to this category.",
-          },
-          { status: 400 }
-        );
-      }
+    if (categoryError) {
+      return NextResponse.json(
+        { success: false, message: categoryError },
+        { status: 400 }
+      );
     }
 
-    const publishStatus = publishValue as PublishStatus;
-    const downloadMode = downloadModeValue as DownloadMode | "";
-
-    const product = await prisma.product.create({
+    await prisma.product.update({
+      where: { id },
       data: {
-        name,
-        slug,
-        description: description || null,
-        shortDescription: shortDescription || null,
-        type: typeValue as ProductType,
-        status: publishStatus,
-        publishStatus,
-        isFeatured,
-        isVisible,
-        displayOrder,
-        priority,
-        categoryId: categoryId || null,
-        subcategoryId: subcategoryId || null,
-        seoTitle: seoTitle || null,
-        seoDescription: seoDescription || null,
-        seoKeywords: seoKeywords || null,
-        canonicalUrl: canonicalUrl || null,
+        name: data.name,
+        slug: data.slug,
+        description: data.description || null,
+        shortDescription: data.shortDescription || null,
+        type: data.type,
+        status: data.publishStatus,
+        publishStatus: data.publishStatus,
+        isFeatured: data.isFeatured,
+        isVisible: data.isVisible,
+        displayOrder: data.displayOrder,
+        priority: data.priority,
+        categoryId: data.categoryId || null,
+        subcategoryId: data.subcategoryId || null,
+        seoTitle: data.seoTitle || null,
+        seoDescription: data.seoDescription || null,
+        seoKeywords: data.seoKeywords || null,
+        canonicalUrl: data.canonicalUrl || null,
         publishedAt:
-          publishStatus === "published" ? new Date() : null,
-
-        ...(downloadMode
-          ? {
-              downloadConfig: {
-                create: {
-                  mode: downloadMode,
-                  apkUrl: apkUrl || null,
-                  playStoreUrl: playStoreUrl || null,
-                  comingSoonMessage: comingSoonMessage || null,
-                  isEnabled: true,
-                },
-              },
-            }
-          : {}),
-      },
-      include: {
-        category: true,
-        subcategory: true,
-        downloadConfig: true,
-        mediaItems: {
-          include: { media: true },
-        },
+          data.publishStatus === "published"
+            ? existing.publishedAt || new Date()
+            : null,
       },
     });
 
-    return NextResponse.json(
-      {
-        success: true,
-        message: "Product created successfully.",
-        product,
-      },
-      { status: 201 }
-    );
+    if (data.downloadMode) {
+      await prisma.productDownloadConfig.upsert({
+        where: { productId: id },
+        create: {
+          productId: id,
+          mode: data.downloadMode,
+          apkUrl: data.apkUrl || null,
+          playStoreUrl: data.playStoreUrl || null,
+          comingSoonMessage: data.comingSoonMessage || null,
+          isEnabled: true,
+        },
+        update: {
+          mode: data.downloadMode,
+          apkUrl: data.apkUrl || null,
+          playStoreUrl: data.playStoreUrl || null,
+          comingSoonMessage: data.comingSoonMessage || null,
+          isEnabled: true,
+        },
+      });
+    } else {
+      await prisma.productDownloadConfig.deleteMany({
+        where: { productId: id },
+      });
+    }
+
+    const product = await loadProduct(id);
+
+    return NextResponse.json({
+      success: true,
+      message: "Product updated successfully.",
+      product,
+    });
   } catch (error) {
-    console.error("Admin product creation failed:", error);
+    console.error("Admin product update failed:", error);
 
     return NextResponse.json(
       {
         success: false,
         message:
-          "Could not create product. The slug may already exist or the submitted data may be invalid.",
+          "Could not update product. The slug may already exist or the submitted data may be invalid.",
       },
       { status: 409 }
+    );
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  if (!(await isAdmin())) {
+    return NextResponse.json(
+      { success: false, message: "Unauthorized" },
+      { status: 401 }
+    );
+  }
+
+  let body: unknown;
+
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { success: false, message: "Invalid JSON body." },
+      { status: 400 }
+    );
+  }
+
+  const id =
+    body && typeof body === "object" && !Array.isArray(body)
+      ? text((body as Record<string, unknown>).id)
+      : "";
+
+  if (!id) {
+    return NextResponse.json(
+      { success: false, message: "Product ID is required." },
+      { status: 400 }
+    );
+  }
+
+  try {
+    const existing = await prisma.product.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+
+    if (!existing) {
+      return NextResponse.json(
+        { success: false, message: "Product not found." },
+        { status: 404 }
+      );
+    }
+
+    await prisma.product.delete({ where: { id } });
+
+    return NextResponse.json({
+      success: true,
+      message: "Product deleted successfully.",
+      id,
+    });
+  } catch (error) {
+    console.error("Admin product deletion failed:", error);
+
+    return NextResponse.json(
+      { success: false, message: "Could not delete this product." },
+      { status: 500 }
     );
   }
 }
