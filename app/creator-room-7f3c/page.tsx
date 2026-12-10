@@ -1,6 +1,6 @@
 
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { timingSafeEqual } from "node:crypto";
 import BrandLogo from "@/components/BrandLogo";
 import {
   createAdminSession,
@@ -15,7 +15,7 @@ function safeEqual(a: string, b: string) {
 
   return (
     x.length === y.length &&
-    require("node:crypto").timingSafeEqual(x, y)
+    timingSafeEqual(x, y)
   );
 }
 
