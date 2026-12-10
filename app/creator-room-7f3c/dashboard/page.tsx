@@ -1,3 +1,6 @@
+
+"use client";
+
 import Link from "next/link";
 import AdminShell from "../admin-shell";
 
@@ -353,4 +356,4 @@ export default function AdminDashboardPage() {
       `}</style>
     </AdminShell>
   );
-      }
+}
