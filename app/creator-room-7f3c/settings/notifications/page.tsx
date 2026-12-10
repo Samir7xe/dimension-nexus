@@ -1,3 +1,4 @@
+
 import { cookies } from "next/headers";
 import { createHmac, timingSafeEqual } from "crypto";
 import { redirect } from "next/navigation";
@@ -272,7 +273,7 @@ export default async function NotificationsPage() {
         </section>
       </main>
 
-      <style jsx>{`
+      <style>{`
         .notification-page { max-width: 1000px; margin: 0 auto; color: #eaf4ff; }
         .hero, .panel, .notice {
           padding: 20px; border: 1px solid #243951;
@@ -335,4 +336,4 @@ export default async function NotificationsPage() {
       `}</style>
     </AdminShell>
   );
-            }
+}
