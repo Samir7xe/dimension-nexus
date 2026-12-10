@@ -31,6 +31,8 @@ type ProductInput = {
   publishStatus: PublishStatus;
   categoryId: string;
   subcategoryId: string;
+  logoMediaId: string;
+  mediaIds: string[];
   displayOrder: number;
   priority: number;
   isFeatured: boolean;
@@ -64,7 +66,9 @@ function validHttpUrl(value: string) {
   }
 }
 
-function parseProductInput(body: unknown):
+function parseProductInput(
+  body: unknown
+):
   | { success: true; data: ProductInput }
   | { success: false; message: string } {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -81,6 +85,7 @@ function parseProductInput(body: unknown):
   const publishStatus = text(value.publishStatus) || "draft";
   const categoryId = text(value.categoryId);
   const subcategoryId = text(value.subcategoryId);
+  const logoMediaId = text(value.logoMediaId);
   const seoTitle = text(value.seoTitle);
   const seoDescription = text(value.seoDescription);
   const seoKeywords = text(value.seoKeywords);
@@ -91,6 +96,21 @@ function parseProductInput(body: unknown):
   const comingSoonMessage = text(value.comingSoonMessage);
   const displayOrder = Number(value.displayOrder ?? 0);
   const priority = Number(value.priority ?? 0);
+
+  const mediaIds =
+    value.mediaIds === undefined
+      ? []
+      : Array.isArray(value.mediaIds) &&
+          value.mediaIds.every((id) => typeof id === "string")
+        ? [...new Set(value.mediaIds.map((id) => id.trim()).filter(Boolean))]
+        : null;
+
+  if (mediaIds === null || mediaIds.length > 30) {
+    return {
+      success: false,
+      message: "Invalid media gallery selection. Maximum 30 items allowed.",
+    };
+  }
 
   if (!name || !validLength(name, 120)) {
     return {
@@ -184,6 +204,8 @@ function parseProductInput(body: unknown):
       publishStatus: publishStatus as PublishStatus,
       categoryId,
       subcategoryId,
+      logoMediaId,
+      mediaIds,
       displayOrder,
       priority,
       isFeatured: value.isFeatured === true,
@@ -205,13 +227,10 @@ async function isAdmin() {
   return session !== null;
 }
 
-async function validateCategorySelection(
-  categoryId: string,
-  subcategoryId: string
-) {
-  if (categoryId) {
+async function validateSelections(data: ProductInput) {
+  if (data.categoryId) {
     const category = await prisma.category.findUnique({
-      where: { id: categoryId },
+      where: { id: data.categoryId },
       select: { id: true },
     });
 
@@ -220,18 +239,36 @@ async function validateCategorySelection(
     }
   }
 
-  if (subcategoryId) {
+  if (data.subcategoryId) {
     const subcategory = await prisma.subcategory.findUnique({
-      where: { id: subcategoryId },
+      where: { id: data.subcategoryId },
       select: { id: true, categoryId: true },
     });
 
     if (
       !subcategory ||
-      !categoryId ||
-      subcategory.categoryId !== categoryId
+      !data.categoryId ||
+      subcategory.categoryId !== data.categoryId
     ) {
       return "Selected subcategory does not belong to this category.";
+    }
+  }
+
+  if (data.logoMediaId || data.mediaIds.length > 0) {
+    const selectedIds = [
+      ...new Set([
+        ...(data.logoMediaId ? [data.logoMediaId] : []),
+        ...data.mediaIds,
+      ]),
+    ];
+
+    const media = await prisma.mediaAsset.findMany({
+      where: { id: { in: selectedIds } },
+      select: { id: true },
+    });
+
+    if (media.length !== selectedIds.length) {
+      return "One or more selected media files were not found.";
     }
   }
 
@@ -254,6 +291,29 @@ async function loadProduct(id: string) {
   });
 }
 
+function productData(data: ProductInput) {
+  return {
+    name: data.name,
+    slug: data.slug,
+    description: data.description || null,
+    shortDescription: data.shortDescription || null,
+    type: data.type,
+    status: data.publishStatus,
+    publishStatus: data.publishStatus,
+    isFeatured: data.isFeatured,
+    isVisible: data.isVisible,
+    displayOrder: data.displayOrder,
+    priority: data.priority,
+    categoryId: data.categoryId || null,
+    subcategoryId: data.subcategoryId || null,
+    logoMediaId: data.logoMediaId || null,
+    seoTitle: data.seoTitle || null,
+    seoDescription: data.seoDescription || null,
+    seoKeywords: data.seoKeywords || null,
+    canonicalUrl: data.canonicalUrl || null,
+  };
+}
+
 export async function GET() {
   if (!(await isAdmin())) {
     return NextResponse.json(
@@ -263,7 +323,7 @@ export async function GET() {
   }
 
   try {
-    const [products, categories] = await Promise.all([
+    const [products, categories, media] = await Promise.all([
       prisma.product.findMany({
         include: {
           category: {
@@ -281,6 +341,7 @@ export async function GET() {
         },
         orderBy: [
           { displayOrder: "asc" },
+          { priority: "desc" },
           { createdAt: "desc" },
         ],
         take: 200,
@@ -295,12 +356,27 @@ export async function GET() {
         },
         orderBy: { displayOrder: "asc" },
       }),
+      prisma.mediaAsset.findMany({
+        orderBy: { createdAt: "desc" },
+        take: 200,
+        select: {
+          id: true,
+          name: true,
+          fileName: true,
+          fileUrl: true,
+          mediaType: true,
+          mimeType: true,
+          altText: true,
+          createdAt: true,
+        },
+      }),
     ]);
 
     return NextResponse.json({
       success: true,
       products,
       categories,
+      media,
     });
   } catch (error) {
     console.error("Admin product list failed:", error);
@@ -343,39 +419,30 @@ export async function POST(request: NextRequest) {
   const data = parsed.data;
 
   try {
-    const categoryError = await validateCategorySelection(
-      data.categoryId,
-      data.subcategoryId
-    );
+    const selectionError = await validateSelections(data);
 
-    if (categoryError) {
+    if (selectionError) {
       return NextResponse.json(
-        { success: false, message: categoryError },
+        { success: false, message: selectionError },
         { status: 400 }
       );
     }
 
     const product = await prisma.product.create({
       data: {
-        name: data.name,
-        slug: data.slug,
-        description: data.description || null,
-        shortDescription: data.shortDescription || null,
-        type: data.type,
-        status: data.publishStatus,
-        publishStatus: data.publishStatus,
-        isFeatured: data.isFeatured,
-        isVisible: data.isVisible,
-        displayOrder: data.displayOrder,
-        priority: data.priority,
-        categoryId: data.categoryId || null,
-        subcategoryId: data.subcategoryId || null,
-        seoTitle: data.seoTitle || null,
-        seoDescription: data.seoDescription || null,
-        seoKeywords: data.seoKeywords || null,
-        canonicalUrl: data.canonicalUrl || null,
+        ...productData(data),
         publishedAt:
           data.publishStatus === "published" ? new Date() : null,
+        ...(data.mediaIds.length > 0
+          ? {
+              mediaItems: {
+                create: data.mediaIds.map((mediaId, index) => ({
+                  mediaId,
+                  displayOrder: index,
+                })),
+              },
+            }
+          : {}),
         ...(data.downloadMode
           ? {
               downloadConfig: {
@@ -476,69 +543,66 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    const categoryError = await validateCategorySelection(
-      data.categoryId,
-      data.subcategoryId
-    );
+    const selectionError = await validateSelections(data);
 
-    if (categoryError) {
+    if (selectionError) {
       return NextResponse.json(
-        { success: false, message: categoryError },
+        { success: false, message: selectionError },
         { status: 400 }
       );
     }
 
-    await prisma.product.update({
-      where: { id },
-      data: {
-        name: data.name,
-        slug: data.slug,
-        description: data.description || null,
-        shortDescription: data.shortDescription || null,
-        type: data.type,
-        status: data.publishStatus,
-        publishStatus: data.publishStatus,
-        isFeatured: data.isFeatured,
-        isVisible: data.isVisible,
-        displayOrder: data.displayOrder,
-        priority: data.priority,
-        categoryId: data.categoryId || null,
-        subcategoryId: data.subcategoryId || null,
-        seoTitle: data.seoTitle || null,
-        seoDescription: data.seoDescription || null,
-        seoKeywords: data.seoKeywords || null,
-        canonicalUrl: data.canonicalUrl || null,
-        publishedAt:
-          data.publishStatus === "published"
-            ? existing.publishedAt || new Date()
-            : null,
-      },
-    });
+    await prisma.$transaction(async (tx) => {
+      await tx.product.update({
+        where: { id },
+        data: {
+          ...productData(data),
+          publishedAt:
+            data.publishStatus === "published"
+              ? existing.publishedAt || new Date()
+              : null,
+        },
+      });
 
-    if (data.downloadMode) {
-      await prisma.productDownloadConfig.upsert({
-        where: { productId: id },
-        create: {
-          productId: id,
-          mode: data.downloadMode,
-          apkUrl: data.apkUrl || null,
-          playStoreUrl: data.playStoreUrl || null,
-          comingSoonMessage: data.comingSoonMessage || null,
-          isEnabled: true,
-        },
-        update: {
-          mode: data.downloadMode,
-          apkUrl: data.apkUrl || null,
-          playStoreUrl: data.playStoreUrl || null,
-          comingSoonMessage: data.comingSoonMessage || null,
-          isEnabled: true,
-        },
-      });
-    } else {
-      await prisma.productDownloadConfig.deleteMany({
+      await tx.productMedia.deleteMany({
         where: { productId: id },
       });
-    }
+
+      if (data.mediaIds.length > 0) {
+        await tx.productMedia.createMany({
+          data: data.mediaIds.map((mediaId, index) => ({
+            productId: id,
+            mediaId,
+            displayOrder: index,
+          })),
+        });
+      }
+
+      if (data.downloadMode) {
+        await tx.productDownloadConfig.upsert({
+          where: { productId: id },
+          create: {
+            productId: id,
+            mode: data.downloadMode,
+            apkUrl: data.apkUrl || null,
+            playStoreUrl: data.playStoreUrl || null,
+            comingSoonMessage: data.comingSoonMessage || null,
+            isEnabled: true,
+          },
+          update: {
+            mode: data.downloadMode,
+            apkUrl: data.apkUrl || null,
+            playStoreUrl: data.playStoreUrl || null,
+            comingSoonMessage: data.comingSoonMessage || null,
+            isEnabled: true,
+          },
+        });
+      } else {
+        await tx.productDownloadConfig.deleteMany({
+          where: { productId: id },
+        });
+      }
+    });
 
     const product = await loadProduct(id);
 
@@ -605,7 +669,9 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    await prisma.product.delete({ where: { id } });
+    await prisma.product.delete({
+      where: { id },
+    });
 
     return NextResponse.json({
       success: true,
