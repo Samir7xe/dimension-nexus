@@ -1,8 +1,9 @@
+
 import { cookies } from "next/headers";
 import { createHmac, timingSafeEqual } from "crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import AdminShell from "../../../admin-shell";
+import AdminShell from "../../admin-shell";
 import { prisma } from "@/lib/prisma";
 
 const COOKIE = "dimension_admin_session";
@@ -36,12 +37,15 @@ const fields = [
 
 function verifyToken(token: string, secret: string) {
   const [expiry, signature] = token.split(".");
+
   if (
     !expiry ||
     !signature ||
     !/^\d+$/.test(expiry) ||
     Number(expiry) <= Math.floor(Date.now() / 1000)
-  ) return false;
+  ) {
+    return false;
+  }
 
   const expected = createHmac("sha256", secret)
     .update(expiry)
@@ -50,8 +54,10 @@ function verifyToken(token: string, secret: string) {
   const received = Buffer.from(signature);
   const expectedBuffer = Buffer.from(expected);
 
-  return received.length === expectedBuffer.length &&
-    timingSafeEqual(received, expectedBuffer);
+  return (
+    received.length === expectedBuffer.length &&
+    timingSafeEqual(received, expectedBuffer)
+  );
 }
 
 async function requireAdmin() {
@@ -560,4 +566,4 @@ export default async function WebsiteAppearance({
       `}</style>
     </AdminShell>
   );
-           }
+}
