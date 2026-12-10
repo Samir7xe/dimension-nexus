@@ -1,3 +1,4 @@
+
 import { cookies } from "next/headers";
 import { createHmac, timingSafeEqual } from "crypto";
 import { redirect } from "next/navigation";
@@ -8,25 +9,41 @@ const COOKIE = "dimension_admin_session";
 
 function verifyToken(token: string, secret: string) {
   const [expiry, signature] = token.split(".");
-  if (!expiry || !signature || !/^\d+$/.test(expiry) ||
-      Number(expiry) <= Math.floor(Date.now() / 1000)) return false;
 
-  const expected = createHmac("sha256", secret).update(expiry).digest("hex");
+  if (
+    !expiry ||
+    !signature ||
+    !/^\d+$/.test(expiry) ||
+    Number(expiry) <= Math.floor(Date.now() / 1000)
+  ) {
+    return false;
+  }
+
+  const expected = createHmac("sha256", secret)
+    .update(expiry)
+    .digest("hex");
+
   const received = Buffer.from(signature);
   const expectedBuffer = Buffer.from(expected);
 
-  return received.length === expectedBuffer.length &&
-    timingSafeEqual(received, expectedBuffer);
+  return (
+    received.length === expectedBuffer.length &&
+    timingSafeEqual(received, expectedBuffer)
+  );
 }
 
 async function requireAdmin() {
   const secret = process.env.ADMIN_SESSION_SECRET || "";
   const token = (await cookies()).get(COOKIE)?.value || "";
-  if (!secret || !verifyToken(token, secret)) redirect("/creator-room-7f3c");
+
+  if (!secret || !verifyToken(token, secret)) {
+    redirect("/creator-room-7f3c");
+  }
 }
 
 async function createAnnouncement(formData: FormData) {
   "use server";
+
   await requireAdmin();
 
   const title = String(formData.get("title") || "").trim();
@@ -37,7 +54,12 @@ async function createAnnouncement(formData: FormData) {
   const startsValue = String(formData.get("startsAt") || "").trim();
   const endsValue = String(formData.get("endsAt") || "").trim();
 
-  if (!title || title.length > 150 || !description || description.length > 5000) {
+  if (
+    !title ||
+    title.length > 150 ||
+    !description ||
+    description.length > 5000
+  ) {
     throw new Error("Title অথবা Description সঠিক নয়।");
   }
 
@@ -60,8 +82,10 @@ async function createAnnouncement(formData: FormData) {
   const startsAt = startsValue ? new Date(startsValue) : null;
   const endsAt = endsValue ? new Date(endsValue) : null;
 
-  if ((startsAt && Number.isNaN(startsAt.getTime())) ||
-      (endsAt && Number.isNaN(endsAt.getTime()))) {
+  if (
+    (startsAt && Number.isNaN(startsAt.getTime())) ||
+    (endsAt && Number.isNaN(endsAt.getTime()))
+  ) {
     throw new Error("তারিখ সঠিক নয়।");
   }
 
@@ -74,7 +98,10 @@ async function createAnnouncement(formData: FormData) {
       where: { id: productId },
       select: { id: true },
     });
-    if (!product) throw new Error("নির্বাচিত Product পাওয়া যায়নি।");
+
+    if (!product) {
+      throw new Error("নির্বাচিত Product পাওয়া যায়নি।");
+    }
   }
 
   await prisma.announcement.create({
@@ -96,22 +123,27 @@ async function createAnnouncement(formData: FormData) {
 
 async function updateAnnouncementState(formData: FormData) {
   "use server";
+
   await requireAdmin();
 
   const id = String(formData.get("id") || "");
   const field = String(formData.get("field") || "");
   const value = String(formData.get("value") || "");
 
-  if (!id || !["active", "visible"].includes(field) ||
-      !["true", "false"].includes(value)) {
+  if (
+    !id ||
+    !["active", "visible"].includes(field) ||
+    !["true", "false"].includes(value)
+  ) {
     throw new Error("Invalid update request.");
   }
 
   await prisma.announcement.update({
     where: { id },
-    data: field === "active"
-      ? { isActive: value === "true" }
-      : { isVisible: value === "true" },
+    data:
+      field === "active"
+        ? { isActive: value === "true" }
+        : { isVisible: value === "true" },
   });
 
   redirect("/creator-room-7f3c/settings/announcements");
@@ -119,17 +151,23 @@ async function updateAnnouncementState(formData: FormData) {
 
 async function deleteAnnouncement(formData: FormData) {
   "use server";
+
   await requireAdmin();
 
   const id = String(formData.get("id") || "");
-  if (!id) throw new Error("Announcement ID পাওয়া যায়নি।");
+
+  if (!id) {
+    throw new Error("Announcement ID পাওয়া যায়নি।");
+  }
 
   await prisma.announcement.delete({ where: { id } });
+
   redirect("/creator-room-7f3c/settings/announcements");
 }
 
 function dateLabel(date: Date | null) {
   if (!date) return "Not scheduled";
+
   return new Intl.DateTimeFormat("en-IN", {
     dateStyle: "medium",
     timeStyle: "short",
@@ -153,11 +191,18 @@ export default async function AnnouncementsPage() {
   ]);
 
   const now = new Date();
-  const activeCount = announcements.filter((item) => item.isActive).length;
+
+  const activeCount = announcements.filter(
+    (item) => item.isActive
+  ).length;
+
   const scheduledCount = announcements.filter(
     (item) => item.startsAt && item.startsAt > now
   ).length;
-  const globalCount = announcements.filter((item) => item.isGlobal).length;
+
+  const globalCount = announcements.filter(
+    (item) => item.isGlobal
+  ).length;
 
   return (
     <AdminShell
@@ -191,14 +236,23 @@ export default async function AnnouncementsPage() {
           <form action={createAnnouncement} className="create-form">
             <label>
               Announcement Title
-              <input name="title" required maxLength={150}
-                placeholder="Enter announcement title" />
+              <input
+                name="title"
+                required
+                maxLength={150}
+                placeholder="Enter announcement title"
+              />
             </label>
 
             <label>
               Description
-              <textarea name="description" required maxLength={5000}
-                rows={5} placeholder="Write announcement details..." />
+              <textarea
+                name="description"
+                required
+                maxLength={5000}
+                rows={5}
+                placeholder="Write announcement details..."
+              />
             </label>
 
             <div className="two">
@@ -231,16 +285,19 @@ export default async function AnnouncementsPage() {
                   </option>
                 ))}
               </select>
-              <small>Product-specific Announcement হলে Product নির্বাচন করুন।</small>
+              <small>
+                Product-specific Announcement হলে Product নির্বাচন করুন।
+              </small>
             </label>
 
             <div className="two">
               <label>
-                Start Date & Time
+                Start Date &amp; Time
                 <input name="startsAt" type="datetime-local" />
               </label>
+
               <label>
-                End Date & Time
+                End Date &amp; Time
                 <input name="endsAt" type="datetime-local" />
               </label>
             </div>
@@ -258,11 +315,15 @@ export default async function AnnouncementsPage() {
           <div className="heading">
             <span className="eyebrow">MANAGEMENT</span>
             <h2>All Announcements</h2>
-            <p>প্রতিটি Announcement-এর Active এবং Visibility নিয়ন্ত্রণ করুন।</p>
+            <p>
+              প্রতিটি Announcement-এর Active এবং Visibility নিয়ন্ত্রণ করুন।
+            </p>
           </div>
 
           {announcements.length === 0 ? (
-            <div className="empty">এখনো কোনো Announcement তৈরি করা হয়নি।</div>
+            <div className="empty">
+              এখনো কোনো Announcement তৈরি করা হয়নি।
+            </div>
           ) : (
             <div className="announcement-list">
               {announcements.map((item) => {
@@ -285,7 +346,9 @@ export default async function AnnouncementsPage() {
 
                     <div className="details">
                       <span>
-                        Product: {item.product?.name || (item.isGlobal ? "All visitors" : "Not assigned")}
+                        Product:{" "}
+                        {item.product?.name ||
+                          (item.isGlobal ? "All visitors" : "Not assigned")}
                       </span>
                       <span>Start: {dateLabel(item.startsAt)}</span>
                       <span>End: {dateLabel(item.endsAt)}</span>
@@ -293,14 +356,24 @@ export default async function AnnouncementsPage() {
                     </div>
 
                     <div className="state-row">
-                      <span className={
-                        expired ? "state expired" :
-                        scheduled ? "state scheduled" :
-                        item.isActive ? "state active" : "state inactive"
-                      }>
-                        {expired ? "EXPIRED" :
-                          scheduled ? "SCHEDULED" :
-                          item.isActive ? "ACTIVE" : "INACTIVE"}
+                      <span
+                        className={
+                          expired
+                            ? "state expired"
+                            : scheduled
+                              ? "state scheduled"
+                              : item.isActive
+                                ? "state active"
+                                : "state inactive"
+                        }
+                      >
+                        {expired
+                          ? "EXPIRED"
+                          : scheduled
+                            ? "SCHEDULED"
+                            : item.isActive
+                              ? "ACTIVE"
+                              : "INACTIVE"}
                       </span>
 
                       <span className={item.isVisible ? "visible" : "hidden"}>
@@ -312,7 +385,11 @@ export default async function AnnouncementsPage() {
                       <form action={updateAnnouncementState}>
                         <input type="hidden" name="id" value={item.id} />
                         <input type="hidden" name="field" value="active" />
-                        <input type="hidden" name="value" value={String(!item.isActive)} />
+                        <input
+                          type="hidden"
+                          name="value"
+                          value={String(!item.isActive)}
+                        />
                         <button className="secondary" type="submit">
                           {item.isActive ? "Deactivate" : "Activate"}
                         </button>
@@ -321,7 +398,11 @@ export default async function AnnouncementsPage() {
                       <form action={updateAnnouncementState}>
                         <input type="hidden" name="id" value={item.id} />
                         <input type="hidden" name="field" value="visible" />
-                        <input type="hidden" name="value" value={String(!item.isVisible)} />
+                        <input
+                          type="hidden"
+                          name="value"
+                          value={String(!item.isVisible)}
+                        />
                         <button className="secondary" type="submit">
                           {item.isVisible ? "Hide" : "Show"}
                         </button>
@@ -353,7 +434,7 @@ export default async function AnnouncementsPage() {
         </section>
       </main>
 
-      <style jsx>{`
+      <style>{`
         .ann-page { max-width: 1000px; margin: 0 auto; color: #eaf4ff; }
         .hero, .panel, .notice {
           padding: 20px; border: 1px solid #243951;
@@ -422,4 +503,4 @@ export default async function AnnouncementsPage() {
       `}</style>
     </AdminShell>
   );
-    }
+}
