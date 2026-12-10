@@ -3,6 +3,17 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+type MediaAsset = {
+  id: string;
+  name: string;
+  fileName: string;
+  fileUrl: string;
+  mediaType: string;
+  mimeType: string | null;
+  altText: string | null;
+  createdAt: string;
+};
+
 type Category = {
   id: string;
   name: string;
@@ -14,28 +25,36 @@ type Product = {
   name: string;
   slug: string;
   description: string | null;
-  shortDescription?: string | null;
-  type?: string;
+  shortDescription: string | null;
+  type: string;
   status: string;
-  publishStatus?: string;
-  isFeatured?: boolean;
-  isVisible?: boolean;
-  displayOrder?: number;
-  priority?: number;
-  seoTitle?: string | null;
-  seoDescription?: string | null;
-  seoKeywords?: string | null;
-  canonicalUrl?: string | null;
-  categoryId?: string | null;
-  subcategoryId?: string | null;
-  category?: { id?: string; name: string } | null;
-  subcategory?: { id?: string; name: string } | null;
-  downloadConfig?: {
+  publishStatus: string;
+  isFeatured: boolean;
+  isVisible: boolean;
+  displayOrder: number;
+  priority: number;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  seoKeywords: string | null;
+  canonicalUrl: string | null;
+  categoryId: string | null;
+  subcategoryId: string | null;
+  category: { id: string; name: string } | null;
+  subcategory: { id: string; name: string } | null;
+  logoMediaId: string | null;
+  logo: MediaAsset | null;
+  mediaItems: {
+    id: string;
+    mediaId: string;
+    media: MediaAsset;
+    displayOrder: number;
+  }[];
+  downloadConfig: {
     mode: string;
     isEnabled: boolean;
-    apkUrl?: string | null;
-    playStoreUrl?: string | null;
-    comingSoonMessage?: string | null;
+    apkUrl: string | null;
+    playStoreUrl: string | null;
+    comingSoonMessage: string | null;
   } | null;
   createdAt: string;
 };
@@ -82,15 +101,16 @@ const EMPTY_FORM = {
   seoDescription: "",
   seoKeywords: "",
   canonicalUrl: "",
+  logoMediaId: "",
+  mediaIds: [] as string[],
 };
 
 type FormState = typeof EMPTY_FORM;
 
-const inputClass = "pm-input";
-
 export default function ProductManager() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [media, setMedia] = useState<MediaAsset[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState("");
@@ -100,7 +120,9 @@ export default function ProductManager() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
+  const [mediaSearch, setMediaSearch] = useState("");
   const [showSeo, setShowSeo] = useState(false);
+  const [showMedia, setShowMedia] = useState(false);
   const [form, setForm] = useState<FormState>({ ...EMPTY_FORM });
 
   const selectedCategory = categories.find(
@@ -109,12 +131,31 @@ export default function ProductManager() {
 
   const availableSubcategories = selectedCategory?.subcategories || [];
 
+  const imageMedia = useMemo(
+    () => media.filter((item) =>
+      item.mediaType === "IMAGE" ||
+      item.mimeType?.startsWith("image/")
+    ),
+    [media]
+  );
+
+  const filteredMedia = useMemo(() => {
+    const query = mediaSearch.trim().toLowerCase();
+
+    return imageMedia.filter((item) =>
+      !query ||
+      `${item.name} ${item.fileName} ${item.altText || ""}`
+        .toLowerCase()
+        .includes(query)
+    );
+  }, [imageMedia, mediaSearch]);
+
   const counts = useMemo(() => ({
     total: products.length,
-    published: products.filter((p) => p.publishStatus === "published" || p.status === "published").length,
-    drafts: products.filter((p) => p.publishStatus === "draft" || p.status === "draft").length,
+    published: products.filter((p) => p.publishStatus === "published").length,
+    drafts: products.filter((p) => p.publishStatus === "draft").length,
     featured: products.filter((p) => p.isFeatured).length,
-    hidden: products.filter((p) => p.isVisible === false).length,
+    hidden: products.filter((p) => !p.isVisible).length,
   }), [products]);
 
   const filteredProducts = useMemo(() => {
@@ -130,11 +171,11 @@ export default function ProductManager() {
         product.subcategory?.name || "",
       ].join(" ").toLowerCase().includes(query);
 
-      const status = product.publishStatus || product.status;
-      const matchesStatus = statusFilter === "all" || status === statusFilter;
-      const matchesType = typeFilter === "all" || product.type === typeFilter;
-
-      return matchesSearch && matchesStatus && matchesType;
+      return (
+        matchesSearch &&
+        (statusFilter === "all" || product.publishStatus === statusFilter) &&
+        (typeFilter === "all" || product.type === typeFilter)
+      );
     });
   }, [products, search, statusFilter, typeFilter]);
 
@@ -155,6 +196,7 @@ export default function ProductManager() {
 
       setProducts(Array.isArray(data.products) ? data.products : []);
       setCategories(Array.isArray(data.categories) ? data.categories : []);
+      setMedia(Array.isArray(data.media) ? data.media : []);
       setMessage("");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Something went wrong.");
@@ -168,7 +210,10 @@ export default function ProductManager() {
     void loadProducts();
   }, [loadProducts]);
 
-  function updateField<K extends keyof FormState>(key: K, value: FormState[K]) {
+  function updateField<K extends keyof FormState>(
+    key: K,
+    value: FormState[K]
+  ) {
     setForm((current) => ({ ...current, [key]: value }));
   }
 
@@ -180,7 +225,7 @@ export default function ProductManager() {
         ? {
             slug: value.trim().toLowerCase()
               .replace(/[^a-z0-9]+/g, "-")
-              .replace(/^-|-$/g, "")
+              .replace(/^-|-$/g, ""),
           }
         : {}),
     }));
@@ -190,6 +235,7 @@ export default function ProductManager() {
     setEditingId("");
     setForm({ ...EMPTY_FORM });
     setShowSeo(false);
+    setShowMedia(false);
   }
 
   function startEditing(product: Product) {
@@ -216,15 +262,29 @@ export default function ProductManager() {
       seoDescription: product.seoDescription || "",
       seoKeywords: product.seoKeywords || "",
       canonicalUrl: product.canonicalUrl || "",
+      logoMediaId: product.logoMediaId || product.logo?.id || "",
+      mediaIds: product.mediaItems?.map((item) => item.mediaId) || [],
     });
 
     setShowSeo(true);
+    setShowMedia(true);
     setMessage("");
 
     document.getElementById("pm-product-form")?.scrollIntoView({
       behavior: "smooth",
       block: "start",
     });
+  }
+
+  function toggleGalleryImage(id: string) {
+    setForm((current) => ({
+      ...current,
+      mediaIds: current.mediaIds.includes(id)
+        ? current.mediaIds.filter((item) => item !== id)
+        : current.mediaIds.length < 30
+          ? [...current.mediaIds, id]
+          : current.mediaIds,
+    }));
   }
 
   async function saveProduct(event: React.FormEvent<HTMLFormElement>) {
@@ -266,18 +326,14 @@ export default function ProductManager() {
         throw new Error(data.message || "Product could not be saved.");
       }
 
-      if (editingId) {
-        setProducts((current) =>
-          current.map((product) =>
-            product.id === editingId ? data.product : product
-          )
-        );
-      } else {
-        setProducts((current) => [data.product, ...current]);
-      }
-
+      await loadProducts();
       resetForm();
-      setMessage(editingId ? "Product successfully updated." : "Product successfully created.");
+
+      setMessage(
+        editingId
+          ? "Product successfully updated."
+          : "Product successfully created."
+      );
       setMessageType("success");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Something went wrong.");
@@ -288,11 +344,9 @@ export default function ProductManager() {
   }
 
   async function deleteProduct(product: Product) {
-    const confirmed = window.confirm(
+    if (!window.confirm(
       `Permanently delete "${product.name}"? This action cannot be undone.`
-    );
-
-    if (!confirmed) return;
+    )) return;
 
     setDeletingId(product.id);
     setMessage("");
@@ -329,6 +383,10 @@ export default function ProductManager() {
     return PUBLISH_STATUSES.find(([value]) => value === status)?.[1] || status;
   }
 
+  function mediaName(id: string) {
+    return media.find((item) => item.id === id)?.name || "Selected image";
+  }
+
   return (
     <section className="pm-root">
       <div className="pm-heading">
@@ -338,33 +396,17 @@ export default function ProductManager() {
           <p>এক জায়গা থেকে আপনার সব Digital Product তৈরি, সম্পাদনা এবং পরিচালনা করুন।</p>
         </div>
 
-        <button
-          type="button"
-          className="pm-refresh"
-          onClick={() => void loadProducts()}
-          disabled={loading}
-        >
+        <button type="button" className="pm-refresh"
+          onClick={() => void loadProducts()} disabled={loading}>
           {loading ? "Loading..." : "Refresh Products"}
         </button>
       </div>
 
       <div className="pm-stats">
-        <div className="pm-stat">
-          <span className="pm-stat-icon">P</span>
-          <div><strong>{counts.total}</strong><small>Total Products</small></div>
-        </div>
-        <div className="pm-stat">
-          <span className="pm-stat-icon published">✓</span>
-          <div><strong>{counts.published}</strong><small>Published</small></div>
-        </div>
-        <div className="pm-stat">
-          <span className="pm-stat-icon draft">D</span>
-          <div><strong>{counts.drafts}</strong><small>Drafts</small></div>
-        </div>
-        <div className="pm-stat">
-          <span className="pm-stat-icon featured">★</span>
-          <div><strong>{counts.featured}</strong><small>Featured</small></div>
-        </div>
+        <div className="pm-stat"><span className="pm-stat-icon">P</span><div><strong>{counts.total}</strong><small>Total Products</small></div></div>
+        <div className="pm-stat"><span className="pm-stat-icon published">✓</span><div><strong>{counts.published}</strong><small>Published</small></div></div>
+        <div className="pm-stat"><span className="pm-stat-icon draft">D</span><div><strong>{counts.drafts}</strong><small>Drafts</small></div></div>
+        <div className="pm-stat"><span className="pm-stat-icon featured">★</span><div><strong>{counts.featured}</strong><small>Featured</small></div></div>
       </div>
 
       {message && (
@@ -396,15 +438,13 @@ export default function ProductManager() {
           </div>
 
           <div className="pm-fields">
-            <label>
-              Product Name <b>*</b>
+            <label>Product Name <b>*</b>
               <input required maxLength={120} value={form.name}
                 onChange={(e) => updateName(e.target.value)}
                 placeholder="Enter product name" />
             </label>
 
-            <label>
-              Unique URL Slug <b>*</b>
+            <label>Unique URL Slug <b>*</b>
               <input required maxLength={140}
                 pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
                 value={form.slug}
@@ -412,25 +452,23 @@ export default function ProductManager() {
                 placeholder="my-digital-product" />
             </label>
 
-            <label>
-              Product Type <b>*</b>
-              <select value={form.type} onChange={(e) => updateField("type", e.target.value)}>
+            <label>Product Type <b>*</b>
+              <select value={form.type}
+                onChange={(e) => updateField("type", e.target.value)}>
                 {PRODUCT_TYPES.map(([value, label]) => (
                   <option value={value} key={value}>{label}</option>
                 ))}
               </select>
             </label>
 
-            <label className="pm-full">
-              Short Description
+            <label className="pm-full">Short Description
               <textarea rows={2} maxLength={2000}
                 value={form.shortDescription}
                 onChange={(e) => updateField("shortDescription", e.target.value)}
                 placeholder="A short introduction to this product" />
             </label>
 
-            <label className="pm-full">
-              Full Description
+            <label className="pm-full">Full Description
               <textarea rows={5} maxLength={20000}
                 value={form.description}
                 onChange={(e) => updateField("description", e.target.value)}
@@ -451,8 +489,7 @@ export default function ProductManager() {
           </div>
 
           <div className="pm-fields">
-            <label>
-              Category
+            <label>Category
               <select value={form.categoryId}
                 onChange={(e) => setForm((current) => ({
                   ...current,
@@ -466,14 +503,13 @@ export default function ProductManager() {
               </select>
             </label>
 
-            <label>
-              Subcategory
+            <label>Subcategory
               <select value={form.subcategoryId}
                 disabled={!form.categoryId || availableSubcategories.length === 0}
                 onChange={(e) => updateField("subcategoryId", e.target.value)}>
                 <option value="">No subcategory selected</option>
-                {availableSubcategories.map((subcategory) => (
-                  <option key={subcategory.id} value={subcategory.id}>{subcategory.name}</option>
+                {availableSubcategories.map((item) => (
+                  <option key={item.id} value={item.id}>{item.name}</option>
                 ))}
               </select>
             </label>
@@ -490,14 +526,123 @@ export default function ProductManager() {
           <div className="pm-section-heading">
             <span className="pm-section-number">03</span>
             <div>
+              <span className="pm-eyebrow">MEDIA LIBRARY</span>
+              <h3>Product Logo & Gallery</h3>
+              <p>Media Library-তে আগে আপলোড করা ছবি থেকে Logo এবং Gallery নির্বাচন করুন।</p>
+            </div>
+          </div>
+
+          <div className="pm-media-summary">
+            <div>
+              <strong>Product Logo</strong>
+              <small>{form.logoMediaId ? mediaName(form.logoMediaId) : "No logo selected"}</small>
+            </div>
+            {form.logoMediaId && (
+              <button type="button" onClick={() => updateField("logoMediaId", "")}>
+                Remove Logo
+              </button>
+            )}
+          </div>
+
+          {form.logoMediaId && media.find((item) => item.id === form.logoMediaId) && (
+            <div className="pm-logo-preview">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={media.find((item) => item.id === form.logoMediaId)!.fileUrl}
+                alt="Selected product logo" />
+            </div>
+          )}
+
+          <div className="pm-media-summary">
+            <div>
+              <strong>Product Gallery</strong>
+              <small>{form.mediaIds.length} of 30 images selected</small>
+            </div>
+            <button type="button" className="pm-media-open"
+              onClick={() => setShowMedia((current) => !current)}>
+              {showMedia ? "Hide Media Library" : "Choose Images"}
+            </button>
+          </div>
+
+          {showMedia && (
+            <div className="pm-media-picker">
+              <label className="pm-media-search">
+                Search Media Library
+                <input value={mediaSearch}
+                  onChange={(e) => setMediaSearch(e.target.value)}
+                  placeholder="Search image name..." />
+              </label>
+
+              {imageMedia.length === 0 ? (
+                <div className="pm-inline-note">
+                  Media Library-তে কোনো Image পাওয়া যায়নি। আগে Media Library বিভাগে ছবি আপলোড করুন।
+                </div>
+              ) : (
+                <>
+                  <p className="pm-picker-instruction">
+                    কোনো ছবিকে Product Logo করতে “Set as Logo” চাপুন। Gallery-তে যুক্ত করতে “Add to Gallery” নির্বাচন করুন।
+                  </p>
+
+                  <div className="pm-media-grid">
+                    {filteredMedia.map((item) => {
+                      const isLogo = form.logoMediaId === item.id;
+                      const isGallery = form.mediaIds.includes(item.id);
+
+                      return (
+                        <article className={`pm-media-card ${isLogo ? "selected" : ""}`} key={item.id}>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={item.fileUrl} alt={item.altText || item.name}
+                            loading="lazy" />
+                          <strong title={item.name}>{item.name}</strong>
+                          <div className="pm-media-actions">
+                            <button type="button"
+                              className={isLogo ? "active" : ""}
+                              onClick={() => updateField("logoMediaId", isLogo ? "" : item.id)}>
+                              {isLogo ? "Logo Selected" : "Set as Logo"}
+                            </button>
+                            <button type="button"
+                              className={isGallery ? "active" : ""}
+                              onClick={() => toggleGalleryImage(item.id)}
+                              disabled={!isGallery && form.mediaIds.length >= 30}>
+                              {isGallery ? "Remove Gallery" : "Add to Gallery"}
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+
+                  {filteredMedia.length === 0 && (
+                    <div className="pm-inline-note">এই নামে কোনো Image পাওয়া যায়নি।</div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
+          {form.mediaIds.length > 0 && (
+            <div className="pm-selected-list">
+              <strong>Selected Gallery Images</strong>
+              {form.mediaIds.map((id) => (
+                <div key={id}>
+                  <span>{mediaName(id)}</span>
+                  <button type="button" onClick={() => toggleGalleryImage(id)}>Remove</button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="pm-section">
+          <div className="pm-section-heading">
+            <span className="pm-section-number">04</span>
+            <div>
               <span className="pm-eyebrow">DOWNLOAD CONFIGURATION</span>
               <h3>Download Options</h3>
               <p>Product-এর জন্য কোন Download Button দেখানো হবে তা নির্বাচন করুন।</p>
             </div>
           </div>
 
-          <label>
-            Download Mode
+          <label>Download Mode
             <select value={form.downloadMode}
               onChange={(e) => updateField("downloadMode", e.target.value)}>
               <option value="">No Download Button</option>
@@ -508,8 +653,7 @@ export default function ProductManager() {
           </label>
 
           {form.downloadMode === "APK" && (
-            <label className="pm-download-field">
-              APK Download URL <b>*</b>
+            <label className="pm-download-field">APK Download URL <b>*</b>
               <input type="url" required value={form.apkUrl}
                 onChange={(e) => updateField("apkUrl", e.target.value)}
                 placeholder="https://example.com/app.apk" />
@@ -517,8 +661,7 @@ export default function ProductManager() {
           )}
 
           {form.downloadMode === "PLAY_STORE" && (
-            <label className="pm-download-field">
-              Google Play Store URL <b>*</b>
+            <label className="pm-download-field">Google Play Store URL <b>*</b>
               <input type="url" required value={form.playStoreUrl}
                 onChange={(e) => updateField("playStoreUrl", e.target.value)}
                 placeholder="https://play.google.com/store/apps/..." />
@@ -526,8 +669,7 @@ export default function ProductManager() {
           )}
 
           {form.downloadMode === "COMING_SOON" && (
-            <label className="pm-download-field">
-              Coming Soon Message
+            <label className="pm-download-field">Coming Soon Message
               <input maxLength={500} value={form.comingSoonMessage}
                 onChange={(e) => updateField("comingSoonMessage", e.target.value)}
                 placeholder="This product will be available soon." />
@@ -543,7 +685,7 @@ export default function ProductManager() {
 
         <section className="pm-section">
           <div className="pm-section-heading">
-            <span className="pm-section-number">04</span>
+            <span className="pm-section-number">05</span>
             <div>
               <span className="pm-eyebrow">PUBLISHING CONTROL</span>
               <h3>Visibility & Display</h3>
@@ -552,8 +694,7 @@ export default function ProductManager() {
           </div>
 
           <div className="pm-fields">
-            <label>
-              Publishing Status
+            <label>Publishing Status
               <select value={form.publishStatus}
                 onChange={(e) => updateField("publishStatus", e.target.value)}>
                 {PUBLISH_STATUSES.map(([value, label]) => (
@@ -562,15 +703,13 @@ export default function ProductManager() {
               </select>
             </label>
 
-            <label>
-              Display Order
+            <label>Display Order
               <input type="number" min="0" max="100000"
                 value={form.displayOrder}
                 onChange={(e) => updateField("displayOrder", e.target.value)} />
             </label>
 
-            <label>
-              Priority
+            <label>Priority
               <input type="number" min="0" max="100000"
                 value={form.priority}
                 onChange={(e) => updateField("priority", e.target.value)} />
@@ -598,7 +737,7 @@ export default function ProductManager() {
           <button type="button" className="pm-seo-toggle"
             onClick={() => setShowSeo((current) => !current)}
             aria-expanded={showSeo}>
-            <span className="pm-section-number">05</span>
+            <span className="pm-section-number">06</span>
             <span className="pm-seo-title">
               <span className="pm-eyebrow">SEARCH ENGINE OPTIMIZATION</span>
               <strong>SEO Information</strong>
@@ -609,29 +748,25 @@ export default function ProductManager() {
 
           {showSeo && (
             <div className="pm-fields pm-seo-fields">
-              <label className="pm-full">
-                SEO Title
+              <label className="pm-full">SEO Title
                 <input maxLength={70} value={form.seoTitle}
                   onChange={(e) => updateField("seoTitle", e.target.value)}
                   placeholder="Search engine title" />
               </label>
 
-              <label className="pm-full">
-                SEO Description
+              <label className="pm-full">SEO Description
                 <textarea rows={3} maxLength={320} value={form.seoDescription}
                   onChange={(e) => updateField("seoDescription", e.target.value)}
                   placeholder="Search engine description" />
               </label>
 
-              <label className="pm-full">
-                SEO Keywords
+              <label className="pm-full">SEO Keywords
                 <input maxLength={500} value={form.seoKeywords}
                   onChange={(e) => updateField("seoKeywords", e.target.value)}
                   placeholder="keyword one, keyword two" />
               </label>
 
-              <label className="pm-full">
-                Canonical URL
+              <label className="pm-full">Canonical URL
                 <input type="url" maxLength={500} value={form.canonicalUrl}
                   onChange={(e) => updateField("canonicalUrl", e.target.value)}
                   placeholder="https://example.com/product" />
@@ -670,8 +805,7 @@ export default function ProductManager() {
           </label>
 
           <div className="pm-filter-grid">
-            <label>
-              Publishing Status
+            <label>Publishing Status
               <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
                 <option value="all">All Statuses</option>
                 {PUBLISH_STATUSES.map(([value, label]) => (
@@ -680,8 +814,7 @@ export default function ProductManager() {
               </select>
             </label>
 
-            <label>
-              Product Type
+            <label>Product Type
               <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
                 <option value="all">All Product Types</option>
                 {PRODUCT_TYPES.map(([value, label]) => (
@@ -697,9 +830,7 @@ export default function ProductManager() {
               setSearch("");
               setStatusFilter("all");
               setTypeFilter("all");
-            }}>
-              Reset Filters
-            </button>
+            }}>Reset Filters</button>
           </div>
         </div>
 
@@ -721,6 +852,11 @@ export default function ProductManager() {
                 <article className="pm-product-card" key={product.id}>
                   <div className="pm-product-header">
                     <div className="pm-product-identity">
+                      {product.logo?.fileUrl && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img className="pm-product-logo" src={product.logo.fileUrl}
+                          alt={product.logo.altText || product.name} />
+                      )}
                       <span className="pm-product-type">{productType}</span>
                       <h4>{product.name}</h4>
                       <code>/{product.slug}</code>
@@ -738,12 +874,11 @@ export default function ProductManager() {
                   <div className="pm-product-tags">
                     {product.category?.name && <span>{product.category.name}</span>}
                     {product.subcategory?.name && <span>{product.subcategory.name}</span>}
-                    {product.downloadConfig?.mode && (
-                      <span>{product.downloadConfig.mode.replace("_", " ")}</span>
-                    )}
+                    {product.downloadConfig?.mode && <span>{product.downloadConfig.mode.replace("_", " ")}</span>}
+                    {product.mediaItems?.length > 0 && <span>{product.mediaItems.length} Gallery Images</span>}
                     {product.isFeatured && <span className="pm-featured-tag">Featured</span>}
-                    <span className={product.isVisible === false ? "pm-hidden-tag" : "pm-visible-tag"}>
-                      {product.isVisible === false ? "Hidden" : "Visible"}
+                    <span className={product.isVisible ? "pm-visible-tag" : "pm-hidden-tag"}>
+                      {product.isVisible ? "Visible" : "Hidden"}
                     </span>
                   </div>
 
@@ -800,7 +935,7 @@ export default function ProductManager() {
         .pm-edit-banner div{display:grid;gap:5px}
         .pm-edit-banner strong{color:#8cecff;font-size:12px}
         .pm-edit-banner small{color:#a8c8d8;font-size:10px}
-        .pm-edit-banner button{padding:9px 12px;border:1px solid #42718a;border-radius:8px;background:#172a40;color:#eaf4ff;font-size:10px;font-weight:750;cursor:pointer}
+        .pm-edit-banner button,.pm-media-summary button{padding:9px 12px;border:1px solid #42718a;border-radius:8px;background:#172a40;color:#eaf4ff;font-size:10px;font-weight:750;cursor:pointer}
         .pm-section{display:grid;gap:17px;padding:18px;border:1px solid #263e57;border-radius:15px;background:linear-gradient(145deg,#102139,#0b192b)}
         .pm-section-heading{display:flex;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid #293f56}
         .pm-section-number{display:grid;place-items:center;width:38px;height:38px;flex-shrink:0;border:1px solid #286176;border-radius:12px;background:#10344a;color:#76e4df;font-size:12px;font-weight:900}
@@ -809,7 +944,7 @@ export default function ProductManager() {
         .pm-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
         .pm-section label,.pm-filter-panel label{display:grid;gap:7px;color:#b7c8dc;font-size:10px;font-weight:750;min-width:0}
         .pm-section label b{color:#ffabb5}
-        .pm-input,.pm-section input:not([type=checkbox]),.pm-section textarea,.pm-section select,.pm-filter-panel input,.pm-filter-panel select{width:100%;box-sizing:border-box;padding:12px 13px;border:1px solid #304a63;border-radius:9px;background:#081629;color:#edf5ff;font:inherit;font-size:12px;outline:none;min-width:0}
+        .pm-section input:not([type=checkbox]),.pm-section textarea,.pm-section select,.pm-filter-panel input,.pm-filter-panel select{width:100%;box-sizing:border-box;padding:12px 13px;border:1px solid #304a63;border-radius:9px;background:#081629;color:#edf5ff;font:inherit;font-size:12px;outline:none;min-width:0}
         .pm-section input:focus,.pm-section textarea:focus,.pm-section select:focus,.pm-filter-panel input:focus,.pm-filter-panel select:focus{border-color:#61d9dc;box-shadow:0 0 0 2px #61d9dc15}
         .pm-section textarea{resize:vertical;line-height:1.7}
         .pm-section label small{color:#819bb2;font-size:9px;font-weight:500;line-height:1.6}
@@ -826,6 +961,29 @@ export default function ProductManager() {
         .pm-switch span:last-child{display:grid;gap:4px}
         .pm-switch strong{color:#d9e9f5;font-size:11px}
         .pm-switch small{color:#8fa8bf;font-size:9px;font-weight:500}
+        .pm-media-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px;border:1px solid #29465d;border-radius:11px;background:#0b1d30}
+        .pm-media-summary div{display:grid;gap:5px}
+        .pm-media-summary strong{font-size:11px;color:#e5f4ff}
+        .pm-media-summary small{font-size:9px;color:#91a8c2;overflow-wrap:anywhere}
+        .pm-media-summary button{color:#8cecff}
+        .pm-media-open{background:#123748!important;border-color:#247c91!important}
+        .pm-logo-preview img{width:82px;height:82px;object-fit:contain;padding:8px;border:1px solid #31546b;border-radius:12px;background:#081629}
+        .pm-media-picker{display:grid;gap:12px;padding:13px;border:1px solid #29465d;border-radius:12px;background:#091a2d}
+        .pm-picker-instruction{margin:0;color:#91a8c2;font-size:10px;line-height:1.7}
+        .pm-media-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+        .pm-media-card{min-width:0;padding:9px;border:1px solid #2b435e;border-radius:10px;background:#102239;display:grid;gap:8px}
+        .pm-media-card.selected{border-color:#54d6d6}
+        .pm-media-card>img{width:100%;height:95px;object-fit:contain;border-radius:7px;background:#081629}
+        .pm-media-card>strong{font-size:9px;color:#c8dbea;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .pm-media-actions{display:grid;gap:6px}
+        .pm-media-actions button{padding:7px 5px;border:1px solid #36536e;border-radius:7px;background:#142a40;color:#c7e7f4;font-size:8px;font-weight:800;cursor:pointer}
+        .pm-media-actions button.active{border-color:#286b61;background:#10372f;color:#8af0c9}
+        .pm-media-actions button:disabled{opacity:.45;cursor:not-allowed}
+        .pm-selected-list{display:grid;gap:7px}
+        .pm-selected-list>strong{font-size:10px;color:#b9d8e9}
+        .pm-selected-list>div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border:1px solid #29445d;border-radius:8px;background:#0b1d30}
+        .pm-selected-list span{font-size:9px;color:#b9d8e9;overflow-wrap:anywhere}
+        .pm-selected-list button{border:0;background:transparent;color:#ffb2bb;font-size:9px;font-weight:800;cursor:pointer}
         .pm-seo-toggle{width:100%;display:flex;align-items:center;gap:12px;padding:0;border:0;background:transparent;color:#eaf4ff;text-align:left;cursor:pointer}
         .pm-seo-title{display:grid;gap:4px;flex:1}
         .pm-seo-title strong{font-size:13px}
@@ -836,7 +994,7 @@ export default function ProductManager() {
         .pm-submit{min-height:43px;padding:0 20px;border:0;border-radius:10px;background:linear-gradient(110deg,#70e8dc,#75a8ff);color:#061526;font-size:11px;font-weight:900;cursor:pointer}
         .pm-submit:disabled,.pm-secondary:disabled{opacity:.55;cursor:wait}
         .pm-directory{margin-top:30px;padding-top:22px;border-top:1px solid #263b55}
-        .pm-directory-heading{margin-bottom:16px}
+        .pm-directory-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px}
         .pm-directory-heading h3{margin:5px 0;font-size:19px}
         .pm-total{padding:8px 11px;border:1px solid #2b4b62;border-radius:9px;background:#0a1b2d;color:#70dfda;font-size:9px;font-weight:850;letter-spacing:.7px}
         .pm-filter-panel{display:grid;gap:13px;padding:15px;border:1px solid #29445d;border-radius:13px;background:#0d1e31}
@@ -849,7 +1007,8 @@ export default function ProductManager() {
         .pm-product-card{padding:16px;border:1px solid #29445d;border-radius:14px;background:linear-gradient(145deg,#102239,#0b192b)}
         .pm-product-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
         .pm-product-identity{min-width:0}
-        .pm-product-type{color:#6edbdc;font-size:8px;font-weight:850;letter-spacing:.8px;text-transform:uppercase}
+        .pm-product-logo{width:48px;height:48px;object-fit:contain;padding:5px;margin-bottom:8px;border:1px solid #31546b;border-radius:10px;background:#081629}
+        .pm-product-type{display:block;color:#6edbdc;font-size:8px;font-weight:850;letter-spacing:.8px;text-transform:uppercase}
         .pm-product-identity h4{margin:6px 0;font-size:14px;font-weight:850;overflow-wrap:anywhere}
         .pm-product-identity code{color:#8ea9c0;font-size:10px;overflow-wrap:anywhere}
         .pm-status{padding:6px 9px;border:1px solid #36536c;border-radius:8px;background:#142b40;color:#b9d8e9;font-size:8px;font-weight:850;text-transform:uppercase;white-space:nowrap}
@@ -876,7 +1035,7 @@ export default function ProductManager() {
         .pm-empty-icon{display:grid;place-items:center;width:43px;height:43px;border:1px solid #2c6376;border-radius:13px;background:#103247;color:#71dfdc;font-size:17px;font-weight:850}
         .pm-loader{width:20px;height:20px;border:2px solid #31566b;border-top-color:#71dfdc;border-radius:50%;animation:pm-spin .8s linear infinite}
         @keyframes pm-spin{to{transform:rotate(360deg)}}
-        @media(max-width:650px){.pm-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.pm-fields{grid-template-columns:1fr}.pm-full{grid-column:auto}}
+        @media(max-width:650px){.pm-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.pm-fields{grid-template-columns:1fr}.pm-full{grid-column:auto}.pm-media-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
         @media(max-width:420px){.pm-section{padding:14px}.pm-product-card{padding:13px}.pm-product-header{flex-direction:column}.pm-filter-grid{grid-template-columns:1fr}.pm-form-actions{display:grid;grid-template-columns:1fr}.pm-form-actions button{width:100%}.pm-product-actions{display:grid;grid-template-columns:1fr}.pm-product-actions button{width:100%}}
       `}</style>
     </section>
