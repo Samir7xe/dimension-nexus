@@ -1,3 +1,4 @@
+
 import { cookies } from "next/headers";
 import { createHmac, timingSafeEqual } from "crypto";
 import { redirect } from "next/navigation";
@@ -386,7 +387,7 @@ export default async function AnalyticsPage() {
         </section>
       </main>
 
-      <style jsx>{`
+      <style>{`
         .analytics-page {
           width: 100%;
           max-width: 1000px;
@@ -679,4 +680,4 @@ export default async function AnalyticsPage() {
       `}</style>
     </AdminShell>
   );
-                                  }
+}
