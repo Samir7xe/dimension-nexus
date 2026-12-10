@@ -18,8 +18,9 @@ function readField(formData: FormData, name: string) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-export async function createNotification(formData: FormData) {
+async function createNotification(formData: FormData) {
   "use server";
+
   await requireAdmin();
 
   const title = readField(formData, "title");
@@ -61,8 +62,9 @@ export async function createNotification(formData: FormData) {
   redirect(`${PAGE_PATH}?success=created`);
 }
 
-export async function updateNotification(formData: FormData) {
+async function updateNotification(formData: FormData) {
   "use server";
+
   await requireAdmin();
 
   const id = readField(formData, "id");
@@ -96,8 +98,9 @@ export async function updateNotification(formData: FormData) {
   redirect(`${PAGE_PATH}?success=updated`);
 }
 
-export async function deleteNotification(formData: FormData) {
+async function deleteNotification(formData: FormData) {
   "use server";
+
   await requireAdmin();
 
   const id = readField(formData, "id");
@@ -243,7 +246,7 @@ export default async function NotificationsPage({
             </label>
 
             <label>
-              Expiry Date & Time (Optional)
+              Expiry Date &amp; Time (Optional)
               <input name="expiresAt" type="datetime-local" />
             </label>
 
