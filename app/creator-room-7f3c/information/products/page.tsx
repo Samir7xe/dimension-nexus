@@ -1,8 +1,8 @@
 import { cookies } from "next/headers";
 import { createHmac, timingSafeEqual } from "crypto";
 import { redirect } from "next/navigation";
-import AdminShell from "../../../admin-shell";
-import ProductManager from "../../../product-manager";
+import AdminShell from "../../admin-shell";
+import ProductManager from "../../product-manager";
 
 const COOKIE = "dimension_admin_session";
 
@@ -281,4 +281,4 @@ export default async function ProductManagementPage() {
       `}</style>
     </AdminShell>
   );
-            }
+}
