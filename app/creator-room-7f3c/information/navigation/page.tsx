@@ -487,7 +487,7 @@ export default async function NavigationManagement({
         </p>
       </main>
 
-      <style jsx>{`
+      <style>{`
         .navigation {
           max-width: 1000px;
           margin: 0 auto;
