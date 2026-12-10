@@ -7,556 +7,596 @@ import { getAdminSession } from "@/lib/admin-auth";
 
 const PAGE_PATH = "/creator-room-7f3c/information/content";
 
+type PageStatus = "draft" | "published" | "archived";
+
 async function requireAdmin() {
   const session = await getAdminSession();
   if (!session) redirect("/creator-room-7f3c");
 }
 
-function getText(value: FormDataEntryValue | null) {
+function readText(formData: FormData, key: string) {
+  const value = formData.get(key);
   return typeof value === "string" ? value.trim() : "";
 }
 
-function parseDate(value: string) {
-  if (!value) return null;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? undefined : date;
+function validSlug(value: string) {
+  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
 }
 
-function validAnnouncement(
-  title: string,
-  description: string,
-  type: string,
-  scope: string,
-  productId: string,
-  startsAt: Date | null | undefined,
-  endsAt: Date | null | undefined
-) {
-  const validTypes = ["INFO", "SUCCESS", "WARNING", "IMPORTANT"];
+function validStatus(value: string): value is PageStatus {
+  return ["draft", "published", "archived"].includes(value);
+}
 
+function validatePage(data: {
+  title: string;
+  slug: string;
+  excerpt: string;
+  content: string;
+  status: string;
+  seoTitle: string;
+  seoDescription: string;
+  seoKeywords: string;
+  canonicalUrl: string;
+}) {
   if (
-    !title ||
-    title.length > 160 ||
-    !description ||
-    description.length > 5000 ||
-    !validTypes.includes(type) ||
-    (scope !== "GLOBAL" && scope !== "PRODUCT") ||
-    startsAt === undefined ||
-    endsAt === undefined ||
-    (startsAt && endsAt && endsAt <= startsAt)
+    !data.title ||
+    data.title.length > 180 ||
+    !validSlug(data.slug) ||
+    data.slug.length > 180 ||
+    data.excerpt.length > 2000 ||
+    !data.content ||
+    data.content.length > 100000 ||
+    !validStatus(data.status) ||
+    data.seoTitle.length > 180 ||
+    data.seoDescription.length > 1000 ||
+    data.seoKeywords.length > 1000
   ) {
     return false;
   }
 
-  if (scope === "PRODUCT" && !productId) return false;
-  if (scope === "GLOBAL" && productId) return false;
+  if (data.canonicalUrl) {
+    try {
+      const url = new URL(data.canonicalUrl);
+      if (!["http:", "https:"].includes(url.protocol)) return false;
+    } catch {
+      return false;
+    }
+  }
 
   return true;
 }
 
-async function validateProduct(scope: string, productId: string) {
-  if (scope === "GLOBAL") return true;
-  if (!productId) return false;
-
-  const product = await prisma.product.findUnique({
-    where: { id: productId },
-    select: { id: true },
-  });
-
-  return Boolean(product);
+function readPageData(formData: FormData) {
+  return {
+    title: readText(formData, "title"),
+    slug: readText(formData, "slug").toLowerCase(),
+    excerpt: readText(formData, "excerpt"),
+    content: readText(formData, "content"),
+    status: readText(formData, "status"),
+    seoTitle: readText(formData, "seoTitle"),
+    seoDescription: readText(formData, "seoDescription"),
+    seoKeywords: readText(formData, "seoKeywords"),
+    canonicalUrl: readText(formData, "canonicalUrl"),
+  };
 }
 
-async function createAnnouncement(formData: FormData) {
+async function createPage(formData: FormData) {
   "use server";
 
   await requireAdmin();
 
-  const title = getText(formData.get("title"));
-  const description = getText(formData.get("description"));
-  const type = getText(formData.get("type"));
-  const scope = getText(formData.get("scope"));
-  const productId = getText(formData.get("productId"));
-  const startsAt = parseDate(getText(formData.get("startsAt")));
-  const endsAt = parseDate(getText(formData.get("endsAt")));
+  const data = readPageData(formData);
 
-  if (!validAnnouncement(title, description, type, scope, productId, startsAt, endsAt)) {
+  if (!validatePage(data)) {
     redirect(`${PAGE_PATH}?error=invalid`);
   }
 
-  if (!(await validateProduct(scope, productId))) {
-    redirect(`${PAGE_PATH}?error=product`);
+  try {
+    await prisma.contentPage.create({
+      data: {
+        title: data.title,
+        slug: data.slug,
+        excerpt: data.excerpt || null,
+        content: data.content,
+        status: data.status,
+        seoTitle: data.seoTitle || null,
+        seoDescription: data.seoDescription || null,
+        seoKeywords: data.seoKeywords || null,
+        canonicalUrl: data.canonicalUrl || null,
+        publishedAt:
+          data.status === "published" ? new Date() : null,
+      },
+    });
+  } catch {
+    redirect(`${PAGE_PATH}?error=duplicate`);
   }
 
-  await prisma.announcement.create({
-    data: {
-      title,
-      description,
-      type: type as "INFO" | "SUCCESS" | "WARNING" | "IMPORTANT",
-      isGlobal: scope === "GLOBAL",
-      productId: scope === "PRODUCT" ? productId : null,
-      startsAt,
-      endsAt,
-      isActive: true,
-      isVisible: true,
-    },
-  });
-
   revalidatePath(PAGE_PATH);
+  revalidatePath("/");
   redirect(`${PAGE_PATH}?success=created`);
 }
 
-async function updateAnnouncement(formData: FormData) {
+async function updatePage(formData: FormData) {
   "use server";
 
   await requireAdmin();
 
-  const id = getText(formData.get("id"));
-  const title = getText(formData.get("title"));
-  const description = getText(formData.get("description"));
-  const type = getText(formData.get("type"));
-  const scope = getText(formData.get("scope"));
-  const productId = getText(formData.get("productId"));
-  const startsAt = parseDate(getText(formData.get("startsAt")));
-  const endsAt = parseDate(getText(formData.get("endsAt")));
+  const id = readText(formData, "id");
+  const data = readPageData(formData);
 
-  if (!id) redirect(`${PAGE_PATH}?error=missing`);
-
-  if (!validAnnouncement(title, description, type, scope, productId, startsAt, endsAt)) {
+  if (!id || !validatePage(data)) {
     redirect(`${PAGE_PATH}?error=invalid`);
   }
 
-  if (!(await validateProduct(scope, productId))) {
-    redirect(`${PAGE_PATH}?error=product`);
-  }
-
-  const existing = await prisma.announcement.findUnique({
+  const existing = await prisma.contentPage.findUnique({
     where: { id },
-    select: { id: true },
-  });
-
-  if (!existing) redirect(`${PAGE_PATH}?error=missing`);
-
-  await prisma.announcement.update({
-    where: { id },
-    data: {
-      title,
-      description,
-      type: type as "INFO" | "SUCCESS" | "WARNING" | "IMPORTANT",
-      isGlobal: scope === "GLOBAL",
-      productId: scope === "PRODUCT" ? productId : null,
-      startsAt,
-      endsAt,
+    select: {
+      id: true,
+      publishedAt: true,
     },
   });
 
+  if (!existing) {
+    redirect(`${PAGE_PATH}?error=missing`);
+  }
+
+  try {
+    await prisma.contentPage.update({
+      where: { id },
+      data: {
+        title: data.title,
+        slug: data.slug,
+        excerpt: data.excerpt || null,
+        content: data.content,
+        status: data.status,
+        seoTitle: data.seoTitle || null,
+        seoDescription: data.seoDescription || null,
+        seoKeywords: data.seoKeywords || null,
+        canonicalUrl: data.canonicalUrl || null,
+        publishedAt:
+          data.status === "published"
+            ? existing.publishedAt || new Date()
+            : null,
+      },
+    });
+  } catch {
+    redirect(`${PAGE_PATH}?error=duplicate`);
+  }
+
   revalidatePath(PAGE_PATH);
-  revalidatePath("/creator-room-7f3c/settings/announcements");
+  revalidatePath("/");
   redirect(`${PAGE_PATH}?success=updated`);
 }
 
-async function deleteAnnouncement(formData: FormData) {
+async function deletePage(formData: FormData) {
   "use server";
 
   await requireAdmin();
 
-  const id = getText(formData.get("id"));
-  if (!id) redirect(`${PAGE_PATH}?error=missing`);
+  const id = readText(formData, "id");
 
-  const existing = await prisma.announcement.findUnique({
+  if (!id) {
+    redirect(`${PAGE_PATH}?error=missing`);
+  }
+
+  const existing = await prisma.contentPage.findUnique({
     where: { id },
     select: { id: true },
   });
 
-  if (!existing) redirect(`${PAGE_PATH}?error=missing`);
+  if (!existing) {
+    redirect(`${PAGE_PATH}?error=missing`);
+  }
 
-  await prisma.announcement.delete({
+  await prisma.contentPage.delete({
     where: { id },
   });
 
   revalidatePath(PAGE_PATH);
-  revalidatePath("/creator-room-7f3c/settings/announcements");
+  revalidatePath("/");
   redirect(`${PAGE_PATH}?success=deleted`);
 }
 
-async function toggleAnnouncement(formData: FormData) {
-  "use server";
-
-  await requireAdmin();
-
-  const id = getText(formData.get("id"));
-
-  const announcement = await prisma.announcement.findUnique({
-    where: { id },
-    select: { isActive: true },
-  });
-
-  if (!announcement) redirect(`${PAGE_PATH}?error=missing`);
-
-  await prisma.announcement.update({
-    where: { id },
-    data: { isActive: !announcement.isActive },
-  });
-
-  revalidatePath(PAGE_PATH);
-  revalidatePath("/creator-room-7f3c/settings/announcements");
-  redirect(`${PAGE_PATH}?success=updated`);
-}
-
-async function toggleVisibility(formData: FormData) {
-  "use server";
-
-  await requireAdmin();
-
-  const id = getText(formData.get("id"));
-
-  const announcement = await prisma.announcement.findUnique({
-    where: { id },
-    select: { isVisible: true },
-  });
-
-  if (!announcement) redirect(`${PAGE_PATH}?error=missing`);
-
-  await prisma.announcement.update({
-    where: { id },
-    data: { isVisible: !announcement.isVisible },
-  });
-
-  revalidatePath(PAGE_PATH);
-  revalidatePath("/creator-room-7f3c/settings/announcements");
-  redirect(`${PAGE_PATH}?success=updated`);
-}
-
-function toDateTimeLocal(date: Date | null) {
-  if (!date) return "";
-
-  const offset = date.getTimezoneOffset() * 60000;
-  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
-}
-
-const errors: Record<string, string> = {
-  invalid: "Title, Description, Type অথবা Date সঠিক নয়।",
-  product: "একটি বৈধ Product নির্বাচন করুন।",
-  missing: "Announcement খুঁজে পাওয়া যায়নি।",
+const errorMessages: Record<string, string> = {
+  invalid: "তথ্যগুলো সঠিকভাবে পূরণ করুন। Slug, Status এবং URL যাচাই করুন।",
+  duplicate: "এই Slug ইতিমধ্যে ব্যবহার করা হয়েছে। অন্য Slug দিন।",
+  missing: "পেজটি খুঁজে পাওয়া যায়নি।",
 };
 
 const successMessages: Record<string, string> = {
-  created: "নতুন Announcement তৈরি হয়েছে।",
-  updated: "Announcement আপডেট হয়েছে।",
-  deleted: "Announcement মুছে ফেলা হয়েছে।",
+  created: "নতুন Content Page তৈরি হয়েছে।",
+  updated: "Content Page সফলভাবে আপডেট হয়েছে।",
+  deleted: "Content Page মুছে ফেলা হয়েছে।",
 };
+
+function statusLabel(status: string) {
+  if (status === "published") return "Published";
+  if (status === "archived") return "Archived";
+  return "Draft";
+}
+
+function toDate(date: Date) {
+  return date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
 
 export default async function ContentManagement({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; success?: string }>;
+  searchParams: Promise<{
+    error?: string;
+    success?: string;
+  }>;
 }) {
   await requireAdmin();
 
   const params = await searchParams;
 
-  const [products, announcements] = await Promise.all([
-    prisma.product.findMany({
-      orderBy: { name: "asc" },
-      select: { id: true, name: true, slug: true },
-    }),
-    prisma.announcement.findMany({
-      orderBy: { createdAt: "desc" },
-      include: {
-        product: {
-          select: { name: true, slug: true },
-        },
-      },
-    }),
-  ]);
+  const pages = await prisma.contentPage.findMany({
+    orderBy: { updatedAt: "desc" },
+  });
 
-  const activeCount = announcements.filter((item) => item.isActive).length;
-  const globalCount = announcements.filter((item) => item.isGlobal).length;
-  const visibleCount = announcements.filter((item) => item.isVisible).length;
+  const publishedCount = pages.filter(
+    (page) => page.status === "published"
+  ).length;
+
+  const draftCount = pages.filter(
+    (page) => page.status === "draft"
+  ).length;
+
+  const archivedCount = pages.filter(
+    (page) => page.status === "archived"
+  ).length;
 
   return (
     <AdminShell
       activeGroup="information"
       title="Content Management"
-      description="Create and manage website announcements and product notices."
+      description="Create, edit, publish and organize website content pages."
     >
-      <main className="content">
-        <section className="hero">
-          <span className="eyebrow">CONTENT CONTROL CENTER</span>
-          <h2>Announcements & Notices</h2>
+      <main className="cm-page">
+        <section className="cm-hero">
+          <span className="cm-eyebrow">WEBSITE CONTENT WORKSPACE</span>
+          <h2>Content Management</h2>
           <p>
-            Website-এর Global Notice এবং নির্দিষ্ট Product-এর Announcement
-            তৈরি, সম্পাদনা ও পরিচালনা করুন।
+            Website-এর Information Page, Legal Page, Custom Content
+            এবং SEO Information এক জায়গা থেকে পরিচালনা করুন।
           </p>
 
-          <div className="stats">
-            <div><strong>{announcements.length}</strong><small>Total Notices</small></div>
-            <div><strong>{activeCount}</strong><small>Active</small></div>
-            <div><strong>{globalCount}</strong><small>Global</small></div>
-            <div><strong>{visibleCount}</strong><small>Visible</small></div>
+          <div className="cm-stats">
+            <div>
+              <strong>{pages.length}</strong>
+              <span>Total Pages</span>
+            </div>
+            <div>
+              <strong>{publishedCount}</strong>
+              <span>Published</span>
+            </div>
+            <div>
+              <strong>{draftCount}</strong>
+              <span>Drafts</span>
+            </div>
+            <div>
+              <strong>{archivedCount}</strong>
+              <span>Archived</span>
+            </div>
           </div>
         </section>
 
         {params.error && (
-          <div className="notice error" role="alert">
-            {errors[params.error] || "একটি সমস্যা হয়েছে।"}
+          <div className="cm-message cm-error" role="alert">
+            {errorMessages[params.error] || "একটি সমস্যা হয়েছে।"}
           </div>
         )}
 
         {params.success && (
-          <div className="notice success" role="status">
+          <div className="cm-message cm-success" role="status">
             {successMessages[params.success] || "পরিবর্তন সংরক্ষিত হয়েছে।"}
           </div>
         )}
 
-        <section className="panel">
-          <span className="eyebrow">01 — ANNOUNCEMENT CREATOR</span>
-          <h2>Create Announcement</h2>
+        <section className="cm-panel">
+          <div className="cm-section-heading">
+            <div>
+              <span className="cm-eyebrow">CREATE NEW CONTENT</span>
+              <h2>Create Website Page</h2>
+            </div>
+            <span className="cm-section-number">01</span>
+          </div>
 
-          <form action={createAnnouncement} className="form">
+          <form action={createPage} className="cm-form">
             <label>
-              Announcement Title
+              Page Title
               <input
                 name="title"
                 required
-                maxLength={160}
-                placeholder="e.g. New Update Available"
+                maxLength={180}
+                placeholder="Example: About Us"
               />
             </label>
 
             <label>
-              Description
-              <textarea
-                name="description"
+              Page Slug
+              <input
+                name="slug"
                 required
-                rows={5}
-                maxLength={5000}
-                placeholder="Write your announcement..."
+                maxLength={180}
+                pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                placeholder="about-us"
               />
-            </label>
-
-            <div className="form-grid">
-              <label>
-                Announcement Type
-                <select name="type" defaultValue="INFO">
-                  <option value="INFO">Information</option>
-                  <option value="SUCCESS">Success</option>
-                  <option value="WARNING">Warning</option>
-                  <option value="IMPORTANT">Important</option>
-                </select>
-              </label>
-
-              <label>
-                Announcement Scope
-                <select name="scope" defaultValue="GLOBAL">
-                  <option value="GLOBAL">Global Website Notice</option>
-                  <option value="PRODUCT">Specific Product</option>
-                </select>
-              </label>
-            </div>
-
-            <label>
-              Product
-              <select name="productId" defaultValue="">
-                <option value="">No Product Selected</option>
-                {products.map((product) => (
-                  <option key={product.id} value={product.id}>
-                    {product.name} — {product.slug}
-                  </option>
-                ))}
-              </select>
               <small>
-                Product-specific Announcement-এর ক্ষেত্রে Product নির্বাচন করুন।
+                শুধু ছোট হাতের English Letter, Number এবং Hyphen ব্যবহার করুন।
               </small>
             </label>
 
-            <div className="form-grid">
-              <label>
-                Start Date (Optional)
-                <input name="startsAt" type="datetime-local" />
-              </label>
+            <label>
+              Short Description
+              <textarea
+                name="excerpt"
+                rows={3}
+                maxLength={2000}
+                placeholder="Write a short introduction for this page..."
+              />
+            </label>
 
-              <label>
-                End Date (Optional)
-                <input name="endsAt" type="datetime-local" />
-              </label>
+            <label>
+              Page Content
+              <textarea
+                name="content"
+                rows={12}
+                required
+                maxLength={100000}
+                placeholder="Write your website page content here..."
+              />
+              <small>
+                এখানে Plain Text Content সংরক্ষিত হবে। এটি নিজে থেকে HTML
+                বা JavaScript হিসেবে চালানো হবে না।
+              </small>
+            </label>
+
+            <div className="cm-divider" />
+
+            <div className="cm-section-heading">
+              <div>
+                <span className="cm-eyebrow">SEARCH ENGINE OPTIMIZATION</span>
+                <h3>SEO Information</h3>
+              </div>
             </div>
 
-            <button className="primary-button" type="submit">
-              Create Announcement
+            <label>
+              SEO Title
+              <input
+                name="seoTitle"
+                maxLength={180}
+                placeholder="Search engine title"
+              />
+            </label>
+
+            <label>
+              SEO Description
+              <textarea
+                name="seoDescription"
+                rows={3}
+                maxLength={1000}
+                placeholder="Describe this page for search engines..."
+              />
+            </label>
+
+            <label>
+              SEO Keywords
+              <input
+                name="seoKeywords"
+                maxLength={1000}
+                placeholder="website, information, dimension nexus"
+              />
+            </label>
+
+            <label>
+              Canonical URL
+              <input
+                name="canonicalUrl"
+                type="url"
+                placeholder="https://example.com/about-us"
+              />
+            </label>
+
+            <div className="cm-divider" />
+
+            <label>
+              Publication Status
+              <select name="status" defaultValue="draft">
+                <option value="draft">Save as Draft</option>
+                <option value="published">Publish Page</option>
+                <option value="archived">Archive Page</option>
+              </select>
+            </label>
+
+            <button className="cm-primary-button" type="submit">
+              Create Content Page
             </button>
           </form>
         </section>
 
-        <section className="panel">
-          <div className="section-heading">
+        <section className="cm-panel">
+          <div className="cm-section-heading">
             <div>
-              <span className="eyebrow">02 — SAVED ANNOUNCEMENTS</span>
-              <h2>Existing Notices</h2>
+              <span className="cm-eyebrow">CONTENT LIBRARY</span>
+              <h2>Existing Website Pages</h2>
+              <p className="cm-muted">
+                প্রতিটি পেজ আলাদাভাবে সম্পাদনা ও পরিচালনা করুন।
+              </p>
             </div>
-            <span className="count">{announcements.length} Notices</span>
+            <span className="cm-count">{pages.length} Pages</span>
           </div>
 
-          {announcements.length === 0 ? (
-            <div className="empty">এখনো কোনো Announcement তৈরি হয়নি।</div>
+          {pages.length === 0 ? (
+            <div className="cm-empty">
+              <div className="cm-empty-icon">▤</div>
+              <h3>No Content Pages Yet</h3>
+              <p>
+                প্রথম Website Content Page তৈরি করলে সেটি এখানে দেখা যাবে।
+              </p>
+            </div>
           ) : (
-            <div className="notice-list">
-              {announcements.map((item) => (
-                <article className="notice-card" key={item.id}>
-                  <div className="notice-heading">
-                    <div>
-                      <span className={`type ${item.type.toLowerCase()}`}>
-                        {item.type}
+            <div className="cm-list">
+              {pages.map((page) => (
+                <article className="cm-card" key={page.id}>
+                  <div className="cm-card-top">
+                    <div className="cm-card-title">
+                      <span className={`cm-status ${page.status}`}>
+                        {statusLabel(page.status)}
                       </span>
-                      <h3>{item.title}</h3>
+                      <h3>{page.title}</h3>
+                      <span className="cm-slug">/{page.slug}</span>
                     </div>
-                    <span className={`status ${item.isActive ? "active" : "inactive"}`}>
-                      {item.isActive ? "Active" : "Inactive"}
-                    </span>
+
+                    <div className="cm-updated">
+                      <small>Last Updated</small>
+                      <strong>{toDate(page.updatedAt)}</strong>
+                    </div>
                   </div>
 
-                  <p className="description">{item.description}</p>
-
-                  <div className="metadata">
-                    <span>
-                      {item.isGlobal
-                        ? "Global Website"
-                        : `Product: ${item.product?.name || "Unknown"}`}
-                    </span>
-                    <span>
-                      Created: {item.createdAt.toLocaleDateString("en-IN")}
-                    </span>
-                  </div>
-
-                  {(item.startsAt || item.endsAt) && (
-                    <div className="metadata">
-                      {item.startsAt && (
-                        <span>Starts: {item.startsAt.toLocaleString("en-IN")}</span>
-                      )}
-                      {item.endsAt && (
-                        <span>Ends: {item.endsAt.toLocaleString("en-IN")}</span>
-                      )}
-                    </div>
+                  {page.excerpt && (
+                    <p className="cm-excerpt">{page.excerpt}</p>
                   )}
 
-                  <div className="actions">
-                    <span className={`visibility ${item.isVisible ? "shown" : "hidden"}`}>
-                      {item.isVisible ? "Visible" : "Hidden"}
+                  <div className="cm-card-meta">
+                    <span>
+                      Created: {toDate(page.createdAt)}
                     </span>
-
-                    <form action={toggleVisibility}>
-                      <input type="hidden" name="id" value={item.id} />
-                      <button className="secondary-button" type="submit">
-                        {item.isVisible ? "Hide" : "Show"}
-                      </button>
-                    </form>
-
-                    <form action={toggleAnnouncement}>
-                      <input type="hidden" name="id" value={item.id} />
-                      <button className="secondary-button" type="submit">
-                        {item.isActive ? "Deactivate" : "Activate"}
-                      </button>
-                    </form>
+                    <span>
+                      {page.publishedAt
+                        ? `Published: ${toDate(page.publishedAt)}`
+                        : "Not published"}
+                    </span>
                   </div>
 
-                  <details className="edit-details">
-                    <summary>Edit Announcement</summary>
+                  <details className="cm-edit">
+                    <summary>Edit Content Page</summary>
 
-                    <form action={updateAnnouncement} className="edit-form">
-                      <input type="hidden" name="id" value={item.id} />
+                    <form action={updatePage} className="cm-form cm-edit-form">
+                      <input
+                        type="hidden"
+                        name="id"
+                        value={page.id}
+                      />
 
                       <label>
-                        Announcement Title
+                        Page Title
                         <input
                           name="title"
                           required
-                          maxLength={160}
-                          defaultValue={item.title}
+                          maxLength={180}
+                          defaultValue={page.title}
                         />
                       </label>
 
                       <label>
-                        Description
-                        <textarea
-                          name="description"
+                        Page Slug
+                        <input
+                          name="slug"
                           required
-                          rows={5}
-                          maxLength={5000}
-                          defaultValue={item.description}
+                          maxLength={180}
+                          pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                          defaultValue={page.slug}
                         />
                       </label>
 
-                      <div className="form-grid">
-                        <label>
-                          Announcement Type
-                          <select name="type" defaultValue={item.type}>
-                            <option value="INFO">Information</option>
-                            <option value="SUCCESS">Success</option>
-                            <option value="WARNING">Warning</option>
-                            <option value="IMPORTANT">Important</option>
-                          </select>
-                        </label>
-
-                        <label>
-                          Announcement Scope
-                          <select
-                            name="scope"
-                            defaultValue={item.isGlobal ? "GLOBAL" : "PRODUCT"}
-                          >
-                            <option value="GLOBAL">Global Website Notice</option>
-                            <option value="PRODUCT">Specific Product</option>
-                          </select>
-                        </label>
-                      </div>
+                      <label>
+                        Short Description
+                        <textarea
+                          name="excerpt"
+                          rows={3}
+                          maxLength={2000}
+                          defaultValue={page.excerpt || ""}
+                        />
+                      </label>
 
                       <label>
-                        Product
+                        Page Content
+                        <textarea
+                          name="content"
+                          rows={10}
+                          required
+                          maxLength={100000}
+                          defaultValue={page.content}
+                        />
+                      </label>
+
+                      <div className="cm-divider" />
+
+                      <span className="cm-eyebrow">SEO INFORMATION</span>
+
+                      <label>
+                        SEO Title
+                        <input
+                          name="seoTitle"
+                          maxLength={180}
+                          defaultValue={page.seoTitle || ""}
+                        />
+                      </label>
+
+                      <label>
+                        SEO Description
+                        <textarea
+                          name="seoDescription"
+                          rows={3}
+                          maxLength={1000}
+                          defaultValue={page.seoDescription || ""}
+                        />
+                      </label>
+
+                      <label>
+                        SEO Keywords
+                        <input
+                          name="seoKeywords"
+                          maxLength={1000}
+                          defaultValue={page.seoKeywords || ""}
+                        />
+                      </label>
+
+                      <label>
+                        Canonical URL
+                        <input
+                          name="canonicalUrl"
+                          type="url"
+                          defaultValue={page.canonicalUrl || ""}
+                        />
+                      </label>
+
+                      <label>
+                        Publication Status
                         <select
-                          name="productId"
-                          defaultValue={item.productId || ""}
+                          name="status"
+                          defaultValue={page.status}
                         >
-                          <option value="">No Product Selected</option>
-                          {products.map((product) => (
-                            <option key={product.id} value={product.id}>
-                              {product.name} — {product.slug}
-                            </option>
-                          ))}
+                          <option value="draft">Draft</option>
+                          <option value="published">Published</option>
+                          <option value="archived">Archived</option>
                         </select>
                       </label>
 
-                      <div className="form-grid">
-                        <label>
-                          Start Date
-                          <input
-                            name="startsAt"
-                            type="datetime-local"
-                            defaultValue={toDateTimeLocal(item.startsAt)}
-                          />
-                        </label>
-
-                        <label>
-                          End Date
-                          <input
-                            name="endsAt"
-                            type="datetime-local"
-                            defaultValue={toDateTimeLocal(item.endsAt)}
-                          />
-                        </label>
-                      </div>
-
-                      <button className="primary-button" type="submit">
-                        Save Announcement Changes
+                      <button className="cm-primary-button" type="submit">
+                        Save Page Changes
                       </button>
                     </form>
                   </details>
 
-                  <details className="delete-details">
-                    <summary>Delete Announcement</summary>
+                  <details className="cm-delete">
+                    <summary>Delete Content Page</summary>
                     <p>
-                      এই Announcement স্থায়ীভাবে মুছে যাবে। এই কাজটি ফিরিয়ে
-                      আনা যাবে না।
+                      এই পেজটি স্থায়ীভাবে মুছে যাবে। এই কাজ ফিরিয়ে আনা যাবে না।
                     </p>
-                    <form action={deleteAnnouncement}>
-                      <input type="hidden" name="id" value={item.id} />
-                      <button className="danger-button" type="submit">
+                    <form action={deletePage}>
+                      <input
+                        type="hidden"
+                        name="id"
+                        value={page.id}
+                      />
+                      <button className="cm-danger-button" type="submit">
                         Confirm Delete
                       </button>
                     </form>
@@ -567,67 +607,394 @@ export default async function ContentManagement({
           )}
         </section>
 
-        <p className="footnote">
-          Announcement Database-এ সংরক্ষিত হচ্ছে। Public Website ও Product
-          Details Page-এ প্রদর্শনের জন্য Frontend Integration প্রয়োজন।
+        <p className="cm-footnote">
+          Content Database-এ সংরক্ষিত হচ্ছে। Public Website-এ পেজ দেখানোর
+          জন্য সংশ্লিষ্ট Public Page Rendering Integration প্রয়োজন।
         </p>
       </main>
 
       <style>{`
-        .content { max-width:1000px; margin:0 auto; padding-bottom:24px; color:#eaf4ff; }
-        .hero,.panel { padding:20px; margin-bottom:18px; border:1px solid #243951; border-radius:17px; background:#0d1c30; }
-        .hero { background:linear-gradient(125deg,#102943,#0b182b); }
-        .eyebrow { color:#22d3ee; font-size:10px; font-weight:800; letter-spacing:1.4px; }
-        h2 { margin:9px 0 15px; font-size:19px; }
-        .hero p { color:#91a8c2; font-size:12px; line-height:1.7; }
-        .stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:9px; margin-top:18px; }
-        .stats div { display:grid; gap:5px; padding:12px; border:1px solid #29445d; border-radius:11px; background:#09182a; }
-        .stats strong { color:#22d3ee; font-size:21px; }
-        .stats small { color:#91a8c2; font-size:10px; }
-        .form,.edit-form { display:grid; gap:13px; margin-top:16px; }
-        .form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
-        label { display:grid; gap:7px; color:#b7c8dc; font-size:12px; }
-        input,textarea,select { box-sizing:border-box; width:100%; min-height:43px; padding:12px; border:1px solid #304761; border-radius:10px; outline:none; background:#081629; color:#edf5ff; font:inherit; font-size:13px; }
-        input:focus,textarea:focus,select:focus { border-color:#22d3ee; }
-        textarea { resize:vertical; line-height:1.6; }
-        label small { color:#8199b4; font-size:10px; line-height:1.6; }
-        button { min-height:42px; padding:0 13px; border-radius:9px; font:inherit; font-size:11px; font-weight:800; cursor:pointer; }
-        .primary-button { min-height:45px; border:0; background:linear-gradient(110deg,#70e8dc,#75a8ff); color:#061526; }
-        .secondary-button { border:1px solid #35516d; background:#132b44; color:#b9d6ef; }
-        .danger-button { width:100%; border:1px solid #8c4554; background:#4b1e2a; color:#ffb3bd; }
-        .notice { padding:13px; margin-bottom:15px; border-radius:10px; font-size:12px; }
-        .notice.error { color:#ffb3bd; background:#4b1e2a; border:1px solid #8c4554; }
-        .notice.success { color:#8af0c9; background:#10372f; border:1px solid #286b5b; }
-        .empty { padding:17px; border:1px dashed #38516a; border-radius:12px; color:#91a8c2; font-size:12px; text-align:center; }
-        .section-heading { display:flex; justify-content:space-between; align-items:center; gap:12px; }
-        .count { padding:7px 10px; border-radius:20px; background:#123448; color:#8be7f4; font-size:10px; white-space:nowrap; }
-        .notice-list { display:grid; gap:13px; margin-top:15px; }
-        .notice-card { padding:15px; border:1px solid #29445d; border-radius:13px; background:#09182a; }
-        .notice-heading { display:flex; justify-content:space-between; gap:10px; }
-        .notice-heading h3 { margin:8px 0 0; font-size:14px; overflow-wrap:anywhere; }
-        .type,.status,.visibility { display:inline-block; padding:5px 8px; border-radius:20px; font-size:9px; font-weight:800; }
-        .type.info { color:#9edbff; background:#153653; }
-        .type.success,.active,.shown { color:#8af0c9; background:#10372f; }
-        .type.warning { color:#f4d58a; background:#493b20; }
-        .type.important,.inactive,.hidden { color:#ffb3bd; background:#4b1e2a; }
-        .description { margin:13px 0; color:#b7c8dc; font-size:12px; line-height:1.7; white-space:pre-wrap; overflow-wrap:anywhere; }
-        .metadata { display:flex; flex-wrap:wrap; gap:8px 14px; margin-top:8px; color:#8199b4; font-size:10px; }
-        .actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:14px; }
-        .actions form { margin:0; }
-        .edit-details,.delete-details { margin-top:12px; border:1px solid #29445d; border-radius:9px; background:#0d2035; }
-        .edit-details summary,.delete-details summary { padding:11px 12px; color:#8be7f4; font-size:11px; font-weight:800; cursor:pointer; }
-        .edit-form { padding:0 12px 13px; }
-        .delete-details { border-color:#74404c; background:#281b29; }
-        .delete-details summary { color:#ffabb8; }
-        .delete-details p { padding:0 12px; color:#c99ba5; font-size:11px; line-height:1.6; }
-        .delete-details form { padding:0 12px 12px; margin:0; }
-        .footnote { padding:12px 4px; color:#8199b4; font-size:10px; line-height:1.7; }
-        @media(max-width:560px) {
-          .hero,.panel { padding:16px; }
-          .stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
-          .form-grid { grid-template-columns:1fr; }
-          .section-heading { align-items:flex-start; }
-          .notice-heading { align-items:flex-start; }
+        .cm-page {
+          max-width: 1000px;
+          margin: 0 auto;
+          padding-bottom: 25px;
+          color: #eaf4ff;
+        }
+
+        .cm-hero, .cm-panel {
+          padding: 21px;
+          margin-bottom: 18px;
+          border: 1px solid #243951;
+          border-radius: 17px;
+          background: #0d1c30;
+        }
+
+        .cm-hero {
+          background: linear-gradient(125deg,#102943,#0b182b);
+        }
+
+        .cm-eyebrow {
+          color: #22d3ee;
+          font-size: 10px;
+          font-weight: 800;
+          letter-spacing: 1.4px;
+        }
+
+        .cm-hero h2, .cm-panel h2 {
+          margin: 9px 0 12px;
+          font-size: 20px;
+        }
+
+        .cm-hero p, .cm-muted {
+          color: #91a8c2;
+          font-size: 12px;
+          line-height: 1.7;
+        }
+
+        .cm-stats {
+          display: grid;
+          grid-template-columns: repeat(4,minmax(0,1fr));
+          gap: 10px;
+          margin-top: 20px;
+        }
+
+        .cm-stats div {
+          display: grid;
+          gap: 5px;
+          padding: 13px;
+          border: 1px solid #29445d;
+          border-radius: 12px;
+          background: #09182a;
+        }
+
+        .cm-stats strong {
+          color: #70e4e1;
+          font-size: 22px;
+        }
+
+        .cm-stats span {
+          color: #91a8c2;
+          font-size: 10px;
+        }
+
+        .cm-section-heading {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 12px;
+          margin-bottom: 17px;
+        }
+
+        .cm-section-heading h2 {
+          margin-bottom: 5px;
+        }
+
+        .cm-section-heading h3 {
+          margin: 8px 0;
+          font-size: 17px;
+        }
+
+        .cm-section-number, .cm-count {
+          padding: 7px 11px;
+          border: 1px solid #28516a;
+          border-radius: 10px;
+          background: #102b40;
+          color: #8be7f4;
+          font-size: 10px;
+          font-weight: 800;
+        }
+
+        .cm-form {
+          display: grid;
+          gap: 15px;
+        }
+
+        .cm-form label {
+          display: grid;
+          gap: 8px;
+          color: #c2d1e1;
+          font-size: 12px;
+          font-weight: 700;
+        }
+
+        .cm-form input, .cm-form textarea, .cm-form select {
+          width: 100%;
+          box-sizing: border-box;
+          padding: 13px;
+          border: 1px solid #304761;
+          border-radius: 10px;
+          outline: none;
+          background: #081629;
+          color: #edf5ff;
+          font: inherit;
+          font-size: 13px;
+        }
+
+        .cm-form input:focus, .cm-form textarea:focus,
+        .cm-form select:focus {
+          border-color: #22d3ee;
+        }
+
+        .cm-form textarea {
+          resize: vertical;
+          line-height: 1.7;
+        }
+
+        .cm-form small {
+          color: #7f9ab5;
+          font-size: 10px;
+          line-height: 1.6;
+          font-weight: 400;
+        }
+
+        .cm-divider {
+          height: 1px;
+          margin: 7px 0;
+          background: #263d54;
+        }
+
+        .cm-primary-button {
+          min-height: 47px;
+          padding: 12px 17px;
+          border: 0;
+          border-radius: 11px;
+          background: linear-gradient(110deg,#70e8dc,#75a8ff);
+          color: #061526;
+          font-size: 12px;
+          font-weight: 900;
+          cursor: pointer;
+        }
+
+        .cm-primary-button:hover {
+          filter: brightness(1.07);
+        }
+
+        .cm-message {
+          padding: 13px 15px;
+          margin-bottom: 16px;
+          border-radius: 10px;
+          font-size: 12px;
+          line-height: 1.6;
+        }
+
+        .cm-error {
+          color: #ffb3bd;
+          background: #4b1e2a;
+          border: 1px solid #8c4554;
+        }
+
+        .cm-success {
+          color: #8af0c9;
+          background: #10372f;
+          border: 1px solid #286b5b;
+        }
+
+        .cm-empty {
+          padding: 40px 15px;
+          text-align: center;
+          border: 1px dashed #34516b;
+          border-radius: 13px;
+          background: #09182a;
+        }
+
+        .cm-empty-icon {
+          display: grid;
+          place-items: center;
+          width: 48px;
+          height: 48px;
+          margin: 0 auto 12px;
+          border-radius: 14px;
+          background: #123448;
+          color: #69e3e2;
+          font-size: 23px;
+        }
+
+        .cm-empty h3 {
+          margin: 0 0 8px;
+          font-size: 15px;
+        }
+
+        .cm-empty p {
+          color: #91a8c2;
+          font-size: 11px;
+          line-height: 1.6;
+        }
+
+        .cm-list {
+          display: grid;
+          gap: 14px;
+        }
+
+        .cm-card {
+          min-width: 0;
+          padding: 17px;
+          border: 1px solid #29445d;
+          border-radius: 14px;
+          background: #09182a;
+        }
+
+        .cm-card-top {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          gap: 12px;
+        }
+
+        .cm-card-title {
+          min-width: 0;
+        }
+
+        .cm-card-title h3 {
+          margin: 10px 0 6px;
+          font-size: 16px;
+          overflow-wrap: anywhere;
+        }
+
+        .cm-status {
+          display: inline-block;
+          padding: 5px 9px;
+          border-radius: 20px;
+          font-size: 9px;
+          font-weight: 800;
+        }
+
+        .cm-status.published {
+          color: #8af0c9;
+          background: #10372f;
+        }
+
+        .cm-status.draft {
+          color: #f8d78a;
+          background: #40351c;
+        }
+
+        .cm-status.archived {
+          color: #bdc9d8;
+          background: #263447;
+        }
+
+        .cm-slug {
+          color: #71cbd5;
+          font-size: 11px;
+          overflow-wrap: anywhere;
+        }
+
+        .cm-updated {
+          display: grid;
+          flex-shrink: 0;
+          gap: 5px;
+          text-align: right;
+        }
+
+        .cm-updated small, .cm-card-meta {
+          color: #829bb5;
+          font-size: 10px;
+        }
+
+        .cm-updated strong {
+          color: #d6e6f5;
+          font-size: 10px;
+        }
+
+        .cm-excerpt {
+          margin: 14px 0;
+          color: #a8bdd3;
+          font-size: 12px;
+          line-height: 1.7;
+          overflow-wrap: anywhere;
+        }
+
+        .cm-card-meta {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 8px 17px;
+          padding-top: 12px;
+          border-top: 1px solid #20364c;
+        }
+
+        .cm-edit, .cm-delete {
+          margin-top: 14px;
+          border: 1px solid #29445d;
+          border-radius: 10px;
+          overflow: hidden;
+        }
+
+        .cm-edit summary, .cm-delete summary {
+          padding: 13px;
+          color: #83e0e2;
+          background: #10243a;
+          font-size: 11px;
+          font-weight: 800;
+          cursor: pointer;
+        }
+
+        .cm-edit[open] summary, .cm-delete[open] summary {
+          border-bottom: 1px solid #29445d;
+        }
+
+        .cm-edit-form {
+          padding: 15px;
+        }
+
+        .cm-delete {
+          border-color: #68404b;
+        }
+
+        .cm-delete summary {
+          color: #ff9ba9;
+          background: #291d2b;
+        }
+
+        .cm-delete p {
+          padding: 0 13px;
+          color: #d4a8b1;
+          font-size: 11px;
+          line-height: 1.6;
+        }
+
+        .cm-danger-button {
+          min-height: 40px;
+          margin: 0 13px 13px;
+          padding: 9px 14px;
+          border: 1px solid #a34b5e;
+          border-radius: 9px;
+          background: #552331;
+          color: #ffd9df;
+          font-size: 11px;
+          font-weight: 800;
+          cursor: pointer;
+        }
+
+        .cm-footnote {
+          padding: 12px 14px;
+          border: 1px solid #263d54;
+          border-radius: 10px;
+          color: #829bb5;
+          background: #09182a;
+          font-size: 10px;
+          line-height: 1.7;
+        }
+
+        @media(max-width:600px) {
+          .cm-hero, .cm-panel {
+            padding: 16px;
+          }
+
+          .cm-stats {
+            grid-template-columns: repeat(2,minmax(0,1fr));
+          }
+
+          .cm-card {
+            padding: 13px;
+          }
+
+          .cm-card-top {
+            flex-direction: column;
+          }
+
+          .cm-updated {
+            text-align: left;
+          }
         }
       `}</style>
     </AdminShell>
