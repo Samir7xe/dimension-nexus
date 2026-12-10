@@ -1,7 +1,8 @@
+
 import { cookies } from "next/headers";
 import { createHmac, timingSafeEqual } from "crypto";
 import { redirect } from "next/navigation";
-import AdminShell from "../../../admin-shell";
+import AdminShell from "../../admin-shell";
 import { prisma } from "@/lib/prisma";
 
 const COOKIE = "dimension_admin_session";
@@ -489,4 +490,4 @@ export default async function UsersPage({
       `}</style>
     </AdminShell>
   );
-          }
+}
