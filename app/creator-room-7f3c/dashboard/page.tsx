@@ -287,7 +287,7 @@ export default function AdminDashboardPage() {
         </section>
       </div>
 
-      <style jsx>{`
+      <style>{`
         .dashboard {
           width: 100%;
           max-width: 1120px;
