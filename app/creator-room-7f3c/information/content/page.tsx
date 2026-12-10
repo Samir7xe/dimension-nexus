@@ -24,10 +24,10 @@ function validSlug(value: string) {
 }
 
 function validStatus(value: string): value is PageStatus {
-  return ["draft", "published", "archived"].includes(value);
+  return value === "draft" || value === "published" || value === "archived";
 }
 
-function validatePage(data: {
+type PageData = {
   title: string;
   slug: string;
   excerpt: string;
@@ -37,7 +37,27 @@ function validatePage(data: {
   seoDescription: string;
   seoKeywords: string;
   canonicalUrl: string;
-}) {
+};
+
+type ValidPageData = Omit<PageData, "status"> & {
+  status: PageStatus;
+};
+
+function readPageData(formData: FormData): PageData {
+  return {
+    title: readText(formData, "title"),
+    slug: readText(formData, "slug").toLowerCase(),
+    excerpt: readText(formData, "excerpt"),
+    content: readText(formData, "content"),
+    status: readText(formData, "status"),
+    seoTitle: readText(formData, "seoTitle"),
+    seoDescription: readText(formData, "seoDescription"),
+    seoKeywords: readText(formData, "seoKeywords"),
+    canonicalUrl: readText(formData, "canonicalUrl"),
+  };
+}
+
+function validatePage(data: PageData): data is ValidPageData {
   if (
     !data.title ||
     data.title.length > 180 ||
@@ -66,20 +86,6 @@ function validatePage(data: {
   return true;
 }
 
-function readPageData(formData: FormData) {
-  return {
-    title: readText(formData, "title"),
-    slug: readText(formData, "slug").toLowerCase(),
-    excerpt: readText(formData, "excerpt"),
-    content: readText(formData, "content"),
-    status: readText(formData, "status"),
-    seoTitle: readText(formData, "seoTitle"),
-    seoDescription: readText(formData, "seoDescription"),
-    seoKeywords: readText(formData, "seoKeywords"),
-    canonicalUrl: readText(formData, "canonicalUrl"),
-  };
-}
-
 async function createPage(formData: FormData) {
   "use server";
 
@@ -103,8 +109,7 @@ async function createPage(formData: FormData) {
         seoDescription: data.seoDescription || null,
         seoKeywords: data.seoKeywords || null,
         canonicalUrl: data.canonicalUrl || null,
-        publishedAt:
-          data.status === "published" ? new Date() : null,
+        publishedAt: data.status === "published" ? new Date() : null,
       },
     });
   } catch {
@@ -267,22 +272,10 @@ export default async function ContentManagement({
           </p>
 
           <div className="cm-stats">
-            <div>
-              <strong>{pages.length}</strong>
-              <span>Total Pages</span>
-            </div>
-            <div>
-              <strong>{publishedCount}</strong>
-              <span>Published</span>
-            </div>
-            <div>
-              <strong>{draftCount}</strong>
-              <span>Drafts</span>
-            </div>
-            <div>
-              <strong>{archivedCount}</strong>
-              <span>Archived</span>
-            </div>
+            <div><strong>{pages.length}</strong><span>Total Pages</span></div>
+            <div><strong>{publishedCount}</strong><span>Published</span></div>
+            <div><strong>{draftCount}</strong><span>Drafts</span></div>
+            <div><strong>{archivedCount}</strong><span>Archived</span></div>
           </div>
         </section>
 
@@ -310,12 +303,7 @@ export default async function ContentManagement({
           <form action={createPage} className="cm-form">
             <label>
               Page Title
-              <input
-                name="title"
-                required
-                maxLength={180}
-                placeholder="Example: About Us"
-              />
+              <input name="title" required maxLength={180} placeholder="Example: About Us" />
             </label>
 
             <label>
@@ -327,19 +315,12 @@ export default async function ContentManagement({
                 pattern="[a-z0-9]+(-[a-z0-9]+)*"
                 placeholder="about-us"
               />
-              <small>
-                শুধু ছোট হাতের English Letter, Number এবং Hyphen ব্যবহার করুন।
-              </small>
+              <small>শুধু ছোট হাতের English Letter, Number এবং Hyphen ব্যবহার করুন।</small>
             </label>
 
             <label>
               Short Description
-              <textarea
-                name="excerpt"
-                rows={3}
-                maxLength={2000}
-                placeholder="Write a short introduction for this page..."
-              />
+              <textarea name="excerpt" rows={3} maxLength={2000} placeholder="Write a short introduction for this page..." />
             </label>
 
             <label>
@@ -368,39 +349,22 @@ export default async function ContentManagement({
 
             <label>
               SEO Title
-              <input
-                name="seoTitle"
-                maxLength={180}
-                placeholder="Search engine title"
-              />
+              <input name="seoTitle" maxLength={180} placeholder="Search engine title" />
             </label>
 
             <label>
               SEO Description
-              <textarea
-                name="seoDescription"
-                rows={3}
-                maxLength={1000}
-                placeholder="Describe this page for search engines..."
-              />
+              <textarea name="seoDescription" rows={3} maxLength={1000} placeholder="Describe this page for search engines..." />
             </label>
 
             <label>
               SEO Keywords
-              <input
-                name="seoKeywords"
-                maxLength={1000}
-                placeholder="website, information, dimension nexus"
-              />
+              <input name="seoKeywords" maxLength={1000} placeholder="website, information, dimension nexus" />
             </label>
 
             <label>
               Canonical URL
-              <input
-                name="canonicalUrl"
-                type="url"
-                placeholder="https://example.com/about-us"
-              />
+              <input name="canonicalUrl" type="url" placeholder="https://example.com/about-us" />
             </label>
 
             <div className="cm-divider" />
@@ -425,9 +389,7 @@ export default async function ContentManagement({
             <div>
               <span className="cm-eyebrow">CONTENT LIBRARY</span>
               <h2>Existing Website Pages</h2>
-              <p className="cm-muted">
-                প্রতিটি পেজ আলাদাভাবে সম্পাদনা ও পরিচালনা করুন।
-              </p>
+              <p className="cm-muted">প্রতিটি পেজ আলাদাভাবে সম্পাদনা ও পরিচালনা করুন।</p>
             </div>
             <span className="cm-count">{pages.length} Pages</span>
           </div>
@@ -436,9 +398,7 @@ export default async function ContentManagement({
             <div className="cm-empty">
               <div className="cm-empty-icon">▤</div>
               <h3>No Content Pages Yet</h3>
-              <p>
-                প্রথম Website Content Page তৈরি করলে সেটি এখানে দেখা যাবে।
-              </p>
+              <p>প্রথম Website Content Page তৈরি করলে সেটি এখানে দেখা যাবে।</p>
             </div>
           ) : (
             <div className="cm-list">
@@ -459,14 +419,10 @@ export default async function ContentManagement({
                     </div>
                   </div>
 
-                  {page.excerpt && (
-                    <p className="cm-excerpt">{page.excerpt}</p>
-                  )}
+                  {page.excerpt && <p className="cm-excerpt">{page.excerpt}</p>}
 
                   <div className="cm-card-meta">
-                    <span>
-                      Created: {toDate(page.createdAt)}
-                    </span>
+                    <span>Created: {toDate(page.createdAt)}</span>
                     <span>
                       {page.publishedAt
                         ? `Published: ${toDate(page.publishedAt)}`
@@ -478,20 +434,11 @@ export default async function ContentManagement({
                     <summary>Edit Content Page</summary>
 
                     <form action={updatePage} className="cm-form cm-edit-form">
-                      <input
-                        type="hidden"
-                        name="id"
-                        value={page.id}
-                      />
+                      <input type="hidden" name="id" value={page.id} />
 
                       <label>
                         Page Title
-                        <input
-                          name="title"
-                          required
-                          maxLength={180}
-                          defaultValue={page.title}
-                        />
+                        <input name="title" required maxLength={180} defaultValue={page.title} />
                       </label>
 
                       <label>
@@ -507,72 +454,40 @@ export default async function ContentManagement({
 
                       <label>
                         Short Description
-                        <textarea
-                          name="excerpt"
-                          rows={3}
-                          maxLength={2000}
-                          defaultValue={page.excerpt || ""}
-                        />
+                        <textarea name="excerpt" rows={3} maxLength={2000} defaultValue={page.excerpt || ""} />
                       </label>
 
                       <label>
                         Page Content
-                        <textarea
-                          name="content"
-                          rows={10}
-                          required
-                          maxLength={100000}
-                          defaultValue={page.content}
-                        />
+                        <textarea name="content" rows={10} required maxLength={100000} defaultValue={page.content} />
                       </label>
 
                       <div className="cm-divider" />
-
                       <span className="cm-eyebrow">SEO INFORMATION</span>
 
                       <label>
                         SEO Title
-                        <input
-                          name="seoTitle"
-                          maxLength={180}
-                          defaultValue={page.seoTitle || ""}
-                        />
+                        <input name="seoTitle" maxLength={180} defaultValue={page.seoTitle || ""} />
                       </label>
 
                       <label>
                         SEO Description
-                        <textarea
-                          name="seoDescription"
-                          rows={3}
-                          maxLength={1000}
-                          defaultValue={page.seoDescription || ""}
-                        />
+                        <textarea name="seoDescription" rows={3} maxLength={1000} defaultValue={page.seoDescription || ""} />
                       </label>
 
                       <label>
                         SEO Keywords
-                        <input
-                          name="seoKeywords"
-                          maxLength={1000}
-                          defaultValue={page.seoKeywords || ""}
-                        />
+                        <input name="seoKeywords" maxLength={1000} defaultValue={page.seoKeywords || ""} />
                       </label>
 
                       <label>
                         Canonical URL
-                        <input
-                          name="canonicalUrl"
-                          type="url"
-                          defaultValue={page.canonicalUrl || ""}
-                        />
+                        <input name="canonicalUrl" type="url" defaultValue={page.canonicalUrl || ""} />
                       </label>
 
                       <label>
                         Publication Status
-                        <select
-                          name="status"
-                          defaultValue={page.status}
-                        >
+                        <select name="status" defaultValue={page.status}>
                           <option value="draft">Draft</option>
                           <option value="published">Published</option>
                           <option value="archived">Archived</option>
@@ -587,15 +502,9 @@ export default async function ContentManagement({
 
                   <details className="cm-delete">
                     <summary>Delete Content Page</summary>
-                    <p>
-                      এই পেজটি স্থায়ীভাবে মুছে যাবে। এই কাজ ফিরিয়ে আনা যাবে না।
-                    </p>
+                    <p>এই পেজটি স্থায়ীভাবে মুছে যাবে। এই কাজ ফিরিয়ে আনা যাবে না।</p>
                     <form action={deletePage}>
-                      <input
-                        type="hidden"
-                        name="id"
-                        value={page.id}
-                      />
+                      <input type="hidden" name="id" value={page.id} />
                       <button className="cm-danger-button" type="submit">
                         Confirm Delete
                       </button>
@@ -614,387 +523,66 @@ export default async function ContentManagement({
       </main>
 
       <style>{`
-        .cm-page {
-          max-width: 1000px;
-          margin: 0 auto;
-          padding-bottom: 25px;
-          color: #eaf4ff;
-        }
-
-        .cm-hero, .cm-panel {
-          padding: 21px;
-          margin-bottom: 18px;
-          border: 1px solid #243951;
-          border-radius: 17px;
-          background: #0d1c30;
-        }
-
-        .cm-hero {
-          background: linear-gradient(125deg,#102943,#0b182b);
-        }
-
-        .cm-eyebrow {
-          color: #22d3ee;
-          font-size: 10px;
-          font-weight: 800;
-          letter-spacing: 1.4px;
-        }
-
-        .cm-hero h2, .cm-panel h2 {
-          margin: 9px 0 12px;
-          font-size: 20px;
-        }
-
-        .cm-hero p, .cm-muted {
-          color: #91a8c2;
-          font-size: 12px;
-          line-height: 1.7;
-        }
-
-        .cm-stats {
-          display: grid;
-          grid-template-columns: repeat(4,minmax(0,1fr));
-          gap: 10px;
-          margin-top: 20px;
-        }
-
-        .cm-stats div {
-          display: grid;
-          gap: 5px;
-          padding: 13px;
-          border: 1px solid #29445d;
-          border-radius: 12px;
-          background: #09182a;
-        }
-
-        .cm-stats strong {
-          color: #70e4e1;
-          font-size: 22px;
-        }
-
-        .cm-stats span {
-          color: #91a8c2;
-          font-size: 10px;
-        }
-
-        .cm-section-heading {
-          display: flex;
-          align-items: flex-start;
-          justify-content: space-between;
-          gap: 12px;
-          margin-bottom: 17px;
-        }
-
-        .cm-section-heading h2 {
-          margin-bottom: 5px;
-        }
-
-        .cm-section-heading h3 {
-          margin: 8px 0;
-          font-size: 17px;
-        }
-
-        .cm-section-number, .cm-count {
-          padding: 7px 11px;
-          border: 1px solid #28516a;
-          border-radius: 10px;
-          background: #102b40;
-          color: #8be7f4;
-          font-size: 10px;
-          font-weight: 800;
-        }
-
-        .cm-form {
-          display: grid;
-          gap: 15px;
-        }
-
-        .cm-form label {
-          display: grid;
-          gap: 8px;
-          color: #c2d1e1;
-          font-size: 12px;
-          font-weight: 700;
-        }
-
-        .cm-form input, .cm-form textarea, .cm-form select {
-          width: 100%;
-          box-sizing: border-box;
-          padding: 13px;
-          border: 1px solid #304761;
-          border-radius: 10px;
-          outline: none;
-          background: #081629;
-          color: #edf5ff;
-          font: inherit;
-          font-size: 13px;
-        }
-
-        .cm-form input:focus, .cm-form textarea:focus,
-        .cm-form select:focus {
-          border-color: #22d3ee;
-        }
-
-        .cm-form textarea {
-          resize: vertical;
-          line-height: 1.7;
-        }
-
-        .cm-form small {
-          color: #7f9ab5;
-          font-size: 10px;
-          line-height: 1.6;
-          font-weight: 400;
-        }
-
-        .cm-divider {
-          height: 1px;
-          margin: 7px 0;
-          background: #263d54;
-        }
-
-        .cm-primary-button {
-          min-height: 47px;
-          padding: 12px 17px;
-          border: 0;
-          border-radius: 11px;
-          background: linear-gradient(110deg,#70e8dc,#75a8ff);
-          color: #061526;
-          font-size: 12px;
-          font-weight: 900;
-          cursor: pointer;
-        }
-
-        .cm-primary-button:hover {
-          filter: brightness(1.07);
-        }
-
-        .cm-message {
-          padding: 13px 15px;
-          margin-bottom: 16px;
-          border-radius: 10px;
-          font-size: 12px;
-          line-height: 1.6;
-        }
-
-        .cm-error {
-          color: #ffb3bd;
-          background: #4b1e2a;
-          border: 1px solid #8c4554;
-        }
-
-        .cm-success {
-          color: #8af0c9;
-          background: #10372f;
-          border: 1px solid #286b5b;
-        }
-
-        .cm-empty {
-          padding: 40px 15px;
-          text-align: center;
-          border: 1px dashed #34516b;
-          border-radius: 13px;
-          background: #09182a;
-        }
-
-        .cm-empty-icon {
-          display: grid;
-          place-items: center;
-          width: 48px;
-          height: 48px;
-          margin: 0 auto 12px;
-          border-radius: 14px;
-          background: #123448;
-          color: #69e3e2;
-          font-size: 23px;
-        }
-
-        .cm-empty h3 {
-          margin: 0 0 8px;
-          font-size: 15px;
-        }
-
-        .cm-empty p {
-          color: #91a8c2;
-          font-size: 11px;
-          line-height: 1.6;
-        }
-
-        .cm-list {
-          display: grid;
-          gap: 14px;
-        }
-
-        .cm-card {
-          min-width: 0;
-          padding: 17px;
-          border: 1px solid #29445d;
-          border-radius: 14px;
-          background: #09182a;
-        }
-
-        .cm-card-top {
-          display: flex;
-          justify-content: space-between;
-          align-items: flex-start;
-          gap: 12px;
-        }
-
-        .cm-card-title {
-          min-width: 0;
-        }
-
-        .cm-card-title h3 {
-          margin: 10px 0 6px;
-          font-size: 16px;
-          overflow-wrap: anywhere;
-        }
-
-        .cm-status {
-          display: inline-block;
-          padding: 5px 9px;
-          border-radius: 20px;
-          font-size: 9px;
-          font-weight: 800;
-        }
-
-        .cm-status.published {
-          color: #8af0c9;
-          background: #10372f;
-        }
-
-        .cm-status.draft {
-          color: #f8d78a;
-          background: #40351c;
-        }
-
-        .cm-status.archived {
-          color: #bdc9d8;
-          background: #263447;
-        }
-
-        .cm-slug {
-          color: #71cbd5;
-          font-size: 11px;
-          overflow-wrap: anywhere;
-        }
-
-        .cm-updated {
-          display: grid;
-          flex-shrink: 0;
-          gap: 5px;
-          text-align: right;
-        }
-
-        .cm-updated small, .cm-card-meta {
-          color: #829bb5;
-          font-size: 10px;
-        }
-
-        .cm-updated strong {
-          color: #d6e6f5;
-          font-size: 10px;
-        }
-
-        .cm-excerpt {
-          margin: 14px 0;
-          color: #a8bdd3;
-          font-size: 12px;
-          line-height: 1.7;
-          overflow-wrap: anywhere;
-        }
-
-        .cm-card-meta {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 8px 17px;
-          padding-top: 12px;
-          border-top: 1px solid #20364c;
-        }
-
-        .cm-edit, .cm-delete {
-          margin-top: 14px;
-          border: 1px solid #29445d;
-          border-radius: 10px;
-          overflow: hidden;
-        }
-
-        .cm-edit summary, .cm-delete summary {
-          padding: 13px;
-          color: #83e0e2;
-          background: #10243a;
-          font-size: 11px;
-          font-weight: 800;
-          cursor: pointer;
-        }
-
-        .cm-edit[open] summary, .cm-delete[open] summary {
-          border-bottom: 1px solid #29445d;
-        }
-
-        .cm-edit-form {
-          padding: 15px;
-        }
-
-        .cm-delete {
-          border-color: #68404b;
-        }
-
-        .cm-delete summary {
-          color: #ff9ba9;
-          background: #291d2b;
-        }
-
-        .cm-delete p {
-          padding: 0 13px;
-          color: #d4a8b1;
-          font-size: 11px;
-          line-height: 1.6;
-        }
-
-        .cm-danger-button {
-          min-height: 40px;
-          margin: 0 13px 13px;
-          padding: 9px 14px;
-          border: 1px solid #a34b5e;
-          border-radius: 9px;
-          background: #552331;
-          color: #ffd9df;
-          font-size: 11px;
-          font-weight: 800;
-          cursor: pointer;
-        }
-
-        .cm-footnote {
-          padding: 12px 14px;
-          border: 1px solid #263d54;
-          border-radius: 10px;
-          color: #829bb5;
-          background: #09182a;
-          font-size: 10px;
-          line-height: 1.7;
-        }
-
-        @media(max-width:600px) {
-          .cm-hero, .cm-panel {
-            padding: 16px;
-          }
-
-          .cm-stats {
-            grid-template-columns: repeat(2,minmax(0,1fr));
-          }
-
-          .cm-card {
-            padding: 13px;
-          }
-
-          .cm-card-top {
-            flex-direction: column;
-          }
-
-          .cm-updated {
-            text-align: left;
-          }
+        .cm-page{max-width:1000px;margin:0 auto;padding-bottom:25px;color:#eaf4ff}
+        .cm-hero,.cm-panel{padding:21px;margin-bottom:18px;border:1px solid #243951;border-radius:17px;background:#0d1c30}
+        .cm-hero{background:linear-gradient(125deg,#102943,#0b182b)}
+        .cm-eyebrow{color:#22d3ee;font-size:10px;font-weight:800;letter-spacing:1.4px}
+        .cm-hero h2,.cm-panel h2{margin:9px 0 12px;font-size:20px}
+        .cm-hero p,.cm-muted{color:#91a8c2;font-size:12px;line-height:1.7}
+        .cm-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:20px}
+        .cm-stats div{display:grid;gap:5px;padding:13px;border:1px solid #29445d;border-radius:12px;background:#09182a}
+        .cm-stats strong{color:#70e4e1;font-size:22px}
+        .cm-stats span{color:#91a8c2;font-size:10px}
+        .cm-section-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:17px}
+        .cm-section-heading h2{margin-bottom:5px}
+        .cm-section-heading h3{margin:8px 0;font-size:17px}
+        .cm-section-number,.cm-count{padding:7px 11px;border:1px solid #28516a;border-radius:10px;background:#102b40;color:#8be7f4;font-size:10px;font-weight:800}
+        .cm-form{display:grid;gap:15px}
+        .cm-form label{display:grid;gap:8px;color:#c2d1e1;font-size:12px;font-weight:700}
+        .cm-form input,.cm-form textarea,.cm-form select{width:100%;box-sizing:border-box;padding:13px;border:1px solid #304761;border-radius:10px;outline:none;background:#081629;color:#edf5ff;font:inherit;font-size:13px}
+        .cm-form input:focus,.cm-form textarea:focus,.cm-form select:focus{border-color:#22d3ee}
+        .cm-form textarea{resize:vertical;line-height:1.7}
+        .cm-form small{color:#7f9ab5;font-size:10px;line-height:1.6;font-weight:400}
+        .cm-divider{height:1px;margin:7px 0;background:#263d54}
+        .cm-primary-button{min-height:47px;padding:12px 17px;border:0;border-radius:11px;background:linear-gradient(110deg,#70e8dc,#75a8ff);color:#061526;font-size:12px;font-weight:900;cursor:pointer}
+        .cm-primary-button:hover{filter:brightness(1.07)}
+        .cm-message{padding:13px 15px;margin-bottom:16px;border-radius:10px;font-size:12px;line-height:1.6}
+        .cm-error{color:#ffb3bd;background:#4b1e2a;border:1px solid #8c4554}
+        .cm-success{color:#8af0c9;background:#10372f;border:1px solid #286b5b}
+        .cm-empty{padding:40px 15px;text-align:center;border:1px dashed #34516b;border-radius:13px;background:#09182a}
+        .cm-empty-icon{display:grid;place-items:center;width:48px;height:48px;margin:0 auto 12px;border-radius:14px;background:#123448;color:#69e3e2;font-size:23px}
+        .cm-empty h3{margin:0 0 8px;font-size:15px}
+        .cm-empty p{color:#91a8c2;font-size:11px;line-height:1.6}
+        .cm-list{display:grid;gap:14px}
+        .cm-card{min-width:0;padding:17px;border:1px solid #29445d;border-radius:14px;background:#09182a}
+        .cm-card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+        .cm-card-title{min-width:0}
+        .cm-card-title h3{margin:10px 0 6px;font-size:16px;overflow-wrap:anywhere}
+        .cm-status{display:inline-block;padding:5px 9px;border-radius:20px;font-size:9px;font-weight:800}
+        .cm-status.published{color:#8af0c9;background:#10372f}
+        .cm-status.draft{color:#f8d78a;background:#40351c}
+        .cm-status.archived{color:#bdc9d8;background:#263447}
+        .cm-slug{color:#71cbd5;font-size:11px;overflow-wrap:anywhere}
+        .cm-updated{display:grid;flex-shrink:0;gap:5px;text-align:right}
+        .cm-updated small,.cm-card-meta{color:#829bb5;font-size:10px}
+        .cm-updated strong{color:#d6e6f5;font-size:10px}
+        .cm-excerpt{margin:14px 0;color:#a8bdd3;font-size:12px;line-height:1.7;overflow-wrap:anywhere}
+        .cm-card-meta{display:flex;flex-wrap:wrap;gap:8px 17px;padding-top:12px;border-top:1px solid #20364c}
+        .cm-edit,.cm-delete{margin-top:14px;border:1px solid #29445d;border-radius:10px;overflow:hidden}
+        .cm-edit summary,.cm-delete summary{padding:13px;color:#83e0e2;background:#10243a;font-size:11px;font-weight:800;cursor:pointer}
+        .cm-edit[open] summary,.cm-delete[open] summary{border-bottom:1px solid #29445d}
+        .cm-edit-form{padding:15px}
+        .cm-delete{border-color:#68404b}
+        .cm-delete summary{color:#ff9ba9;background:#291d2b}
+        .cm-delete p{padding:0 13px;color:#d4a8b1;font-size:11px;line-height:1.6}
+        .cm-danger-button{min-height:40px;margin:0 13px 13px;padding:9px 14px;border:1px solid #a34b5e;border-radius:9px;background:#552331;color:#ffd9df;font-size:11px;font-weight:800;cursor:pointer}
+        .cm-footnote{padding:12px 14px;border:1px solid #263d54;border-radius:10px;color:#829bb5;background:#09182a;font-size:10px;line-height:1.7}
+        @media(max-width:600px){
+          .cm-hero,.cm-panel{padding:16px}
+          .cm-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+          .cm-card{padding:13px}
+          .cm-card-top{flex-direction:column}
+          .cm-updated{text-align:left}
         }
       `}</style>
     </AdminShell>
