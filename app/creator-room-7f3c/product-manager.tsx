@@ -6,11 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 type Category = {
   id: string;
   name: string;
-  subcategories: {
-    id: string;
-    name: string;
-    categoryId: string;
-  }[];
+  subcategories: { id: string; name: string; categoryId: string }[];
 };
 
 type Product = {
@@ -65,6 +61,33 @@ const PUBLISH_STATUSES = [
   ["archived", "Archived"],
 ];
 
+const EMPTY_FORM = {
+  name: "",
+  slug: "",
+  type: "DIGITAL_PRODUCT",
+  description: "",
+  shortDescription: "",
+  categoryId: "",
+  subcategoryId: "",
+  publishStatus: "draft",
+  displayOrder: "0",
+  priority: "0",
+  isFeatured: false,
+  isVisible: true,
+  downloadMode: "",
+  apkUrl: "",
+  playStoreUrl: "",
+  comingSoonMessage: "",
+  seoTitle: "",
+  seoDescription: "",
+  seoKeywords: "",
+  canonicalUrl: "",
+};
+
+type FormState = typeof EMPTY_FORM;
+
+const inputClass = "pm-input";
+
 export default function ProductManager() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -75,55 +98,45 @@ export default function ProductManager() {
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState<"success" | "error">("success");
   const [search, setSearch] = useState("");
-
-  const [name, setName] = useState("");
-  const [slug, setSlug] = useState("");
-  const [type, setType] = useState("DIGITAL_PRODUCT");
-  const [description, setDescription] = useState("");
-  const [shortDescription, setShortDescription] = useState("");
-  const [categoryId, setCategoryId] = useState("");
-  const [subcategoryId, setSubcategoryId] = useState("");
-  const [publishStatus, setPublishStatus] = useState("draft");
-  const [displayOrder, setDisplayOrder] = useState("0");
-  const [priority, setPriority] = useState("0");
-  const [isFeatured, setIsFeatured] = useState(false);
-  const [isVisible, setIsVisible] = useState(true);
-
-  const [downloadMode, setDownloadMode] = useState("");
-  const [apkUrl, setApkUrl] = useState("");
-  const [playStoreUrl, setPlayStoreUrl] = useState("");
-  const [comingSoonMessage, setComingSoonMessage] = useState("");
-
-  const [seoTitle, setSeoTitle] = useState("");
-  const [seoDescription, setSeoDescription] = useState("");
-  const [seoKeywords, setSeoKeywords] = useState("");
-  const [canonicalUrl, setCanonicalUrl] = useState("");
-
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [typeFilter, setTypeFilter] = useState("all");
   const [showSeo, setShowSeo] = useState(false);
+  const [form, setForm] = useState<FormState>({ ...EMPTY_FORM });
 
   const selectedCategory = categories.find(
-    (category) => category.id === categoryId
+    (category) => category.id === form.categoryId
   );
 
   const availableSubcategories = selectedCategory?.subcategories || [];
 
+  const counts = useMemo(() => ({
+    total: products.length,
+    published: products.filter((p) => p.publishStatus === "published" || p.status === "published").length,
+    drafts: products.filter((p) => p.publishStatus === "draft" || p.status === "draft").length,
+    featured: products.filter((p) => p.isFeatured).length,
+    hidden: products.filter((p) => p.isVisible === false).length,
+  }), [products]);
+
   const filteredProducts = useMemo(() => {
     const query = search.trim().toLowerCase();
 
-    if (!query) return products;
-
-    return products.filter((product) =>
-      [
+    return products.filter((product) => {
+      const matchesSearch = !query || [
         product.name,
         product.slug,
         product.description || "",
+        product.shortDescription || "",
         product.category?.name || "",
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(query)
-    );
-  }, [products, search]);
+        product.subcategory?.name || "",
+      ].join(" ").toLowerCase().includes(query);
+
+      const status = product.publishStatus || product.status;
+      const matchesStatus = statusFilter === "all" || status === statusFilter;
+      const matchesType = typeFilter === "all" || product.type === typeFilter;
+
+      return matchesSearch && matchesStatus && matchesType;
+    });
+  }, [products, search, statusFilter, typeFilter]);
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
@@ -137,16 +150,14 @@ export default function ProductManager() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.message || "Products could not load.");
+        throw new Error(data.message || "Products could not be loaded.");
       }
 
-      setProducts(data.products || []);
-      setCategories(data.categories || []);
+      setProducts(Array.isArray(data.products) ? data.products : []);
+      setCategories(Array.isArray(data.categories) ? data.categories : []);
       setMessage("");
     } catch (error) {
-      setMessage(
-        error instanceof Error ? error.message : "Something went wrong."
-      );
+      setMessage(error instanceof Error ? error.message : "Something went wrong.");
       setMessageType("error");
     } finally {
       setLoading(false);
@@ -157,78 +168,56 @@ export default function ProductManager() {
     void loadProducts();
   }, [loadProducts]);
 
-  function updateName(value: string) {
-    setName(value);
-
-    if (!editingId) {
-      setSlug(
-        value
-          .trim()
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, "-")
-          .replace(/^-|-$/g, "")
-      );
-    }
+  function updateField<K extends keyof FormState>(key: K, value: FormState[K]) {
+    setForm((current) => ({ ...current, [key]: value }));
   }
 
-  function updateCategory(value: string) {
-    setCategoryId(value);
-    setSubcategoryId("");
+  function updateName(value: string) {
+    setForm((current) => ({
+      ...current,
+      name: value,
+      ...(!editingId
+        ? {
+            slug: value.trim().toLowerCase()
+              .replace(/[^a-z0-9]+/g, "-")
+              .replace(/^-|-$/g, "")
+          }
+        : {}),
+    }));
   }
 
   function resetForm() {
     setEditingId("");
-    setName("");
-    setSlug("");
-    setType("DIGITAL_PRODUCT");
-    setDescription("");
-    setShortDescription("");
-    setCategoryId("");
-    setSubcategoryId("");
-    setPublishStatus("draft");
-    setDisplayOrder("0");
-    setPriority("0");
-    setIsFeatured(false);
-    setIsVisible(true);
-    setDownloadMode("");
-    setApkUrl("");
-    setPlayStoreUrl("");
-    setComingSoonMessage("");
-    setSeoTitle("");
-    setSeoDescription("");
-    setSeoKeywords("");
-    setCanonicalUrl("");
+    setForm({ ...EMPTY_FORM });
     setShowSeo(false);
   }
 
   function startEditing(product: Product) {
     setEditingId(product.id);
-    setName(product.name);
-    setSlug(product.slug);
-    setType(product.type || "DIGITAL_PRODUCT");
-    setDescription(product.description || "");
-    setShortDescription(product.shortDescription || "");
-    setCategoryId(product.categoryId || product.category?.id || "");
-    setSubcategoryId(
-      product.subcategoryId || product.subcategory?.id || ""
-    );
-    setPublishStatus(product.publishStatus || product.status || "draft");
-    setDisplayOrder(String(product.displayOrder ?? 0));
-    setPriority(String(product.priority ?? 0));
-    setIsFeatured(Boolean(product.isFeatured));
-    setIsVisible(product.isVisible !== false);
 
-    setDownloadMode(product.downloadConfig?.mode || "");
-    setApkUrl(product.downloadConfig?.apkUrl || "");
-    setPlayStoreUrl(product.downloadConfig?.playStoreUrl || "");
-    setComingSoonMessage(
-      product.downloadConfig?.comingSoonMessage || ""
-    );
+    setForm({
+      name: product.name,
+      slug: product.slug,
+      type: product.type || "DIGITAL_PRODUCT",
+      description: product.description || "",
+      shortDescription: product.shortDescription || "",
+      categoryId: product.categoryId || product.category?.id || "",
+      subcategoryId: product.subcategoryId || product.subcategory?.id || "",
+      publishStatus: product.publishStatus || product.status || "draft",
+      displayOrder: String(product.displayOrder ?? 0),
+      priority: String(product.priority ?? 0),
+      isFeatured: Boolean(product.isFeatured),
+      isVisible: product.isVisible !== false,
+      downloadMode: product.downloadConfig?.mode || "",
+      apkUrl: product.downloadConfig?.apkUrl || "",
+      playStoreUrl: product.downloadConfig?.playStoreUrl || "",
+      comingSoonMessage: product.downloadConfig?.comingSoonMessage || "",
+      seoTitle: product.seoTitle || "",
+      seoDescription: product.seoDescription || "",
+      seoKeywords: product.seoKeywords || "",
+      canonicalUrl: product.canonicalUrl || "",
+    });
 
-    setSeoTitle(product.seoTitle || "");
-    setSeoDescription(product.seoDescription || "");
-    setSeoKeywords(product.seoKeywords || "");
-    setCanonicalUrl(product.canonicalUrl || "");
     setShowSeo(true);
     setMessage("");
 
@@ -240,31 +229,27 @@ export default function ProductManager() {
 
   async function saveProduct(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    if (form.downloadMode === "APK" && !form.apkUrl.trim()) {
+      setMessage("APK Download URL দিন।");
+      setMessageType("error");
+      return;
+    }
+
+    if (form.downloadMode === "PLAY_STORE" && !form.playStoreUrl.trim()) {
+      setMessage("Google Play Store URL দিন।");
+      setMessageType("error");
+      return;
+    }
+
     setSaving(true);
     setMessage("");
 
     const payload = {
       ...(editingId ? { id: editingId } : {}),
-      name,
-      slug,
-      type,
-      description,
-      shortDescription,
-      categoryId,
-      subcategoryId,
-      publishStatus,
-      displayOrder: Number(displayOrder),
-      priority: Number(priority),
-      isFeatured,
-      isVisible,
-      downloadMode,
-      apkUrl,
-      playStoreUrl,
-      comingSoonMessage,
-      seoTitle,
-      seoDescription,
-      seoKeywords,
-      canonicalUrl,
+      ...form,
+      displayOrder: Number(form.displayOrder),
+      priority: Number(form.priority),
     };
 
     try {
@@ -278,10 +263,7 @@ export default function ProductManager() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(
-          data.message ||
-            (editingId ? "Product update failed." : "Product creation failed.")
-        );
+        throw new Error(data.message || "Product could not be saved.");
       }
 
       if (editingId) {
@@ -295,16 +277,10 @@ export default function ProductManager() {
       }
 
       resetForm();
-      setMessage(
-        editingId
-          ? "Product successfully updated."
-          : "Product successfully created."
-      );
+      setMessage(editingId ? "Product successfully updated." : "Product successfully created.");
       setMessageType("success");
     } catch (error) {
-      setMessage(
-        error instanceof Error ? error.message : "Something went wrong."
-      );
+      setMessage(error instanceof Error ? error.message : "Something went wrong.");
       setMessageType("error");
     } finally {
       setSaving(false);
@@ -313,7 +289,7 @@ export default function ProductManager() {
 
   async function deleteProduct(product: Product) {
     const confirmed = window.confirm(
-      `Are you sure you want to permanently delete "${product.name}"? This action cannot be undone.`
+      `Permanently delete "${product.name}"? This action cannot be undone.`
     );
 
     if (!confirmed) return;
@@ -335,72 +311,23 @@ export default function ProductManager() {
         throw new Error(data.message || "Product deletion failed.");
       }
 
-      setProducts((current) =>
-        current.filter((item) => item.id !== product.id)
-      );
+      setProducts((current) => current.filter((item) => item.id !== product.id));
 
-      if (editingId === product.id) {
-        resetForm();
-      }
+      if (editingId === product.id) resetForm();
 
       setMessage("Product deleted successfully.");
       setMessageType("success");
     } catch (error) {
-      setMessage(
-        error instanceof Error ? error.message : "Could not delete product."
-      );
+      setMessage(error instanceof Error ? error.message : "Could not delete product.");
       setMessageType("error");
     } finally {
       setDeletingId("");
     }
   }
 
-  const inputStyle: React.CSSProperties = {
-    width: "100%",
-    boxSizing: "border-box",
-    padding: "13px 14px",
-    borderRadius: 10,
-    border: "1px solid #30445f",
-    background: "#091426",
-    color: "#f4f7ff",
-    fontSize: 13,
-    outline: "none",
-    marginTop: 7,
-  };
-
-  const labelStyle: React.CSSProperties = {
-    display: "block",
-    color: "#b7c8dc",
-    fontSize: 12,
-    fontWeight: 600,
-  };
-
-  const sectionStyle: React.CSSProperties = {
-    padding: 17,
-    borderRadius: 14,
-    border: "1px solid #263b55",
-    background: "#0e1b2e",
-    display: "grid",
-    gap: 14,
-  };
-
-  const headingStyle: React.CSSProperties = {
-    color: "#eaf4ff",
-    fontSize: 14,
-    fontWeight: 800,
-    margin: 0,
-  };
-
-  const buttonStyle: React.CSSProperties = {
-    border: "1px solid #36516c",
-    borderRadius: 10,
-    padding: "11px 14px",
-    color: "#c5e8f5",
-    background: "#172a40",
-    cursor: "pointer",
-    fontSize: 12,
-    fontWeight: 700,
-  };
+  function statusLabel(status: string) {
+    return PUBLISH_STATUSES.find(([value]) => value === status)?.[1] || status;
+  }
 
   return (
     <section className="pm-root">
@@ -408,12 +335,12 @@ export default function ProductManager() {
         <div>
           <span className="pm-eyebrow">PRODUCT DATABASE</span>
           <h2>Product Management</h2>
-          <p>Create, edit and organize all your digital products.</p>
+          <p>এক জায়গা থেকে আপনার সব Digital Product তৈরি, সম্পাদনা এবং পরিচালনা করুন।</p>
         </div>
 
         <button
           type="button"
-          style={buttonStyle}
+          className="pm-refresh"
           onClick={() => void loadProducts()}
           disabled={loading}
         >
@@ -421,776 +348,536 @@ export default function ProductManager() {
         </button>
       </div>
 
+      <div className="pm-stats">
+        <div className="pm-stat">
+          <span className="pm-stat-icon">P</span>
+          <div><strong>{counts.total}</strong><small>Total Products</small></div>
+        </div>
+        <div className="pm-stat">
+          <span className="pm-stat-icon published">✓</span>
+          <div><strong>{counts.published}</strong><small>Published</small></div>
+        </div>
+        <div className="pm-stat">
+          <span className="pm-stat-icon draft">D</span>
+          <div><strong>{counts.drafts}</strong><small>Drafts</small></div>
+        </div>
+        <div className="pm-stat">
+          <span className="pm-stat-icon featured">★</span>
+          <div><strong>{counts.featured}</strong><small>Featured</small></div>
+        </div>
+      </div>
+
       {message && (
         <div className={`pm-message ${messageType}`} role="status">
-          {message}
+          <strong>{messageType === "success" ? "Success" : "Action Failed"}</strong>
+          <span>{message}</span>
         </div>
       )}
 
-      <form
-        id="pm-product-form"
-        onSubmit={saveProduct}
-        className="pm-form"
-      >
+      <form id="pm-product-form" onSubmit={saveProduct} className="pm-form">
         {editingId && (
           <div className="pm-edit-banner">
             <div>
-              <strong>Editing Product</strong>
-              <small>Changes will be saved to the existing product.</small>
+              <strong>Editing Existing Product</strong>
+              <small>আপনার পরিবর্তনগুলো এই Product-এর তথ্যেই সংরক্ষিত হবে।</small>
             </div>
-            <button type="button" onClick={resetForm}>
-              Cancel Editing
-            </button>
+            <button type="button" onClick={resetForm}>Cancel Editing</button>
           </div>
         )}
 
-        <section style={sectionStyle}>
-          <div>
-            <span className="pm-eyebrow">01 · BASIC INFORMATION</span>
-            <h3 style={headingStyle}>Product Details</h3>
+        <section className="pm-section">
+          <div className="pm-section-heading">
+            <span className="pm-section-number">01</span>
+            <div>
+              <span className="pm-eyebrow">PRODUCT INFORMATION</span>
+              <h3>Basic Details</h3>
+              <p>Product-এর নাম, পরিচিতি এবং ধরন নির্ধারণ করুন।</p>
+            </div>
           </div>
 
-          <label style={labelStyle}>
-            Product Name *
-            <input
-              required
-              maxLength={120}
-              value={name}
-              onChange={(event) => updateName(event.target.value)}
-              placeholder="Enter product name"
-              style={inputStyle}
-            />
-          </label>
+          <div className="pm-fields">
+            <label>
+              Product Name <b>*</b>
+              <input required maxLength={120} value={form.name}
+                onChange={(e) => updateName(e.target.value)}
+                placeholder="Enter product name" />
+            </label>
 
-          <label style={labelStyle}>
-            Unique URL Slug *
-            <input
-              required
-              maxLength={140}
-              pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
-              value={slug}
-              onChange={(event) => setSlug(event.target.value.toLowerCase())}
-              placeholder="my-digital-product"
-              style={inputStyle}
-            />
-          </label>
+            <label>
+              Unique URL Slug <b>*</b>
+              <input required maxLength={140}
+                pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+                value={form.slug}
+                onChange={(e) => updateField("slug", e.target.value.toLowerCase())}
+                placeholder="my-digital-product" />
+            </label>
 
-          <label style={labelStyle}>
-            Product Type *
-            <select
-              value={type}
-              onChange={(event) => setType(event.target.value)}
-              style={inputStyle}
-            >
-              {PRODUCT_TYPES.map(([value, label]) => (
-                <option value={value} key={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
+            <label>
+              Product Type <b>*</b>
+              <select value={form.type} onChange={(e) => updateField("type", e.target.value)}>
+                {PRODUCT_TYPES.map(([value, label]) => (
+                  <option value={value} key={value}>{label}</option>
+                ))}
+              </select>
+            </label>
 
-          <label style={labelStyle}>
-            Short Description
-            <textarea
-              rows={2}
-              maxLength={2000}
-              value={shortDescription}
-              onChange={(event) => setShortDescription(event.target.value)}
-              placeholder="A short introduction to this product"
-              style={{ ...inputStyle, resize: "vertical" }}
-            />
-          </label>
+            <label className="pm-full">
+              Short Description
+              <textarea rows={2} maxLength={2000}
+                value={form.shortDescription}
+                onChange={(e) => updateField("shortDescription", e.target.value)}
+                placeholder="A short introduction to this product" />
+            </label>
 
-          <label style={labelStyle}>
-            Full Description
-            <textarea
-              rows={5}
-              maxLength={20000}
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              placeholder="Write the full product description"
-              style={{ ...inputStyle, resize: "vertical" }}
-            />
-          </label>
+            <label className="pm-full">
+              Full Description
+              <textarea rows={5} maxLength={20000}
+                value={form.description}
+                onChange={(e) => updateField("description", e.target.value)}
+                placeholder="Write the full product description" />
+              <small>সাধারণ Text ব্যবহার করুন। HTML বা Script এখানে চালানো হয় না।</small>
+            </label>
+          </div>
         </section>
 
-        <section style={sectionStyle}>
-          <div>
-            <span className="pm-eyebrow">02 · ORGANIZATION</span>
-            <h3 style={headingStyle}>Category & Subcategory</h3>
+        <section className="pm-section">
+          <div className="pm-section-heading">
+            <span className="pm-section-number">02</span>
+            <div>
+              <span className="pm-eyebrow">PRODUCT ORGANIZATION</span>
+              <h3>Category & Subcategory</h3>
+              <p>Product-কে সঠিক বিভাগে সাজিয়ে রাখুন।</p>
+            </div>
           </div>
 
-          <label style={labelStyle}>
-            Category
-            <select
-              value={categoryId}
-              onChange={(event) => updateCategory(event.target.value)}
-              style={inputStyle}
-            >
-              <option value="">No category selected</option>
-              {categories.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="pm-fields">
+            <label>
+              Category
+              <select value={form.categoryId}
+                onChange={(e) => setForm((current) => ({
+                  ...current,
+                  categoryId: e.target.value,
+                  subcategoryId: "",
+                }))}>
+                <option value="">No category selected</option>
+                {categories.map((category) => (
+                  <option key={category.id} value={category.id}>{category.name}</option>
+                ))}
+              </select>
+            </label>
 
-          <label style={labelStyle}>
-            Subcategory
-            <select
-              value={subcategoryId}
-              onChange={(event) => setSubcategoryId(event.target.value)}
-              disabled={!categoryId || availableSubcategories.length === 0}
-              style={inputStyle}
-            >
-              <option value="">No subcategory selected</option>
-              {availableSubcategories.map((subcategory) => (
-                <option key={subcategory.id} value={subcategory.id}>
-                  {subcategory.name}
-                </option>
-              ))}
-            </select>
-          </label>
+            <label>
+              Subcategory
+              <select value={form.subcategoryId}
+                disabled={!form.categoryId || availableSubcategories.length === 0}
+                onChange={(e) => updateField("subcategoryId", e.target.value)}>
+                <option value="">No subcategory selected</option>
+                {availableSubcategories.map((subcategory) => (
+                  <option key={subcategory.id} value={subcategory.id}>{subcategory.name}</option>
+                ))}
+              </select>
+            </label>
+          </div>
 
           {categories.length === 0 && (
-            <p className="pm-hint">
-              No categories are available yet. Create categories in the
-              Categories section first.
-            </p>
+            <div className="pm-inline-note">
+              এখনো কোনো Category নেই। প্রথমে Categories & Subcategories বিভাগে Category তৈরি করুন।
+            </div>
           )}
         </section>
 
-        <section style={sectionStyle}>
-          <div>
-            <span className="pm-eyebrow">03 · DOWNLOAD OPTIONS</span>
-            <h3 style={headingStyle}>Download Configuration</h3>
-            <p className="pm-hint">
-              Select one download method. Leave it unselected if this product
-              does not have a download button.
-            </p>
+        <section className="pm-section">
+          <div className="pm-section-heading">
+            <span className="pm-section-number">03</span>
+            <div>
+              <span className="pm-eyebrow">DOWNLOAD CONFIGURATION</span>
+              <h3>Download Options</h3>
+              <p>Product-এর জন্য কোন Download Button দেখানো হবে তা নির্বাচন করুন।</p>
+            </div>
           </div>
 
-          <label style={labelStyle}>
+          <label>
             Download Mode
-            <select
-              value={downloadMode}
-              onChange={(event) => setDownloadMode(event.target.value)}
-              style={inputStyle}
-            >
-              <option value="">No download button</option>
+            <select value={form.downloadMode}
+              onChange={(e) => updateField("downloadMode", e.target.value)}>
+              <option value="">No Download Button</option>
               {DOWNLOAD_MODES.map(([value, label]) => (
-                <option value={value} key={value}>
-                  {label}
-                </option>
+                <option value={value} key={value}>{label}</option>
               ))}
             </select>
           </label>
 
-          {downloadMode === "APK" && (
-            <label style={labelStyle}>
-              APK Download URL
-              <input
-                type="url"
-                value={apkUrl}
-                onChange={(event) => setApkUrl(event.target.value)}
-                placeholder="https://example.com/app.apk"
-                style={inputStyle}
-              />
+          {form.downloadMode === "APK" && (
+            <label className="pm-download-field">
+              APK Download URL <b>*</b>
+              <input type="url" required value={form.apkUrl}
+                onChange={(e) => updateField("apkUrl", e.target.value)}
+                placeholder="https://example.com/app.apk" />
             </label>
           )}
 
-          {downloadMode === "PLAY_STORE" && (
-            <label style={labelStyle}>
-              Google Play Store URL
-              <input
-                type="url"
-                value={playStoreUrl}
-                onChange={(event) => setPlayStoreUrl(event.target.value)}
-                placeholder="https://play.google.com/store/apps/..."
-                style={inputStyle}
-              />
+          {form.downloadMode === "PLAY_STORE" && (
+            <label className="pm-download-field">
+              Google Play Store URL <b>*</b>
+              <input type="url" required value={form.playStoreUrl}
+                onChange={(e) => updateField("playStoreUrl", e.target.value)}
+                placeholder="https://play.google.com/store/apps/..." />
             </label>
           )}
 
-          {downloadMode === "COMING_SOON" && (
-            <label style={labelStyle}>
+          {form.downloadMode === "COMING_SOON" && (
+            <label className="pm-download-field">
               Coming Soon Message
-              <input
-                maxLength={500}
-                value={comingSoonMessage}
-                onChange={(event) => setComingSoonMessage(event.target.value)}
-                placeholder="This product will be available soon."
-                style={inputStyle}
-              />
+              <input maxLength={500} value={form.comingSoonMessage}
+                onChange={(e) => updateField("comingSoonMessage", e.target.value)}
+                placeholder="This product will be available soon." />
             </label>
+          )}
+
+          {!form.downloadMode && (
+            <div className="pm-inline-note">
+              Download Mode নির্বাচন করা হয়নি। এই Product-এর জন্য কোনো Download Button Configuration সংরক্ষণ হবে না।
+            </div>
           )}
         </section>
 
-        <section style={sectionStyle}>
-          <div>
-            <span className="pm-eyebrow">04 · PUBLISHING</span>
-            <h3 style={headingStyle}>Visibility & Display Control</h3>
+        <section className="pm-section">
+          <div className="pm-section-heading">
+            <span className="pm-section-number">04</span>
+            <div>
+              <span className="pm-eyebrow">PUBLISHING CONTROL</span>
+              <h3>Visibility & Display</h3>
+              <p>Product-এর প্রকাশনা, অবস্থান এবং Featured Status নিয়ন্ত্রণ করুন।</p>
+            </div>
           </div>
 
-          <label style={labelStyle}>
-            Publishing Status
-            <select
-              value={publishStatus}
-              onChange={(event) => setPublishStatus(event.target.value)}
-              style={inputStyle}
-            >
-              {PUBLISH_STATUSES.map(([value, label]) => (
-                <option value={value} key={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="pm-fields">
+            <label>
+              Publishing Status
+              <select value={form.publishStatus}
+                onChange={(e) => updateField("publishStatus", e.target.value)}>
+                {PUBLISH_STATUSES.map(([value, label]) => (
+                  <option value={value} key={value}>{label}</option>
+                ))}
+              </select>
+            </label>
 
-          <div className="pm-two-columns">
-            <label style={labelStyle}>
+            <label>
               Display Order
-              <input
-                type="number"
-                min="0"
-                max="100000"
-                value={displayOrder}
-                onChange={(event) => setDisplayOrder(event.target.value)}
-                style={inputStyle}
-              />
+              <input type="number" min="0" max="100000"
+                value={form.displayOrder}
+                onChange={(e) => updateField("displayOrder", e.target.value)} />
             </label>
 
-            <label style={labelStyle}>
+            <label>
               Priority
-              <input
-                type="number"
-                min="0"
-                max="100000"
-                value={priority}
-                onChange={(event) => setPriority(event.target.value)}
-                style={inputStyle}
-              />
+              <input type="number" min="0" max="100000"
+                value={form.priority}
+                onChange={(e) => updateField("priority", e.target.value)} />
             </label>
           </div>
 
-          <label className="pm-check">
-            <input
-              type="checkbox"
-              checked={isFeatured}
-              onChange={(event) => setIsFeatured(event.target.checked)}
-            />
-            <span>Mark as Featured Product</span>
-          </label>
+          <div className="pm-switch-list">
+            <label className="pm-switch">
+              <input type="checkbox" checked={form.isFeatured}
+                onChange={(e) => updateField("isFeatured", e.target.checked)} />
+              <span className="pm-switch-ui" />
+              <span><strong>Featured Product</strong><small>বিশেষ Product হিসেবে চিহ্নিত করুন।</small></span>
+            </label>
 
-          <label className="pm-check">
-            <input
-              type="checkbox"
-              checked={isVisible}
-              onChange={(event) => setIsVisible(event.target.checked)}
-            />
-            <span>Visible on Website</span>
-          </label>
+            <label className="pm-switch">
+              <input type="checkbox" checked={form.isVisible}
+                onChange={(e) => updateField("isVisible", e.target.checked)} />
+              <span className="pm-switch-ui" />
+              <span><strong>Visible on Website</strong><small>Public Website-এ Product দেখানোর অনুমতি দিন।</small></span>
+            </label>
+          </div>
         </section>
 
-        <section style={sectionStyle}>
-          <button
-            type="button"
-            className="pm-accordion"
+        <section className="pm-section">
+          <button type="button" className="pm-seo-toggle"
             onClick={() => setShowSeo((current) => !current)}
-            aria-expanded={showSeo}
-          >
-            <span>
-              <span className="pm-eyebrow">05 · SEARCH OPTIMIZATION</span>
+            aria-expanded={showSeo}>
+            <span className="pm-section-number">05</span>
+            <span className="pm-seo-title">
+              <span className="pm-eyebrow">SEARCH ENGINE OPTIMIZATION</span>
               <strong>SEO Information</strong>
+              <small>Search Title, Description, Keywords ও Canonical URL</small>
             </span>
-            <span className="pm-toggle">{showSeo ? "Hide" : "Show"}</span>
+            <span className="pm-toggle-label">{showSeo ? "Hide SEO" : "Open SEO"}</span>
           </button>
 
           {showSeo && (
-            <div className="pm-seo-fields">
-              <label style={labelStyle}>
+            <div className="pm-fields pm-seo-fields">
+              <label className="pm-full">
                 SEO Title
-                <input
-                  maxLength={70}
-                  value={seoTitle}
-                  onChange={(event) => setSeoTitle(event.target.value)}
-                  placeholder="Search engine title"
-                  style={inputStyle}
-                />
+                <input maxLength={70} value={form.seoTitle}
+                  onChange={(e) => updateField("seoTitle", e.target.value)}
+                  placeholder="Search engine title" />
               </label>
 
-              <label style={labelStyle}>
+              <label className="pm-full">
                 SEO Description
-                <textarea
-                  rows={3}
-                  maxLength={320}
-                  value={seoDescription}
-                  onChange={(event) => setSeoDescription(event.target.value)}
-                  placeholder="Search engine description"
-                  style={{ ...inputStyle, resize: "vertical" }}
-                />
+                <textarea rows={3} maxLength={320} value={form.seoDescription}
+                  onChange={(e) => updateField("seoDescription", e.target.value)}
+                  placeholder="Search engine description" />
               </label>
 
-              <label style={labelStyle}>
+              <label className="pm-full">
                 SEO Keywords
-                <input
-                  maxLength={500}
-                  value={seoKeywords}
-                  onChange={(event) => setSeoKeywords(event.target.value)}
-                  placeholder="keyword one, keyword two"
-                  style={inputStyle}
-                />
+                <input maxLength={500} value={form.seoKeywords}
+                  onChange={(e) => updateField("seoKeywords", e.target.value)}
+                  placeholder="keyword one, keyword two" />
               </label>
 
-              <label style={labelStyle}>
+              <label className="pm-full">
                 Canonical URL
-                <input
-                  type="url"
-                  maxLength={500}
-                  value={canonicalUrl}
-                  onChange={(event) => setCanonicalUrl(event.target.value)}
-                  placeholder="https://example.com/product"
-                  style={inputStyle}
-                />
+                <input type="url" maxLength={500} value={form.canonicalUrl}
+                  onChange={(e) => updateField("canonicalUrl", e.target.value)}
+                  placeholder="https://example.com/product" />
               </label>
             </div>
           )}
         </section>
 
-        <div className="pm-actions">
-          <button
-            type="button"
-            style={buttonStyle}
-            onClick={resetForm}
-            disabled={saving}
-          >
-            {editingId ? "Cancel Changes" : "Clear Form"}
+        <div className="pm-form-actions">
+          <button type="button" className="pm-secondary"
+            onClick={resetForm} disabled={saving}>
+            {editingId ? "Cancel Editing" : "Clear Form"}
           </button>
 
           <button type="submit" className="pm-submit" disabled={saving}>
-            {saving
-              ? "Saving Product..."
-              : editingId
-                ? "Save Product Changes"
-                : "Create Product"}
+            {saving ? "Saving Product..." : editingId ? "Save Product Changes" : "Create Product"}
           </button>
         </div>
       </form>
 
-      <section className="pm-saved">
-        <div className="pm-saved-heading">
+      <section className="pm-directory">
+        <div className="pm-directory-heading">
           <div>
-            <span className="pm-eyebrow">DATABASE RECORDS</span>
-            <h3>Saved Products ({products.length})</h3>
+            <span className="pm-eyebrow">PRODUCT DATABASE</span>
+            <h3>Saved Products</h3>
+            <p>আপনার তৈরি করা Product-গুলোর তালিকা ও Management Control।</p>
+          </div>
+          <span className="pm-total">{products.length} PRODUCTS</span>
+        </div>
+
+        <div className="pm-filter-panel">
+          <label className="pm-search">
+            <span>Search Products</span>
+            <input value={search} onChange={(e) => setSearch(e.target.value)}
+              placeholder="Name, slug, description or category..." />
+          </label>
+
+          <div className="pm-filter-grid">
+            <label>
+              Publishing Status
+              <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                <option value="all">All Statuses</option>
+                {PUBLISH_STATUSES.map(([value, label]) => (
+                  <option value={value} key={value}>{label}</option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              Product Type
+              <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+                <option value="all">All Product Types</option>
+                {PRODUCT_TYPES.map(([value, label]) => (
+                  <option value={value} key={value}>{label}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="pm-filter-footer">
+            <span>{filteredProducts.length} matching products</span>
+            <button type="button" onClick={() => {
+              setSearch("");
+              setStatusFilter("all");
+              setTypeFilter("all");
+            }}>
+              Reset Filters
+            </button>
           </div>
         </div>
 
-        <input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search products by name, slug or category..."
-          style={inputStyle}
-        />
-
         {loading ? (
-          <p className="pm-hint">Loading products...</p>
+          <div className="pm-empty"><span className="pm-loader" />Loading product records...</div>
         ) : filteredProducts.length === 0 ? (
           <div className="pm-empty">
-            {products.length === 0
-              ? "No products have been created yet."
-              : "No products match your search."}
+            <span className="pm-empty-icon">P</span>
+            <strong>No Products Found</strong>
+            <p>{products.length === 0 ? "এখনো কোনো Product তৈরি করা হয়নি।" : "আপনার Search বা Filter অনুযায়ী কোনো Product পাওয়া যায়নি।"}</p>
           </div>
         ) : (
           <div className="pm-product-list">
-            {filteredProducts.map((product) => (
-              <article className="pm-product" key={product.id}>
-                <div className="pm-product-top">
-                  <div>
-                    <strong>{product.name}</strong>
-                    <small>/{product.slug}</small>
+            {filteredProducts.map((product) => {
+              const status = product.publishStatus || product.status;
+              const productType = PRODUCT_TYPES.find(([value]) => value === product.type)?.[1] || "Digital Product";
+
+              return (
+                <article className="pm-product-card" key={product.id}>
+                  <div className="pm-product-header">
+                    <div className="pm-product-identity">
+                      <span className="pm-product-type">{productType}</span>
+                      <h4>{product.name}</h4>
+                      <code>/{product.slug}</code>
+                    </div>
+
+                    <span className={`pm-status pm-status-${status}`}>
+                      {statusLabel(status)}
+                    </span>
                   </div>
 
-                  <span className="pm-status">
-                    {product.publishStatus || product.status}
-                  </span>
-                </div>
-
-                {product.description && <p>{product.description}</p>}
-
-                <div className="pm-product-meta">
-                  <span>
-                    {PRODUCT_TYPES.find(
-                      ([value]) => value === product.type
-                    )?.[1] || "Digital Product"}
-                  </span>
-
-                  {product.category?.name && (
-                    <span>{product.category.name}</span>
+                  {product.shortDescription && (
+                    <p className="pm-short-description">{product.shortDescription}</p>
                   )}
 
-                  {product.subcategory?.name && (
-                    <span>{product.subcategory.name}</span>
-                  )}
-
-                  {product.downloadConfig?.mode && (
-                    <span>
-                      {product.downloadConfig.mode.replace("_", " ")}
+                  <div className="pm-product-tags">
+                    {product.category?.name && <span>{product.category.name}</span>}
+                    {product.subcategory?.name && <span>{product.subcategory.name}</span>}
+                    {product.downloadConfig?.mode && (
+                      <span>{product.downloadConfig.mode.replace("_", " ")}</span>
+                    )}
+                    {product.isFeatured && <span className="pm-featured-tag">Featured</span>}
+                    <span className={product.isVisible === false ? "pm-hidden-tag" : "pm-visible-tag"}>
+                      {product.isVisible === false ? "Hidden" : "Visible"}
                     </span>
-                  )}
+                  </div>
 
-                  {product.isFeatured && <span>Featured</span>}
-                  <span>{product.isVisible ? "Visible" : "Hidden"}</span>
-                </div>
+                  <div className="pm-product-footer">
+                    <div className="pm-order-info">
+                      <span>Display Order <strong>{product.displayOrder ?? 0}</strong></span>
+                      <span>Priority <strong>{product.priority ?? 0}</strong></span>
+                    </div>
 
-                <div className="pm-product-actions">
-                  <button
-                    type="button"
-                    className="pm-edit-button"
-                    onClick={() => startEditing(product)}
-                    disabled={Boolean(deletingId)}
-                  >
-                    Edit Product
-                  </button>
+                    <div className="pm-product-actions">
+                      <button type="button" className="pm-edit-button"
+                        onClick={() => startEditing(product)}
+                        disabled={Boolean(deletingId)}>
+                        Edit Product
+                      </button>
 
-                  <button
-                    type="button"
-                    className="pm-delete-button"
-                    onClick={() => void deleteProduct(product)}
-                    disabled={Boolean(deletingId)}
-                  >
-                    {deletingId === product.id
-                      ? "Deleting..."
-                      : "Delete Product"}
-                  </button>
-                </div>
-              </article>
-            ))}
+                      <button type="button" className="pm-delete-button"
+                        onClick={() => void deleteProduct(product)}
+                        disabled={Boolean(deletingId)}>
+                        {deletingId === product.id ? "Deleting..." : "Delete Product"}
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         )}
       </section>
 
       <style jsx>{`
-        .pm-root {
-          width: 100%;
-          margin-top: 30px;
-          color: #eaf4ff;
-        }
-
-        .pm-heading,
-        .pm-saved-heading {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          flex-wrap: wrap;
-          gap: 14px;
-          margin-bottom: 18px;
-        }
-
-        .pm-heading h2,
-        .pm-saved-heading h3 {
-          margin: 7px 0;
-          font-size: 21px;
-        }
-
-        .pm-heading p,
-        .pm-hint {
-          color: #91a8c2;
-          font-size: 12px;
-          line-height: 1.7;
-          margin: 5px 0 0;
-        }
-
-        .pm-eyebrow {
-          display: block;
-          color: #22d3ee;
-          font-size: 9px;
-          font-weight: 800;
-          letter-spacing: 1.5px;
-          margin-bottom: 7px;
-        }
-
-        .pm-form {
-          display: grid;
-          gap: 13px;
-          scroll-margin-top: 100px;
-        }
-
-        .pm-edit-banner {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 12px;
-          flex-wrap: wrap;
-          padding: 15px;
-          border: 1px solid #247c91;
-          border-radius: 12px;
-          background: #103244;
-        }
-
-        .pm-edit-banner div {
-          display: grid;
-          gap: 5px;
-        }
-
-        .pm-edit-banner strong {
-          color: #8cecff;
-          font-size: 13px;
-        }
-
-        .pm-edit-banner small {
-          color: #a8c8d8;
-          font-size: 11px;
-        }
-
-        .pm-edit-banner button {
-          padding: 9px 12px;
-          border: 1px solid #42718a;
-          border-radius: 8px;
-          background: #172a40;
-          color: #eaf4ff;
-          cursor: pointer;
-          font-size: 11px;
-          font-weight: 700;
-        }
-
-        .pm-two-columns {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 12px;
-        }
-
-        .pm-check {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-          color: #c4d4e8;
-          font-size: 12px;
-          cursor: pointer;
-        }
-
-        .pm-check input {
-          width: 17px;
-          height: 17px;
-          accent-color: #22d3ee;
-        }
-
-        .pm-accordion {
-          width: 100%;
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 12px;
-          border: 0;
-          background: transparent;
-          color: #eaf4ff;
-          text-align: left;
-          cursor: pointer;
-          padding: 0;
-        }
-
-        .pm-accordion strong {
-          display: block;
-          font-size: 14px;
-        }
-
-        .pm-toggle {
-          padding: 8px 12px;
-          border: 1px solid #36516c;
-          border-radius: 8px;
-          background: #172a40;
-          color: #a9eafa;
-          font-size: 11px;
-        }
-
-        .pm-seo-fields {
-          display: grid;
-          gap: 14px;
-        }
-
-        .pm-actions {
-          display: flex;
-          justify-content: flex-end;
-          gap: 10px;
-          flex-wrap: wrap;
-        }
-
-        .pm-submit {
-          border: 0;
-          border-radius: 10px;
-          padding: 13px 20px;
-          background: linear-gradient(110deg, #22d3ee, #75a8ff);
-          color: #061526;
-          font-weight: 900;
-          font-size: 12px;
-          cursor: pointer;
-        }
-
-        .pm-submit:disabled,
-        .pm-product-actions button:disabled {
-          opacity: 0.6;
-          cursor: wait;
-        }
-
-        .pm-message {
-          padding: 13px 15px;
-          margin-bottom: 15px;
-          border-radius: 10px;
-          font-size: 12px;
-          line-height: 1.6;
-        }
-
-        .pm-message.success {
-          color: #8df0c5;
-          background: #10352d;
-          border: 1px solid #24644e;
-        }
-
-        .pm-message.error {
-          color: #ffb2bb;
-          background: #351b29;
-          border: 1px solid #71394b;
-        }
-
-        .pm-saved {
-          margin-top: 35px;
-          padding-top: 22px;
-          border-top: 1px solid #263b55;
-        }
-
-        .pm-product-list {
-          display: grid;
-          gap: 10px;
-          margin-top: 15px;
-        }
-
-        .pm-product {
-          padding: 15px;
-          border: 1px solid #263b55;
-          border-radius: 12px;
-          background: #101d30;
-        }
-
-        .pm-product-top {
-          display: flex;
-          align-items: flex-start;
-          justify-content: space-between;
-          gap: 10px;
-        }
-
-        .pm-product-top strong {
-          display: block;
-          font-size: 13px;
-        }
-
-        .pm-product-top small {
-          display: block;
-          margin-top: 5px;
-          color: #91a8c2;
-          font-size: 11px;
-          overflow-wrap: anywhere;
-        }
-
-        .pm-status {
-          padding: 5px 8px;
-          border-radius: 7px;
-          background: #123748;
-          color: #76e9f5;
-          font-size: 9px;
-          text-transform: uppercase;
-          white-space: nowrap;
-        }
-
-        .pm-product p {
-          color: #b4c1d5;
-          font-size: 12px;
-          line-height: 1.6;
-          margin: 12px 0;
-        }
-
-        .pm-product-meta {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 7px;
-        }
-
-        .pm-product-meta span {
-          padding: 5px 8px;
-          border: 1px solid #2b435e;
-          border-radius: 7px;
-          color: #a9c7dc;
-          font-size: 9px;
-        }
-
-        .pm-product-actions {
-          display: flex;
-          gap: 9px;
-          flex-wrap: wrap;
-          margin-top: 15px;
-          padding-top: 13px;
-          border-top: 1px solid #263b55;
-        }
-
-        .pm-product-actions button {
-          flex: 1;
-          min-width: 115px;
-          padding: 11px 13px;
-          border-radius: 9px;
-          font-size: 11px;
-          font-weight: 800;
-          cursor: pointer;
-        }
-
-        .pm-edit-button {
-          border: 1px solid #247c91;
-          background: #123748;
-          color: #8cecff;
-        }
-
-        .pm-delete-button {
-          border: 1px solid #78404c;
-          background: #351b29;
-          color: #ffb2bb;
-        }
-
-        .pm-empty {
-          margin-top: 14px;
-          padding: 22px;
-          text-align: center;
-          color: #91a8c2;
-          border: 1px dashed #36516c;
-          border-radius: 12px;
-          font-size: 12px;
-        }
-
-        @media (max-width: 480px) {
-          .pm-heading h2 {
-            font-size: 19px;
-          }
-
-          .pm-two-columns {
-            grid-template-columns: 1fr;
-          }
-
-          .pm-actions {
-            display: grid;
-            grid-template-columns: 1fr;
-          }
-
-          .pm-actions button {
-            width: 100%;
-          }
-
-          .pm-product-actions {
-            display: grid;
-            grid-template-columns: 1fr;
-          }
-
-          .pm-product-actions button {
-            width: 100%;
-          }
-        }
+        .pm-root{width:100%;margin-top:25px;color:#eaf4ff;min-width:0}
+        .pm-eyebrow{display:block;color:#69dfe0;font-size:9px;font-weight:850;letter-spacing:1.35px;line-height:1.6}
+        .pm-heading,.pm-directory-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+        .pm-heading h2{margin:6px 0;font-size:22px;font-weight:850;letter-spacing:-.4px}
+        .pm-heading p,.pm-directory-heading p{margin:0;color:#91a8c2;font-size:11px;line-height:1.8}
+        .pm-refresh,.pm-secondary{padding:11px 14px;border:1px solid #36536e;border-radius:10px;background:#142a40;color:#c7e7f4;font-size:11px;font-weight:800;cursor:pointer}
+        .pm-refresh:disabled{opacity:.5}
+        .pm-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:18px}
+        .pm-stat{display:flex;align-items:center;gap:10px;padding:13px;border:1px solid #29445d;border-radius:13px;background:linear-gradient(145deg,#10243a,#0b192b);min-width:0}
+        .pm-stat-icon{display:grid;place-items:center;width:35px;height:35px;flex-shrink:0;border:1px solid #2b6376;border-radius:11px;background:#103247;color:#71e1df;font-size:14px;font-weight:900}
+        .pm-stat-icon.published{color:#8af0c9;border-color:#286b5b;background:#10372f}
+        .pm-stat-icon.draft{color:#c4d3eb}
+        .pm-stat-icon.featured{color:#f2d58b;border-color:#6a5934;background:#332b1c}
+        .pm-stat div{display:grid;gap:4px;min-width:0}
+        .pm-stat strong{font-size:19px;color:#eaf4ff}
+        .pm-stat small{font-size:9px;color:#91a8c2}
+        .pm-message{display:grid;gap:4px;margin:0 0 16px;padding:13px 15px;border-radius:11px;font-size:11px;line-height:1.7}
+        .pm-message strong{font-size:9px;text-transform:uppercase;letter-spacing:1px}
+        .pm-message.success{border:1px solid #286b61;background:#102e30;color:#8ce8d7}
+        .pm-message.error{border:1px solid #87434c;background:#321c2a;color:#ffbdc5}
+        .pm-form{display:grid;gap:13px;scroll-margin-top:90px}
+        .pm-edit-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px;border:1px solid #247c91;border-radius:12px;background:#103244}
+        .pm-edit-banner div{display:grid;gap:5px}
+        .pm-edit-banner strong{color:#8cecff;font-size:12px}
+        .pm-edit-banner small{color:#a8c8d8;font-size:10px}
+        .pm-edit-banner button{padding:9px 12px;border:1px solid #42718a;border-radius:8px;background:#172a40;color:#eaf4ff;font-size:10px;font-weight:750;cursor:pointer}
+        .pm-section{display:grid;gap:17px;padding:18px;border:1px solid #263e57;border-radius:15px;background:linear-gradient(145deg,#102139,#0b192b)}
+        .pm-section-heading{display:flex;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid #293f56}
+        .pm-section-number{display:grid;place-items:center;width:38px;height:38px;flex-shrink:0;border:1px solid #286176;border-radius:12px;background:#10344a;color:#76e4df;font-size:12px;font-weight:900}
+        .pm-section-heading h3{margin:4px 0;font-size:15px;font-weight:850}
+        .pm-section-heading p{margin:0;color:#8fa8c0;font-size:10px;line-height:1.7}
+        .pm-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+        .pm-section label,.pm-filter-panel label{display:grid;gap:7px;color:#b7c8dc;font-size:10px;font-weight:750;min-width:0}
+        .pm-section label b{color:#ffabb5}
+        .pm-input,.pm-section input:not([type=checkbox]),.pm-section textarea,.pm-section select,.pm-filter-panel input,.pm-filter-panel select{width:100%;box-sizing:border-box;padding:12px 13px;border:1px solid #304a63;border-radius:9px;background:#081629;color:#edf5ff;font:inherit;font-size:12px;outline:none;min-width:0}
+        .pm-section input:focus,.pm-section textarea:focus,.pm-section select:focus,.pm-filter-panel input:focus,.pm-filter-panel select:focus{border-color:#61d9dc;box-shadow:0 0 0 2px #61d9dc15}
+        .pm-section textarea{resize:vertical;line-height:1.7}
+        .pm-section label small{color:#819bb2;font-size:9px;font-weight:500;line-height:1.6}
+        .pm-full{grid-column:1/-1}
+        .pm-inline-note{padding:12px;border:1px dashed #38566b;border-radius:10px;background:#0b2030;color:#9db7c9;font-size:10px;line-height:1.8}
+        .pm-download-field{padding:13px;border:1px solid #31546b;border-radius:11px;background:#0b2030}
+        .pm-switch-list{display:grid;gap:10px}
+        .pm-switch{display:flex!important;align-items:center;gap:11px;padding:12px;border:1px solid #29465d;border-radius:11px;background:#0b1d30;cursor:pointer}
+        .pm-switch input{position:absolute;opacity:0;width:1px;height:1px}
+        .pm-switch-ui{width:37px;height:21px;flex-shrink:0;border:1px solid #496078;border-radius:20px;background:#26384a;position:relative;transition:.2s}
+        .pm-switch-ui:after{content:"";position:absolute;top:3px;left:3px;width:13px;height:13px;border-radius:50%;background:#a8bbcd;transition:.2s}
+        .pm-switch input:checked+.pm-switch-ui{background:#17606a;border-color:#4bd2cc}
+        .pm-switch input:checked+.pm-switch-ui:after{left:19px;background:#a4fff0}
+        .pm-switch span:last-child{display:grid;gap:4px}
+        .pm-switch strong{color:#d9e9f5;font-size:11px}
+        .pm-switch small{color:#8fa8bf;font-size:9px;font-weight:500}
+        .pm-seo-toggle{width:100%;display:flex;align-items:center;gap:12px;padding:0;border:0;background:transparent;color:#eaf4ff;text-align:left;cursor:pointer}
+        .pm-seo-title{display:grid;gap:4px;flex:1}
+        .pm-seo-title strong{font-size:13px}
+        .pm-seo-title small{color:#8fa8c0;font-size:9px}
+        .pm-toggle-label{padding:8px 11px;border:1px solid #36516c;border-radius:8px;background:#172a40;color:#a9eafa;font-size:10px;font-weight:800}
+        .pm-seo-fields{padding-top:16px;border-top:1px solid #294158}
+        .pm-form-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+        .pm-submit{min-height:43px;padding:0 20px;border:0;border-radius:10px;background:linear-gradient(110deg,#70e8dc,#75a8ff);color:#061526;font-size:11px;font-weight:900;cursor:pointer}
+        .pm-submit:disabled,.pm-secondary:disabled{opacity:.55;cursor:wait}
+        .pm-directory{margin-top:30px;padding-top:22px;border-top:1px solid #263b55}
+        .pm-directory-heading{margin-bottom:16px}
+        .pm-directory-heading h3{margin:5px 0;font-size:19px}
+        .pm-total{padding:8px 11px;border:1px solid #2b4b62;border-radius:9px;background:#0a1b2d;color:#70dfda;font-size:9px;font-weight:850;letter-spacing:.7px}
+        .pm-filter-panel{display:grid;gap:13px;padding:15px;border:1px solid #29445d;border-radius:13px;background:#0d1e31}
+        .pm-filter-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+        .pm-search span{color:#b7c8dc;font-size:10px;font-weight:750}
+        .pm-filter-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:10px;border-top:1px solid #293f56}
+        .pm-filter-footer span{color:#91a8c2;font-size:10px}
+        .pm-filter-footer button{border:0;background:transparent;color:#73dfdc;font-size:10px;font-weight:800;cursor:pointer}
+        .pm-product-list{display:grid;gap:12px;margin-top:14px}
+        .pm-product-card{padding:16px;border:1px solid #29445d;border-radius:14px;background:linear-gradient(145deg,#102239,#0b192b)}
+        .pm-product-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+        .pm-product-identity{min-width:0}
+        .pm-product-type{color:#6edbdc;font-size:8px;font-weight:850;letter-spacing:.8px;text-transform:uppercase}
+        .pm-product-identity h4{margin:6px 0;font-size:14px;font-weight:850;overflow-wrap:anywhere}
+        .pm-product-identity code{color:#8ea9c0;font-size:10px;overflow-wrap:anywhere}
+        .pm-status{padding:6px 9px;border:1px solid #36536c;border-radius:8px;background:#142b40;color:#b9d8e9;font-size:8px;font-weight:850;text-transform:uppercase;white-space:nowrap}
+        .pm-status-published{border-color:#286b5b;background:#10372f;color:#8af0c9}
+        .pm-status-draft{border-color:#665a37;background:#302a1c;color:#f0d58c}
+        .pm-status-archived{border-color:#5b4a69;background:#282238;color:#d4b8ef}
+        .pm-short-description{margin:12px 0;color:#a4b9cc;font-size:10px;line-height:1.8}
+        .pm-product-tags{display:flex;flex-wrap:wrap;gap:7px;margin-top:13px}
+        .pm-product-tags span{padding:6px 8px;border:1px solid #2b435e;border-radius:7px;color:#a9c7dc;background:#0b1c2e;font-size:8px}
+        .pm-product-tags .pm-featured-tag{border-color:#6a5934;background:#332b1c;color:#f2d58b}
+        .pm-product-tags .pm-visible-tag{border-color:#286b5b;background:#10372f;color:#8af0c9}
+        .pm-product-tags .pm-hidden-tag{border-color:#71394b;background:#351b29;color:#ffb3bd}
+        .pm-product-footer{display:grid;gap:13px;margin-top:14px;padding-top:13px;border-top:1px solid #263b55}
+        .pm-order-info{display:flex;gap:15px;flex-wrap:wrap}
+        .pm-order-info span{color:#819bb2;font-size:9px}
+        .pm-order-info strong{color:#c8dbea;margin-left:4px}
+        .pm-product-actions{display:flex;gap:9px;flex-wrap:wrap}
+        .pm-product-actions button{flex:1;min-width:120px;min-height:39px;padding:9px 12px;border-radius:9px;font-size:10px;font-weight:850;cursor:pointer}
+        .pm-product-actions button:disabled{opacity:.5;cursor:wait}
+        .pm-edit-button{border:1px solid #247c91;background:#123748;color:#8cecff}
+        .pm-delete-button{border:1px solid #78404c;background:#351b29;color:#ffb2bb}
+        .pm-empty{display:grid;justify-items:center;gap:9px;margin-top:14px;padding:30px 15px;border:1px dashed #36516c;border-radius:12px;color:#91a8c2;font-size:11px;text-align:center}
+        .pm-empty p{margin:0;line-height:1.7}
+        .pm-empty-icon{display:grid;place-items:center;width:43px;height:43px;border:1px solid #2c6376;border-radius:13px;background:#103247;color:#71dfdc;font-size:17px;font-weight:850}
+        .pm-loader{width:20px;height:20px;border:2px solid #31566b;border-top-color:#71dfdc;border-radius:50%;animation:pm-spin .8s linear infinite}
+        @keyframes pm-spin{to{transform:rotate(360deg)}}
+        @media(max-width:650px){.pm-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.pm-fields{grid-template-columns:1fr}.pm-full{grid-column:auto}}
+        @media(max-width:420px){.pm-section{padding:14px}.pm-product-card{padding:13px}.pm-product-header{flex-direction:column}.pm-filter-grid{grid-template-columns:1fr}.pm-form-actions{display:grid;grid-template-columns:1fr}.pm-form-actions button{width:100%}.pm-product-actions{display:grid;grid-template-columns:1fr}.pm-product-actions button{width:100%}}
       `}</style>
     </section>
   );
