@@ -1,8 +1,9 @@
+
 import { cookies } from "next/headers";
 import { createHmac, timingSafeEqual } from "crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import AdminShell from "../../../admin-shell";
+import AdminShell from "../../admin-shell";
 import { prisma } from "@/lib/prisma";
 
 const COOKIE = "dimension_admin_session";
@@ -97,12 +98,7 @@ async function createSubcategory(formData: FormData) {
   const description = cleanText(formData.get("description"));
   const categoryId = cleanText(formData.get("categoryId"));
 
-  if (
-    !name ||
-    name.length > 100 ||
-    !validSlug(slug) ||
-    !categoryId
-  ) {
+  if (!name || name.length > 100 || !validSlug(slug) || !categoryId) {
     redirect(`${PAGE_PATH}?error=invalid-subcategory`);
   }
 
@@ -235,12 +231,7 @@ export default async function CategoriesPage({
           <form action={createCategory} className="admin-form">
             <label>
               Category Name
-              <input
-                name="name"
-                required
-                maxLength={100}
-                placeholder="e.g. Applications"
-              />
+              <input name="name" required maxLength={100} placeholder="e.g. Applications" />
             </label>
 
             <label>
@@ -256,17 +247,10 @@ export default async function CategoriesPage({
 
             <label>
               Description
-              <textarea
-                name="description"
-                maxLength={1000}
-                rows={3}
-                placeholder="Describe this category..."
-              />
+              <textarea name="description" maxLength={1000} rows={3} placeholder="Describe this category..." />
             </label>
 
-            <button type="submit">
-              + Create Category
-            </button>
+            <button type="submit">+ Create Category</button>
           </form>
         </section>
 
@@ -277,18 +261,13 @@ export default async function CategoriesPage({
           </div>
 
           {categories.length === 0 ? (
-            <p className="empty">
-              প্রথমে একটি Category তৈরি করুন।
-            </p>
+            <p className="empty">প্রথমে একটি Category তৈরি করুন।</p>
           ) : (
             <form action={createSubcategory} className="admin-form">
               <label>
                 Parent Category
                 <select name="categoryId" required defaultValue="">
-                  <option value="" disabled>
-                    Select a category
-                  </option>
-
+                  <option value="" disabled>Select a category</option>
                   {categories.map((category) => (
                     <option key={category.id} value={category.id}>
                       {category.name}
@@ -299,12 +278,7 @@ export default async function CategoriesPage({
 
               <label>
                 Subcategory Name
-                <input
-                  name="name"
-                  required
-                  maxLength={100}
-                  placeholder="e.g. Android Apps"
-                />
+                <input name="name" required maxLength={100} placeholder="e.g. Android Apps" />
               </label>
 
               <label>
@@ -320,17 +294,10 @@ export default async function CategoriesPage({
 
               <label>
                 Description
-                <textarea
-                  name="description"
-                  maxLength={1000}
-                  rows={3}
-                  placeholder="Describe this subcategory..."
-                />
+                <textarea name="description" maxLength={1000} rows={3} placeholder="Describe this subcategory..." />
               </label>
 
-              <button type="submit">
-                + Create Subcategory
-              </button>
+              <button type="submit">+ Create Subcategory</button>
             </form>
           )}
         </section>
@@ -342,31 +309,24 @@ export default async function CategoriesPage({
           </div>
 
           {categories.length === 0 ? (
-            <div className="empty">
-              এখনো কোনো Category তৈরি করা হয়নি।
-            </div>
+            <div className="empty">এখনো কোনো Category তৈরি করা হয়নি।</div>
           ) : (
             <div className="category-list">
               {categories.map((category) => (
                 <article className="category-card" key={category.id}>
                   <div className="category-header">
                     <div>
-                      <span className="category-label">
-                        CATEGORY
-                      </span>
+                      <span className="category-label">CATEGORY</span>
                       <h3>{category.name}</h3>
                       <p>/{category.slug}</p>
                     </div>
-
                     <span className="record-count">
                       {category._count.products} Products
                     </span>
                   </div>
 
                   {category.description && (
-                    <p className="description">
-                      {category.description}
-                    </p>
+                    <p className="description">{category.description}</p>
                   )}
 
                   <div className="sub-heading">
@@ -375,16 +335,11 @@ export default async function CategoriesPage({
                   </div>
 
                   {category.subcategories.length === 0 ? (
-                    <p className="empty-small">
-                      No subcategories yet.
-                    </p>
+                    <p className="empty-small">No subcategories yet.</p>
                   ) : (
                     <div className="subcategory-list">
                       {category.subcategories.map((subcategory) => (
-                        <div
-                          className="subcategory"
-                          key={subcategory.id}
-                        >
+                        <div className="subcategory" key={subcategory.id}>
                           <span>↳</span>
                           <div>
                             <strong>{subcategory.name}</strong>
@@ -408,45 +363,29 @@ export default async function CategoriesPage({
           margin: 0 auto;
           color: #eaf4ff;
         }
-
-        .intro,
-        .form-section,
-        .category-card {
+        .intro, .form-section, .category-card {
           border: 1px solid #243951;
           border-radius: 17px;
           background: #0d1c30;
         }
-
         .intro {
           padding: 22px;
           background: linear-gradient(125deg, #10243e, #0b182b);
           border-color: #24445d;
         }
-
         .eyebrow {
           color: #22d3ee;
           font-size: 10px;
           font-weight: 800;
           letter-spacing: 1.6px;
         }
-
-        h2 {
-          margin: 8px 0;
-          font-size: 20px;
-        }
-
+        h2 { margin: 8px 0; font-size: 20px; }
         .intro > p {
           color: #91a8c2;
           font-size: 13px;
           line-height: 1.7;
         }
-
-        .summary {
-          display: flex;
-          gap: 12px;
-          margin-top: 20px;
-        }
-
+        .summary { display: flex; gap: 12px; margin-top: 20px; }
         .summary > div {
           flex: 1;
           display: grid;
@@ -456,17 +395,8 @@ export default async function CategoriesPage({
           border-radius: 12px;
           background: #0b192b;
         }
-
-        .summary strong {
-          color: #22d3ee;
-          font-size: 22px;
-        }
-
-        .summary small {
-          color: #91a8c2;
-          font-size: 10px;
-        }
-
+        .summary strong { color: #22d3ee; font-size: 22px; }
+        .summary small { color: #91a8c2; font-size: 10px; }
         .message {
           margin-top: 15px;
           padding: 13px;
@@ -474,48 +404,19 @@ export default async function CategoriesPage({
           font-size: 12px;
           line-height: 1.6;
         }
-
-        .error {
-          color: #ffb3bd;
-          border: 1px solid #8c4554;
-          background: #4b1e2a;
-        }
-
-        .success {
-          color: #8af0c9;
-          border: 1px solid #286b5b;
-          background: #10372f;
-        }
-
-        .form-section,
-        .list-section {
-          margin-top: 22px;
-          padding: 20px;
-        }
-
-        .section-heading {
-          margin-bottom: 17px;
-        }
-
-        .section-heading h2 {
-          margin-bottom: 0;
-        }
-
-        .admin-form {
-          display: grid;
-          gap: 14px;
-        }
-
+        .error { color: #ffb3bd; border: 1px solid #8c4554; background: #4b1e2a; }
+        .success { color: #8af0c9; border: 1px solid #286b5b; background: #10372f; }
+        .form-section, .list-section { margin-top: 22px; padding: 20px; }
+        .section-heading { margin-bottom: 17px; }
+        .section-heading h2 { margin-bottom: 0; }
+        .admin-form { display: grid; gap: 14px; }
         .admin-form label {
           display: grid;
           gap: 7px;
           color: #b7c8dc;
           font-size: 12px;
         }
-
-        .admin-form input,
-        .admin-form textarea,
-        .admin-form select {
+        .admin-form input, .admin-form textarea, .admin-form select {
           width: 100%;
           box-sizing: border-box;
           padding: 13px;
@@ -527,17 +428,10 @@ export default async function CategoriesPage({
           font: inherit;
           font-size: 13px;
         }
-
-        .admin-form textarea {
-          resize: vertical;
-        }
-
-        .admin-form input:focus,
-        .admin-form textarea:focus,
-        .admin-form select:focus {
+        .admin-form textarea { resize: vertical; }
+        .admin-form input:focus, .admin-form textarea:focus, .admin-form select:focus {
           border-color: #22d3ee;
         }
-
         .admin-form button {
           min-height: 46px;
           border: 0;
@@ -548,7 +442,6 @@ export default async function CategoriesPage({
           font-weight: 800;
           cursor: pointer;
         }
-
         .empty {
           padding: 18px;
           border: 1px dashed #38516a;
@@ -558,41 +451,22 @@ export default async function CategoriesPage({
           text-align: center;
           line-height: 1.7;
         }
-
-        .category-list {
-          display: grid;
-          gap: 13px;
-        }
-
-        .category-card {
-          padding: 16px;
-        }
-
+        .category-list { display: grid; gap: 13px; }
+        .category-card { padding: 16px; }
         .category-header {
           display: flex;
           justify-content: space-between;
           align-items: flex-start;
           gap: 10px;
         }
-
         .category-label {
           color: #22d3ee;
           font-size: 9px;
           font-weight: 800;
           letter-spacing: 1.5px;
         }
-
-        .category-header h3 {
-          margin: 7px 0 4px;
-          font-size: 16px;
-        }
-
-        .category-header p {
-          margin: 0;
-          color: #91a8c2;
-          font-size: 11px;
-        }
-
+        .category-header h3 { margin: 7px 0 4px; font-size: 16px; }
+        .category-header p { margin: 0; color: #91a8c2; font-size: 11px; }
         .record-count {
           padding: 7px 9px;
           border: 1px solid #29445d;
@@ -601,13 +475,7 @@ export default async function CategoriesPage({
           font-size: 10px;
           white-space: nowrap;
         }
-
-        .description {
-          color: #a9bad1;
-          font-size: 12px;
-          line-height: 1.6;
-        }
-
+        .description { color: #a9bad1; font-size: 12px; line-height: 1.6; }
         .sub-heading {
           display: flex;
           justify-content: space-between;
@@ -618,17 +486,8 @@ export default async function CategoriesPage({
           font-size: 12px;
           font-weight: 700;
         }
-
-        .sub-heading span {
-          color: #22d3ee;
-        }
-
-        .subcategory-list {
-          display: grid;
-          gap: 9px;
-          margin-top: 12px;
-        }
-
+        .sub-heading span { color: #22d3ee; }
+        .subcategory-list { display: grid; gap: 9px; margin-top: 12px; }
         .subcategory {
           display: flex;
           gap: 10px;
@@ -638,32 +497,12 @@ export default async function CategoriesPage({
           background: #09182a;
           color: #22d3ee;
         }
-
-        .subcategory div {
-          display: grid;
-          gap: 4px;
-        }
-
-        .subcategory strong {
-          color: #d9e8f7;
-          font-size: 12px;
-        }
-
-        .subcategory small,
-        .empty-small {
-          color: #91a8c2;
-          font-size: 10px;
-        }
-
+        .subcategory div { display: grid; gap: 4px; }
+        .subcategory strong { color: #d9e8f7; font-size: 12px; }
+        .subcategory small, .empty-small { color: #91a8c2; font-size: 10px; }
         @media (max-width: 430px) {
-          .intro,
-          .form-section {
-            padding: 16px;
-          }
-
-          .category-header {
-            flex-direction: column;
-          }
+          .intro, .form-section { padding: 16px; }
+          .category-header { flex-direction: column; }
         }
       `}</style>
     </AdminShell>
