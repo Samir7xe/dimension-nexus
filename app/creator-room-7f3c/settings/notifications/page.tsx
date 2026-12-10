@@ -1,29 +1,15 @@
 
-import { cookies } from "next/headers";
-import { createHmac, timingSafeEqual } from "crypto";
 import { redirect } from "next/navigation";
 import AdminShell from "../../admin-shell";
 import { prisma } from "@/lib/prisma";
-
-const COOKIE = "dimension_admin_session";
-
-function verifyToken(token: string, secret: string) {
-  const [expiry, signature] = token.split(".");
-  if (!expiry || !signature || !/^\d+$/.test(expiry) ||
-      Number(expiry) <= Math.floor(Date.now() / 1000)) return false;
-
-  const expected = createHmac("sha256", secret).update(expiry).digest("hex");
-  const received = Buffer.from(signature);
-  const expectedBuffer = Buffer.from(expected);
-
-  return received.length === expectedBuffer.length &&
-    timingSafeEqual(received, expectedBuffer);
-}
+import { getAdminSession } from "@/lib/admin-auth";
 
 async function requireAdmin() {
-  const secret = process.env.ADMIN_SESSION_SECRET || "";
-  const token = (await cookies()).get(COOKIE)?.value || "";
-  if (!secret || !verifyToken(token, secret)) redirect("/creator-room-7f3c");
+  const session = await getAdminSession();
+
+  if (!session) {
+    redirect("/creator-room-7f3c");
+  }
 }
 
 async function createNotification(formData: FormData) {
@@ -75,8 +61,11 @@ async function updateNotification(formData: FormData) {
   const field = String(formData.get("field") || "");
   const value = String(formData.get("value") || "");
 
-  if (!id || !["read", "active"].includes(field) ||
-      !["true", "false"].includes(value)) {
+  if (
+    !id ||
+    !["read", "active"].includes(field) ||
+    !["true", "false"].includes(value)
+  ) {
     throw new Error("Invalid notification update.");
   }
 
@@ -103,6 +92,7 @@ async function deleteNotification(formData: FormData) {
 
 function dateLabel(date: Date | null) {
   if (!date) return "No expiry";
+
   return new Intl.DateTimeFormat("en-IN", {
     dateStyle: "medium",
     timeStyle: "short",
@@ -156,14 +146,23 @@ export default async function NotificationsPage() {
           <form action={createNotification} className="create-form">
             <label>
               Notification Title
-              <input name="title" required maxLength={150}
-                placeholder="Enter notification title" />
+              <input
+                name="title"
+                required
+                maxLength={150}
+                placeholder="Enter notification title"
+              />
             </label>
 
             <label>
               Message
-              <textarea name="message" required maxLength={5000}
-                rows={5} placeholder="Write notification message..." />
+              <textarea
+                name="message"
+                required
+                maxLength={5000}
+                rows={5}
+                placeholder="Write notification message..."
+              />
             </label>
 
             <label>
@@ -235,7 +234,11 @@ export default async function NotificationsPage() {
                       <form action={updateNotification}>
                         <input type="hidden" name="id" value={item.id} />
                         <input type="hidden" name="field" value="read" />
-                        <input type="hidden" name="value" value={String(!item.isRead)} />
+                        <input
+                          type="hidden"
+                          name="value"
+                          value={String(!item.isRead)}
+                        />
                         <button className="secondary" type="submit">
                           Mark as {item.isRead ? "Unread" : "Read"}
                         </button>
@@ -244,7 +247,11 @@ export default async function NotificationsPage() {
                       <form action={updateNotification}>
                         <input type="hidden" name="id" value={item.id} />
                         <input type="hidden" name="field" value="active" />
-                        <input type="hidden" name="value" value={String(!item.isActive)} />
+                        <input
+                          type="hidden"
+                          name="value"
+                          value={String(!item.isActive)}
+                        />
                         <button className="secondary" type="submit">
                           {item.isActive ? "Deactivate" : "Activate"}
                         </button>
