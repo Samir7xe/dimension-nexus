@@ -1,3 +1,4 @@
+
 "use client";
 
 import Link from "next/link";
@@ -33,7 +34,7 @@ const navigation = [
   },
 ];
 
-export default function AdminShell({
+export function AdminShell({
   activeGroup,
   title,
   description,
@@ -42,12 +43,8 @@ export default function AdminShell({
   return (
     <div className="nx-admin">
       <header className="nx-header">
-        <Link
-          href="/creator-room-7f3c/dashboard"
-          className="nx-brand"
-        >
+        <Link href="/creator-room-7f3c/dashboard" className="nx-brand">
           <span className="nx-brand-icon">N</span>
-
           <span>
             <strong>DIMENSION NEXUS</strong>
             <small>CONTROL CENTER</small>
@@ -62,28 +59,17 @@ export default function AdminShell({
 
       <main className="nx-main">
         <div className="nx-heading">
-          <p className="nx-eyebrow">
-            DIMENSION NEXUS / ADMIN
-          </p>
-
+          <p className="nx-eyebrow">DIMENSION NEXUS / ADMIN</p>
           <h1>{title}</h1>
-
           {description && (
-            <p className="nx-description">
-              {description}
-            </p>
+            <p className="nx-description">{description}</p>
           )}
         </div>
 
-        <section className="nx-content">
-          {children}
-        </section>
+        <section className="nx-content">{children}</section>
       </main>
 
-      <nav
-        className="nx-bottom-nav"
-        aria-label="Admin navigation"
-      >
+      <nav className="nx-bottom-nav" aria-label="Admin navigation">
         {navigation.map((item) => {
           const active = activeGroup === item.id;
 
@@ -92,21 +78,11 @@ export default function AdminShell({
               key={item.id}
               href={item.href}
               aria-current={active ? "page" : undefined}
-              className={`nx-nav-item ${
-                active ? "nx-nav-active" : ""
-              }`}
+              className={`nx-nav-item ${active ? "nx-nav-active" : ""}`}
             >
-              <span className="nx-nav-icon">
-                {item.icon}
-              </span>
-
-              <span className="nx-nav-label">
-                {item.label}
-              </span>
-
-              {active && (
-                <span className="nx-nav-indicator" />
-              )}
+              <span className="nx-nav-icon">{item.icon}</span>
+              <span className="nx-nav-label">{item.label}</span>
+              {active && <span className="nx-nav-indicator" />}
             </Link>
           );
         })}
@@ -121,11 +97,7 @@ export default function AdminShell({
           min-height: 100vh;
           color: #edf5ff;
           background:
-            radial-gradient(
-              ellipse at 50% -15%,
-              #193b5b 0%,
-              transparent 48%
-            ),
+            radial-gradient(ellipse at 50% -15%, #193b5b 0%, transparent 48%),
             #07111f;
           font-family: Arial, Helvetica, sans-serif;
           padding-bottom: calc(94px + env(safe-area-inset-bottom));
@@ -328,3 +300,5 @@ export default function AdminShell({
     </div>
   );
 }
+
+export default AdminShell;
