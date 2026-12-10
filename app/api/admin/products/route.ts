@@ -1,41 +1,14 @@
-import { cookies } from "next/headers";
-import { createHmac, timingSafeEqual } from "crypto";
+
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getAdminSession } from "@/lib/admin-auth";
 
 export const runtime = "nodejs";
-
-const COOKIE = "dimension_admin_session";
-
-function verifyToken(token: string, secret: string) {
-  const [expiry, signature] = token.split(".");
-
-  if (
-    !expiry ||
-    !signature ||
-    !/^\d+$/.test(expiry) ||
-    Number(expiry) <= Math.floor(Date.now() / 1000)
-  ) {
-    return false;
-  }
-
-  const expected = createHmac("sha256", secret)
-    .update(expiry)
-    .digest("hex");
-
-  const received = Buffer.from(signature);
-  const expectedBuffer = Buffer.from(expected);
-
-  return (
-    received.length === expectedBuffer.length &&
-    timingSafeEqual(received, expectedBuffer)
-  );
-}
+export const dynamic = "force-dynamic";
 
 async function isAdmin() {
-  const secret = process.env.ADMIN_SESSION_SECRET || "";
-  const token = (await cookies()).get(COOKIE)?.value || "";
-  return Boolean(secret && verifyToken(token, secret));
+  const session = await getAdminSession();
+  return session !== null;
 }
 
 export async function GET() {
@@ -55,6 +28,7 @@ export async function GET() {
     return NextResponse.json({ success: true, products });
   } catch (error) {
     console.error("Admin product list failed:", error);
+
     return NextResponse.json(
       { success: false, message: "Could not load products" },
       { status: 500 }
@@ -81,7 +55,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (!body || typeof body !== "object") {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
     return NextResponse.json(
       { success: false, message: "Invalid product data" },
       { status: 400 }
@@ -89,22 +63,34 @@ export async function POST(request: NextRequest) {
   }
 
   const data = body as Record<string, unknown>;
-  const name = typeof data.name === "string" ? data.name.trim() : "";
-  const slug = typeof data.slug === "string"
-    ? data.slug.trim().toLowerCase()
-    : "";
-  const description = typeof data.description === "string"
-    ? data.description.trim()
-    : "";
+
+  const name =
+    typeof data.name === "string" ? data.name.trim() : "";
+
+  const slug =
+    typeof data.slug === "string"
+      ? data.slug.trim().toLowerCase()
+      : "";
+
+  const description =
+    typeof data.description === "string"
+      ? data.description.trim()
+      : "";
 
   if (!name || name.length > 120) {
     return NextResponse.json(
-      { success: false, message: "Name is required (maximum 120 characters)" },
+      {
+        success: false,
+        message: "Name is required (maximum 120 characters)",
+      },
       { status: 400 }
     );
   }
 
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 140) {
+  if (
+    !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ||
+    slug.length > 140
+  ) {
     return NextResponse.json(
       { success: false, message: "Invalid slug" },
       { status: 400 }
@@ -134,12 +120,14 @@ export async function POST(request: NextRequest) {
     );
   } catch (error) {
     console.error("Admin product creation failed:", error);
+
     return NextResponse.json(
       {
         success: false,
-        message: "Could not create product. Check whether the slug already exists."
+        message:
+          "Could not create product. Check whether the slug already exists.",
       },
       { status: 409 }
     );
   }
-        }
+}
