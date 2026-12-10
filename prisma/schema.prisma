@@ -1,3 +1,4 @@
+
 generator client {
   provider = "prisma-client-js"
   output   = "../app/generated/prisma"
@@ -7,20 +8,422 @@ datasource db {
   provider = "postgresql"
 }
 
+enum PublishStatus {
+  draft
+  published
+  archived
+}
+
+enum ProductType {
+  ANDROID_APK
+  PLAY_STORE_APP
+  WEBSITE
+  WEB_APP
+  ONLINE_TOOL
+  DIGITAL_PRODUCT
+}
+
+enum DownloadMode {
+  APK
+  PLAY_STORE
+  COMING_SOON
+}
+
+enum AnnouncementType {
+  INFO
+  SUCCESS
+  WARNING
+  IMPORTANT
+}
+
+enum AdminRole {
+  SUPER_ADMIN
+  ADMIN
+  EDITOR
+  SUPPORT
+}
+
+enum DownloadEventType {
+  APK_DOWNLOAD
+  PLAY_STORE_CLICK
+}
+
+enum SupportStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum NotificationType {
+  INFO
+  SUCCESS
+  WARNING
+  IMPORTANT
+}
+
+enum BackupStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum MediaType {
+  IMAGE
+  VIDEO
+  AUDIO
+  DOCUMENT
+  OTHER
+}
+
 model User {
-  id        String   @id @default(cuid())
-  name      String?
-  email     String   @unique
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id              String           @id @default(cuid())
+  name            String?
+  email           String           @unique
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  downloadEvents  DownloadEvent[]
+  supportMessages SupportMessage[]
 }
 
 model Product {
-  id          String   @id @default(cuid())
+  id                  String                @id @default(cuid())
+  name                String
+  slug                String                @unique
+  description         String?               @db.Text
+  shortDescription    String?               @db.Text
+  type                ProductType            @default(DIGITAL_PRODUCT)
+  status              String                @default("draft")
+  publishStatus       PublishStatus          @default(draft)
+  isFeatured          Boolean               @default(false)
+  isVisible           Boolean               @default(true)
+  displayOrder        Int                   @default(0)
+  priority            Int                   @default(0)
+  logoMediaId         String?
+  categoryId          String?
+  subcategoryId       String?
+  seoTitle            String?
+  seoDescription      String?               @db.Text
+  seoKeywords         String?               @db.Text
+  canonicalUrl        String?
+  publishedAt         DateTime?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+
+  logo                MediaAsset?           @relation("ProductLogo", fields: [logoMediaId], references: [id], onDelete: SetNull)
+  category            Category?             @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  subcategory         Subcategory?          @relation(fields: [subcategoryId], references: [id], onDelete: SetNull)
+  mediaItems          ProductMedia[]
+  downloadConfig      ProductDownloadConfig?
+  announcements       Announcement[]
+  downloadEvents      DownloadEvent[]
+
+  @@index([publishStatus, isVisible])
+  @@index([categoryId])
+  @@index([subcategoryId])
+  @@index([displayOrder])
+}
+
+model Category {
+  id            String        @id @default(cuid())
+  name          String
+  slug          String        @unique
+  description   String?       @db.Text
+  displayOrder  Int           @default(0)
+  isVisible     Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  products      Product[]
+  subcategories Subcategory[]
+}
+
+model Subcategory {
+  id            String    @id @default(cuid())
+  name          String
+  slug          String
+  description   String?   @db.Text
+  categoryId    String
+  displayOrder  Int       @default(0)
+  isVisible     Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  category      Category  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  products      Product[]
+
+  @@unique([categoryId, slug])
+  @@index([categoryId])
+}
+
+model MediaAsset {
+  id              String         @id @default(cuid())
+  name            String
+  fileName        String
+  fileUrl         String
+  storageKey      String?
+  mimeType        String?
+  mediaType       MediaType      @default(OTHER)
+  fileSize        BigInt?
+  altText         String?
+  folder          String?
+  uploadedById    String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  logoProducts    Product[]      @relation("ProductLogo")
+  productLinks    ProductMedia[]
+  uploadedBy      AdminAccount?  @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([mediaType])
+  @@index([folder])
+}
+
+model ProductMedia {
+  id          String     @id @default(cuid())
+  productId   String
+  mediaId     String
+  displayOrder Int       @default(0)
+  createdAt   DateTime   @default(now())
+
+  product     Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  media       MediaAsset @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, mediaId])
+  @@index([productId, displayOrder])
+}
+
+model ProductDownloadConfig {
+  id                  String       @id @default(cuid())
+  productId           String       @unique
+  mode                DownloadMode
+  apkUrl              String?
+  playStoreUrl        String?
+  comingSoonMessage   String?
+  isEnabled           Boolean      @default(true)
+  updatedAt           DateTime     @updatedAt
+
+  product             Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+model Announcement {
+  id              String             @id @default(cuid())
+  title           String
+  description     String             @db.Text
+  type            AnnouncementType   @default(INFO)
+  productId       String?
+  isGlobal        Boolean            @default(false)
+  isVisible       Boolean            @default(true)
+  isActive        Boolean            @default(true)
+  startsAt        DateTime?
+  endsAt          DateTime?
+  createdById     String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  product         Product?           @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdBy       AdminAccount?      @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([productId, isActive])
+  @@index([isGlobal, isActive])
+}
+
+model ContentPage {
+  id              String          @id @default(cuid())
+  title           String
+  slug            String          @unique
+  content         String          @db.Text
+  excerpt         String?         @db.Text
+  status          PublishStatus  @default(draft)
+  seoTitle        String?
+  seoDescription  String?         @db.Text
+  seoKeywords     String?         @db.Text
+  canonicalUrl    String?
+  createdById     String?
+  publishedAt     DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  createdBy       AdminAccount?   @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([status])
+}
+
+model NavigationMenu {
+  id          String            @id @default(cuid())
   name        String
-  slug        String   @unique
-  description String?
-  status      String   @default("draft")
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  location    String            @unique
+  isActive    Boolean           @default(true)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  items       NavigationItem[]
+}
+
+model NavigationItem {
+  id          String           @id @default(cuid())
+  menuId      String
+  parentId    String?
+  label       String
+  url         String?
+  target      String?
+  displayOrder Int             @default(0)
+  isVisible   Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  menu        NavigationMenu   @relation(fields: [menuId], references: [id], onDelete: Cascade)
+  parent      NavigationItem?  @relation("NavigationTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children    NavigationItem[] @relation("NavigationTree")
+
+  @@index([menuId, displayOrder])
+  @@index([parentId])
+}
+
+model SiteSetting {
+  id          String    @id @default(cuid())
+  key         String    @unique
+  value       String    @db.Text
+  group       String    @default("general")
+  description String?   @db.Text
+  updatedAt   DateTime  @updatedAt
+}
+
+model AdminAccount {
+  id                String          @id @default(cuid())
+  name              String?
+  email             String          @unique
+  passwordHash      String
+  role              AdminRole       @default(ADMIN)
+  isActive          Boolean         @default(true)
+  emailVerifiedAt   DateTime?
+  lastLoginAt       DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  activityLogs      ActivityLog[]
+  securityEvents    SecurityEvent[]
+  uploadedMedia     MediaAsset[]
+  announcements     Announcement[]
+  contentPages      ContentPage[]
+  notifications     Notification[]
+  assignedMessages  SupportMessage[]
+}
+
+model ActivityLog {
+  id          String         @id @default(cuid())
+  adminId     String?
+  action      String
+  module      String
+  description String?        @db.Text
+  targetId    String?
+  ipAddress   String?
+  userAgent   String?
+  metadata    Json?
+  createdAt   DateTime       @default(now())
+
+  admin       AdminAccount?  @relation(fields: [adminId], references: [id], onDelete: SetNull)
+
+  @@index([adminId, createdAt])
+  @@index([module, createdAt])
+}
+
+model SecurityEvent {
+  id          String         @id @default(cuid())
+  adminId     String?
+  eventType   String
+  description String?        @db.Text
+  ipAddress   String?
+  userAgent   String?
+  success     Boolean        @default(false)
+  createdAt   DateTime       @default(now())
+
+  admin       AdminAccount?  @relation(fields: [adminId], references: [id], onDelete: SetNull)
+
+  @@index([eventType, createdAt])
+  @@index([adminId, createdAt])
+}
+
+model DownloadEvent {
+  id          String             @id @default(cuid())
+  productId   String
+  userId      String?
+  eventType   DownloadEventType
+  visitorId   String?
+  ipHash      String?
+  userAgent   String?
+  referrer    String?
+  createdAt   DateTime           @default(now())
+
+  product     Product            @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user        User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([productId, eventType, createdAt])
+  @@index([visitorId, createdAt])
+}
+
+model AnalyticsEvent {
+  id          String    @id @default(cuid())
+  eventName   String
+  path        String?
+  visitorId   String?
+  sessionId   String?
+  country     String?
+  deviceType  String?
+  metadata    Json?
+  createdAt   DateTime  @default(now())
+
+  @@index([eventName, createdAt])
+  @@index([path, createdAt])
+}
+
+model Notification {
+  id          String             @id @default(cuid())
+  title       String
+  message     String             @db.Text
+  type        NotificationType   @default(INFO)
+  isRead      Boolean            @default(false)
+  isActive    Boolean            @default(true)
+  adminId     String?
+  createdAt   DateTime           @default(now())
+  expiresAt   DateTime?
+
+  admin       AdminAccount?      @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId, isRead, createdAt])
+}
+
+model SupportMessage {
+  id              String          @id @default(cuid())
+  userId          String?
+  assignedAdminId String?
+  name            String?
+  email           String
+  subject         String
+  message         String          @db.Text
+  status          SupportStatus   @default(OPEN)
+  adminReply      String?         @db.Text
+  repliedAt       DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  user            User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  assignedAdmin   AdminAccount?   @relation(fields: [assignedAdminId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([assignedAdminId])
+}
+
+model BackupRecord {
+  id              String        @id @default(cuid())
+  fileName        String?
+  storageLocation String?
+  status          BackupStatus  @default(PENDING)
+  backupType      String        @default("manual")
+  fileSize        BigInt?
+  checksum        String?
+  errorMessage    String?       @db.Text
+  createdAt       DateTime      @default(now())
+  completedAt     DateTime?
 }
