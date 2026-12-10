@@ -19,47 +19,20 @@ function getProductTypeLabel(type: string) {
   return labels[type] || "Digital Product";
 }
 
-function getAction(product: {
-  slug: string;
-  downloadConfig: {
-    mode: "APK" | "PLAY_STORE" | "COMING_SOON";
-    apkUrl: string | null;
-    playStoreUrl: string | null;
-    comingSoonMessage: string | null;
-    isEnabled: boolean;
-  } | null;
-}) {
-  const config = product.downloadConfig;
+function getSafeUrl(value: string | null | undefined) {
+  if (!value) return null;
 
-  if (!config || !config.isEnabled) {
-    return {
-      label: "View Product",
-      href: null,
-      disabled: false,
-    };
+  try {
+    const url = new URL(value);
+
+    if (url.protocol === "https:" || url.protocol === "http:") {
+      return url.toString();
+    }
+  } catch {
+    return null;
   }
 
-  if (config.mode === "APK" && config.apkUrl) {
-    return {
-      label: "Download APK",
-      href: config.apkUrl,
-      disabled: false,
-    };
-  }
-
-  if (config.mode === "PLAY_STORE" && config.playStoreUrl) {
-    return {
-      label: "Get on Play Store",
-      href: config.playStoreUrl,
-      disabled: false,
-    };
-  }
-
-  return {
-    label: config.comingSoonMessage || "Coming Soon",
-    href: null,
-    disabled: true,
-  };
+  return null;
 }
 
 export default async function ProductDetailsPage({
@@ -82,22 +55,26 @@ export default async function ProductDetailsPage({
       description: true,
       shortDescription: true,
       type: true,
+
       category: {
         select: {
           name: true,
         },
       },
+
       subcategory: {
         select: {
           name: true,
         },
       },
+
       logo: {
         select: {
           fileUrl: true,
           altText: true,
         },
       },
+
       mediaItems: {
         orderBy: {
           displayOrder: "asc",
@@ -114,6 +91,7 @@ export default async function ProductDetailsPage({
           },
         },
       },
+
       downloadConfig: {
         select: {
           mode: true,
@@ -130,7 +108,42 @@ export default async function ProductDetailsPage({
     notFound();
   }
 
-  const action = getAction(product);
+  const config = product.downloadConfig;
+  const downloadEnabled = Boolean(config?.isEnabled);
+
+  let actionUrl: string | null = null;
+  let actionLabel = "";
+  let comingSoon = false;
+
+  if (downloadEnabled && config) {
+    if (config.mode === "APK") {
+      actionUrl = getSafeUrl(config.apkUrl);
+      actionLabel = "Download APK";
+
+      if (!actionUrl) {
+        comingSoon = true;
+        actionLabel = config.comingSoonMessage || "Coming Soon";
+      }
+    } else if (config.mode === "PLAY_STORE") {
+      actionUrl = getSafeUrl(config.playStoreUrl);
+      actionLabel = "Get on Play Store";
+
+      if (!actionUrl) {
+        comingSoon = true;
+        actionLabel = config.comingSoonMessage || "Coming Soon";
+      }
+    } else {
+      comingSoon = true;
+      actionLabel = config.comingSoonMessage || "Coming Soon";
+    }
+  }
+
+  const productStatus = !downloadEnabled
+    ? "PUBLISHED"
+    : comingSoon
+      ? "COMING SOON"
+      : "AVAILABLE";
+
   const description =
     product.description ||
     product.shortDescription ||
@@ -139,25 +152,6 @@ export default async function ProductDetailsPage({
   const categoryName =
     product.category?.name ||
     getProductTypeLabel(product.type);
-
-  const safeActionUrl = (() => {
-    if (!action.href) return null;
-
-    try {
-      const url = new URL(action.href);
-
-      if (
-        url.protocol === "https:" ||
-        url.protocol === "http:"
-      ) {
-        return url.toString();
-      }
-    } catch {
-      return null;
-    }
-
-    return null;
-  })();
 
   return (
     <main className="inner-page product-details-page">
@@ -171,7 +165,7 @@ export default async function ProductDetailsPage({
         </span>
 
         <span className="product-status">
-          AVAILABLE
+          {productStatus}
         </span>
 
         <h1>{product.name}</h1>
@@ -199,7 +193,6 @@ export default async function ProductDetailsPage({
         )}
 
         <h2>About this product</h2>
-
         <p>{description}</p>
 
         {product.shortDescription &&
@@ -241,9 +234,9 @@ export default async function ProductDetailsPage({
           <li>
             Product type: {getProductTypeLabel(product.type)}
           </li>
-          <li>
-            Category: {categoryName}
-          </li>
+
+          <li>Category: {categoryName}</li>
+
           {product.subcategory?.name && (
             <li>
               Subcategory: {product.subcategory.name}
@@ -252,26 +245,21 @@ export default async function ProductDetailsPage({
         </ul>
 
         <div className="product-details-actions">
-          {action.disabled ? (
-            <span className="product-action product-action-disabled">
-              {action.label}
-            </span>
-          ) : safeActionUrl ? (
-            <a
-              className="product-action product-action-button"
-              href={safeActionUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {action.label}
-            </a>
-          ) : (
-            <Link
-              className="product-action product-action-button"
-              href={`/products/${encodeURIComponent(product.slug)}`}
-            >
-              View Product
-            </Link>
+          {downloadEnabled && (
+            comingSoon ? (
+              <span className="product-action product-action-disabled">
+                {actionLabel}
+              </span>
+            ) : actionUrl ? (
+              <a
+                className="product-action product-action-button"
+                href={actionUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {actionLabel}
+              </a>
+            ) : null
           )}
 
           <Link className="product-see-more" href="/products">
