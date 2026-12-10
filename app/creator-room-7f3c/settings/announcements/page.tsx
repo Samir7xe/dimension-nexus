@@ -1,42 +1,13 @@
 
-import { cookies } from "next/headers";
-import { createHmac, timingSafeEqual } from "crypto";
 import { redirect } from "next/navigation";
 import AdminShell from "../../admin-shell";
 import { prisma } from "@/lib/prisma";
-
-const COOKIE = "dimension_admin_session";
-
-function verifyToken(token: string, secret: string) {
-  const [expiry, signature] = token.split(".");
-
-  if (
-    !expiry ||
-    !signature ||
-    !/^\d+$/.test(expiry) ||
-    Number(expiry) <= Math.floor(Date.now() / 1000)
-  ) {
-    return false;
-  }
-
-  const expected = createHmac("sha256", secret)
-    .update(expiry)
-    .digest("hex");
-
-  const received = Buffer.from(signature);
-  const expectedBuffer = Buffer.from(expected);
-
-  return (
-    received.length === expectedBuffer.length &&
-    timingSafeEqual(received, expectedBuffer)
-  );
-}
+import { getAdminSession } from "@/lib/admin-auth";
 
 async function requireAdmin() {
-  const secret = process.env.ADMIN_SESSION_SECRET || "";
-  const token = (await cookies()).get(COOKIE)?.value || "";
+  const session = await getAdminSession();
 
-  if (!secret || !verifyToken(token, secret)) {
+  if (!session) {
     redirect("/creator-room-7f3c");
   }
 }
@@ -236,23 +207,12 @@ export default async function AnnouncementsPage() {
           <form action={createAnnouncement} className="create-form">
             <label>
               Announcement Title
-              <input
-                name="title"
-                required
-                maxLength={150}
-                placeholder="Enter announcement title"
-              />
+              <input name="title" required maxLength={150} placeholder="Enter announcement title" />
             </label>
 
             <label>
               Description
-              <textarea
-                name="description"
-                required
-                maxLength={5000}
-                rows={5}
-                placeholder="Write announcement details..."
-              />
+              <textarea name="description" required maxLength={5000} rows={5} placeholder="Write announcement details..." />
             </label>
 
             <div className="two">
@@ -285,9 +245,7 @@ export default async function AnnouncementsPage() {
                   </option>
                 ))}
               </select>
-              <small>
-                Product-specific Announcement হলে Product নির্বাচন করুন।
-              </small>
+              <small>Product-specific Announcement হলে Product নির্বাচন করুন।</small>
             </label>
 
             <div className="two">
@@ -295,7 +253,6 @@ export default async function AnnouncementsPage() {
                 Start Date &amp; Time
                 <input name="startsAt" type="datetime-local" />
               </label>
-
               <label>
                 End Date &amp; Time
                 <input name="endsAt" type="datetime-local" />
@@ -315,15 +272,11 @@ export default async function AnnouncementsPage() {
           <div className="heading">
             <span className="eyebrow">MANAGEMENT</span>
             <h2>All Announcements</h2>
-            <p>
-              প্রতিটি Announcement-এর Active এবং Visibility নিয়ন্ত্রণ করুন।
-            </p>
+            <p>প্রতিটি Announcement-এর Active এবং Visibility নিয়ন্ত্রণ করুন।</p>
           </div>
 
           {announcements.length === 0 ? (
-            <div className="empty">
-              এখনো কোনো Announcement তৈরি করা হয়নি।
-            </div>
+            <div className="empty">এখনো কোনো Announcement তৈরি করা হয়নি।</div>
           ) : (
             <div className="announcement-list">
               {announcements.map((item) => {
@@ -333,49 +286,28 @@ export default async function AnnouncementsPage() {
                 return (
                   <article className="announcement" key={item.id}>
                     <div className="item-top">
-                      <span className={`type ${item.type.toLowerCase()}`}>
-                        {item.type}
-                      </span>
-                      <span className="scope">
-                        {item.isGlobal ? "GLOBAL" : "PRODUCT"}
-                      </span>
+                      <span className={`type ${item.type.toLowerCase()}`}>{item.type}</span>
+                      <span className="scope">{item.isGlobal ? "GLOBAL" : "PRODUCT"}</span>
                     </div>
 
                     <h3>{item.title}</h3>
                     <p className="description">{item.description}</p>
 
                     <div className="details">
-                      <span>
-                        Product:{" "}
-                        {item.product?.name ||
-                          (item.isGlobal ? "All visitors" : "Not assigned")}
-                      </span>
+                      <span>Product: {item.product?.name || (item.isGlobal ? "All visitors" : "Not assigned")}</span>
                       <span>Start: {dateLabel(item.startsAt)}</span>
                       <span>End: {dateLabel(item.endsAt)}</span>
                       <span>Created: {dateLabel(item.createdAt)}</span>
                     </div>
 
                     <div className="state-row">
-                      <span
-                        className={
-                          expired
-                            ? "state expired"
-                            : scheduled
-                              ? "state scheduled"
-                              : item.isActive
-                                ? "state active"
-                                : "state inactive"
-                        }
-                      >
-                        {expired
-                          ? "EXPIRED"
-                          : scheduled
-                            ? "SCHEDULED"
-                            : item.isActive
-                              ? "ACTIVE"
-                              : "INACTIVE"}
+                      <span className={
+                        expired ? "state expired" :
+                        scheduled ? "state scheduled" :
+                        item.isActive ? "state active" : "state inactive"
+                      }>
+                        {expired ? "EXPIRED" : scheduled ? "SCHEDULED" : item.isActive ? "ACTIVE" : "INACTIVE"}
                       </span>
-
                       <span className={item.isVisible ? "visible" : "hidden"}>
                         {item.isVisible ? "VISIBLE" : "HIDDEN"}
                       </span>
@@ -385,34 +317,20 @@ export default async function AnnouncementsPage() {
                       <form action={updateAnnouncementState}>
                         <input type="hidden" name="id" value={item.id} />
                         <input type="hidden" name="field" value="active" />
-                        <input
-                          type="hidden"
-                          name="value"
-                          value={String(!item.isActive)}
-                        />
-                        <button className="secondary" type="submit">
-                          {item.isActive ? "Deactivate" : "Activate"}
-                        </button>
+                        <input type="hidden" name="value" value={String(!item.isActive)} />
+                        <button className="secondary" type="submit">{item.isActive ? "Deactivate" : "Activate"}</button>
                       </form>
 
                       <form action={updateAnnouncementState}>
                         <input type="hidden" name="id" value={item.id} />
                         <input type="hidden" name="field" value="visible" />
-                        <input
-                          type="hidden"
-                          name="value"
-                          value={String(!item.isVisible)}
-                        />
-                        <button className="secondary" type="submit">
-                          {item.isVisible ? "Hide" : "Show"}
-                        </button>
+                        <input type="hidden" name="value" value={String(!item.isVisible)} />
+                        <button className="secondary" type="submit">{item.isVisible ? "Hide" : "Show"}</button>
                       </form>
 
                       <form action={deleteAnnouncement}>
                         <input type="hidden" name="id" value={item.id} />
-                        <button className="danger" type="submit">
-                          Delete
-                        </button>
+                        <button className="danger" type="submit">Delete</button>
                       </form>
                     </div>
                   </article>
@@ -436,10 +354,7 @@ export default async function AnnouncementsPage() {
 
       <style>{`
         .ann-page { max-width: 1000px; margin: 0 auto; color: #eaf4ff; }
-        .hero, .panel, .notice {
-          padding: 20px; border: 1px solid #243951;
-          border-radius: 17px; background: #0d1c30;
-        }
+        .hero, .panel, .notice { padding: 20px; border: 1px solid #243951; border-radius: 17px; background: #0d1c30; }
         .hero { background: linear-gradient(125deg,#10243e,#0b182b); }
         .eyebrow { color: #22d3ee; font-size: 10px; font-weight: 800; letter-spacing: 1.4px; }
         h2 { margin: 9px 0; font-size: 20px; }
@@ -453,11 +368,7 @@ export default async function AnnouncementsPage() {
         .heading p { margin: 5px 0 0; }
         .create-form { display: grid; gap: 14px; }
         label { display: grid; gap: 7px; color: #c8d8e9; font-size: 11px; font-weight: 700; }
-        input, textarea, select {
-          width: 100%; box-sizing: border-box; padding: 12px;
-          border: 1px solid #304963; border-radius: 9px;
-          background: #081729; color: #eaf4ff; font: inherit; font-size: 12px;
-        }
+        input, textarea, select { width: 100%; box-sizing: border-box; padding: 12px; border: 1px solid #304963; border-radius: 9px; background: #081729; color: #eaf4ff; font: inherit; font-size: 12px; }
         textarea { resize: vertical; line-height: 1.6; }
         input:focus, textarea:focus, select:focus { outline: 1px solid #22d3ee; border-color: #22d3ee; }
         label small { color: #7892ad; font-weight: 400; }
@@ -479,9 +390,8 @@ export default async function AnnouncementsPage() {
         .details { display: grid; gap: 6px; margin-top: 12px; color: #819ab4; font-size: 10px; }
         .state-row { margin-top: 13px; }
         .state.active { background: #12382f; color: #8af0c9; }
-        .state.inactive { background: #39252a; color: #ffabb9; }
+        .state.inactive, .state.expired { background: #39252a; color: #ffabb9; }
         .state.scheduled { background: #17344d; color: #8bdcff; }
-        .state.expired { background: #39252a; color: #ffabb9; }
         .visible { background: #12382f; color: #8af0c9; }
         .hidden { background: #39252a; color: #ffabb9; }
         .actions { margin-top: 13px; }
