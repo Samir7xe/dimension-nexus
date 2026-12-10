@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import BrandLogo from "../../components/BrandLogo";
 import BrandWordmark from "../../components/BrandWordmark";
+import { logoutAdmin } from "./actions";
 
 type AdminGroup = "information" | "home" | "settings";
 
@@ -60,9 +61,18 @@ export function AdminShell({
           </span>
         </Link>
 
-        <div className="nx-security">
-          <span className="nx-security-dot" />
-          <span>SECURE SESSION</span>
+        <div className="nx-header-actions">
+          <div className="nx-security">
+            <span className="nx-security-dot" />
+            <span>SECURE SESSION</span>
+          </div>
+
+          <form action={logoutAdmin}>
+            <button type="submit" className="nx-logout">
+              <span aria-hidden="true">⇥</span>
+              <span>Logout</span>
+            </button>
+          </form>
         </div>
       </header>
 
@@ -202,8 +212,14 @@ export function AdminShell({
           letter-spacing: 1.8px;
         }
 
-        .nx-security {
+        .nx-header-actions {
           flex-shrink: 0;
+          display: flex;
+          align-items: center;
+          gap: 10px;
+        }
+
+        .nx-security {
           display: flex;
           align-items: center;
           gap: 7px;
@@ -223,6 +239,34 @@ export function AdminShell({
           border-radius: 50%;
           background: #48d6a7;
           box-shadow: 0 0 10px rgba(72, 214, 167, 0.6);
+        }
+
+        .nx-logout {
+          min-height: 36px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          padding: 0 12px;
+          border: 1px solid rgba(255, 112, 132, 0.28);
+          border-radius: 10px;
+          background: rgba(255, 89, 112, 0.09);
+          color: #ff9aa9;
+          font: inherit;
+          font-size: 11px;
+          font-weight: 800;
+          cursor: pointer;
+          transition: background 0.2s ease, border-color 0.2s ease;
+        }
+
+        .nx-logout:hover {
+          background: rgba(255, 89, 112, 0.17);
+          border-color: rgba(255, 112, 132, 0.5);
+        }
+
+        .nx-logout:focus-visible {
+          outline: 2px solid #ff9aa9;
+          outline-offset: 3px;
         }
 
         .nx-main {
@@ -403,10 +447,11 @@ export function AdminShell({
           }
         }
 
-        @media (max-width: 420px) {
+        @media (max-width: 480px) {
           .nx-header {
             min-height: 68px;
             padding: 10px 13px;
+            gap: 8px;
           }
 
           .nx-logo {
@@ -414,8 +459,12 @@ export function AdminShell({
             height: 37px;
           }
 
+          .nx-brand {
+            gap: 8px;
+          }
+
           .nx-brand-name {
-            width: 125px;
+            width: 112px;
           }
 
           .nx-wordmark {
@@ -423,14 +472,25 @@ export function AdminShell({
           }
 
           .nx-brand-name small {
-            font-size: 7px;
-            letter-spacing: 1.4px;
+            font-size: 6px;
+            letter-spacing: 1.2px;
+          }
+
+          .nx-header-actions {
+            gap: 6px;
           }
 
           .nx-security {
             gap: 5px;
             padding: 7px 8px;
             font-size: 7px;
+          }
+
+          .nx-logout {
+            min-height: 34px;
+            gap: 4px;
+            padding: 0 9px;
+            font-size: 10px;
           }
 
           .nx-main {
@@ -447,8 +507,25 @@ export function AdminShell({
           }
         }
 
+        @media (max-width: 360px) {
+          .nx-brand-name {
+            width: 96px;
+          }
+
+          .nx-security {
+            padding: 6px;
+            font-size: 6px;
+          }
+
+          .nx-logout {
+            padding: 0 7px;
+            font-size: 9px;
+          }
+        }
+
         @media (prefers-reduced-motion: reduce) {
-          .nx-nav-item {
+          .nx-nav-item,
+          .nx-logout {
             transition: none;
           }
         }
