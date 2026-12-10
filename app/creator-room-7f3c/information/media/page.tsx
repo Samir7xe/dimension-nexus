@@ -11,8 +11,12 @@ const PAGE_PATH = "/creator-room-7f3c/information/media";
 
 function verifyToken(token: string, secret: string) {
   const [expiry, signature] = token.split(".");
-  if (!expiry || !signature || !/^\d+$/.test(expiry) ||
-      Number(expiry) <= Math.floor(Date.now() / 1000)) return false;
+  if (
+    !expiry ||
+    !signature ||
+    !/^\d+$/.test(expiry) ||
+    Number(expiry) <= Math.floor(Date.now() / 1000)
+  ) return false;
 
   const expected = createHmac("sha256", secret).update(expiry).digest("hex");
   const received = Buffer.from(signature);
@@ -25,6 +29,7 @@ function verifyToken(token: string, secret: string) {
 async function requireAdmin() {
   const secret = process.env.ADMIN_SESSION_SECRET || "";
   const token = (await cookies()).get(COOKIE)?.value || "";
+
   if (!secret || !verifyToken(token, secret)) {
     redirect("/creator-room-7f3c");
   }
@@ -149,6 +154,7 @@ export default async function MediaLibrary({
             {errors[params.error] || "কাজটি সম্পন্ন করা যায়নি।"}
           </div>
         )}
+
         {params.success && (
           <div className="notice success" role="status">
             মিডিয়া তথ্য Library-তে সংরক্ষিত হয়েছে।
@@ -166,20 +172,32 @@ export default async function MediaLibrary({
           <form action={addMedia}>
             <label>
               Asset Name
-              <input name="name" required maxLength={150}
-                placeholder="e.g. Dimension Nexus Logo" />
+              <input
+                name="name"
+                required
+                maxLength={150}
+                placeholder="e.g. Dimension Nexus Logo"
+              />
             </label>
 
             <label>
               File Name
-              <input name="fileName" required maxLength={255}
-                placeholder="e.g. dimension-logo.png" />
+              <input
+                name="fileName"
+                required
+                maxLength={255}
+                placeholder="e.g. dimension-logo.png"
+              />
             </label>
 
             <label>
               File URL
-              <input name="fileUrl" type="url" required
-                placeholder="https://example.com/media/image.png" />
+              <input
+                name="fileUrl"
+                type="url"
+                required
+                placeholder="https://example.com/media/image.png"
+              />
             </label>
 
             <label>
@@ -195,20 +213,29 @@ export default async function MediaLibrary({
 
             <label>
               MIME Type
-              <input name="mimeType" maxLength={120}
-                placeholder="e.g. image/png" />
+              <input
+                name="mimeType"
+                maxLength={120}
+                placeholder="e.g. image/png"
+              />
             </label>
 
             <label>
               Alt Text
-              <input name="altText" maxLength={300}
-                placeholder="Describe the image for accessibility" />
+              <input
+                name="altText"
+                maxLength={300}
+                placeholder="Describe the image for accessibility"
+              />
             </label>
 
             <label>
               Folder
-              <input name="folder" maxLength={100}
-                placeholder="e.g. logos, products, banners" />
+              <input
+                name="folder"
+                maxLength={100}
+                placeholder="e.g. logos, products, banners"
+              />
             </label>
 
             <button type="submit">+ Add Media Reference</button>
@@ -220,7 +247,9 @@ export default async function MediaLibrary({
           <h2>Saved Media Assets</h2>
 
           {assets.length === 0 ? (
-            <div className="empty">এখনো কোনো Media Asset যোগ করা হয়নি।</div>
+            <div className="empty">
+              এখনো কোনো Media Asset যোগ করা হয়নি।
+            </div>
           ) : (
             <div className="asset-list">
               {assets.map(asset => (
@@ -232,20 +261,31 @@ export default async function MediaLibrary({
                        asset.mediaType === "AUDIO" ? "♫" :
                        asset.mediaType === "DOCUMENT" ? "▤" : "◇"}
                     </div>
+
                     <div className="asset-info">
                       <strong>{asset.name}</strong>
                       <small>{asset.fileName}</small>
                     </div>
+
                     <span className="type">{asset.mediaType}</span>
                   </div>
 
                   <div className="asset-details">
                     <p><b>Folder:</b> {asset.folder || "Uncategorized"}</p>
                     <p><b>MIME:</b> {asset.mimeType || "Not specified"}</p>
-                    {asset.altText && <p><b>Alt:</b> {asset.altText}</p>}
-                    <a href={asset.fileUrl} target="_blank" rel="noopener noreferrer">
+
+                    {asset.altText && (
+                      <p><b>Alt:</b> {asset.altText}</p>
+                    )}
+
+                    <a
+                      href={asset.fileUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
                       Open Media URL ↗
                     </a>
+
                     <small>
                       Added: {asset.createdAt.toLocaleDateString("en-IN")}
                     </small>
@@ -257,7 +297,7 @@ export default async function MediaLibrary({
         </section>
       </main>
 
-      <style jsx>{`
+      <style>{`
         .media-page { max-width: 1000px; margin: 0 auto; color: #eaf4ff; }
         .intro, .panel {
           padding: 20px; margin-bottom: 20px;
@@ -331,4 +371,4 @@ export default async function MediaLibrary({
       `}</style>
     </AdminShell>
   );
-      }
+}
