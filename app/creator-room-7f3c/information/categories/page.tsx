@@ -1,44 +1,16 @@
 
-import { cookies } from "next/headers";
-import { createHmac, timingSafeEqual } from "crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import AdminShell from "../../admin-shell";
 import { prisma } from "@/lib/prisma";
+import { getAdminSession } from "@/lib/admin-auth";
 
-const COOKIE = "dimension_admin_session";
 const PAGE_PATH = "/creator-room-7f3c/information/categories";
 
-function verifyToken(token: string, secret: string) {
-  const [expiry, signature] = token.split(".");
-
-  if (
-    !expiry ||
-    !signature ||
-    !/^\d+$/.test(expiry) ||
-    Number(expiry) <= Math.floor(Date.now() / 1000)
-  ) {
-    return false;
-  }
-
-  const expected = createHmac("sha256", secret)
-    .update(expiry)
-    .digest("hex");
-
-  const received = Buffer.from(signature);
-  const expectedBuffer = Buffer.from(expected);
-
-  return (
-    received.length === expectedBuffer.length &&
-    timingSafeEqual(received, expectedBuffer)
-  );
-}
-
 async function requireAdmin() {
-  const secret = process.env.ADMIN_SESSION_SECRET || "";
-  const token = (await cookies()).get(COOKIE)?.value || "";
+  const session = await getAdminSession();
 
-  if (!secret || !verifyToken(token, secret)) {
+  if (!session) {
     redirect("/creator-room-7f3c");
   }
 }
