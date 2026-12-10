@@ -26,11 +26,20 @@ type Product = {
   isVisible?: boolean;
   displayOrder?: number;
   priority?: number;
-  category?: { name: string } | null;
-  subcategory?: { name: string } | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+  seoKeywords?: string | null;
+  canonicalUrl?: string | null;
+  categoryId?: string | null;
+  subcategoryId?: string | null;
+  category?: { id?: string; name: string } | null;
+  subcategory?: { id?: string; name: string } | null;
   downloadConfig?: {
     mode: string;
     isEnabled: boolean;
+    apkUrl?: string | null;
+    playStoreUrl?: string | null;
+    comingSoonMessage?: string | null;
   } | null;
   createdAt: string;
 };
@@ -61,6 +70,8 @@ export default function ProductManager() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState("");
+  const [editingId, setEditingId] = useState("");
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState<"success" | "error">("success");
   const [search, setSearch] = useState("");
@@ -149,13 +160,15 @@ export default function ProductManager() {
   function updateName(value: string) {
     setName(value);
 
-    setSlug(
-      value
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "")
-    );
+    if (!editingId) {
+      setSlug(
+        value
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "")
+      );
+    }
   }
 
   function updateCategory(value: string) {
@@ -164,6 +177,7 @@ export default function ProductManager() {
   }
 
   function resetForm() {
+    setEditingId("");
     setName("");
     setSlug("");
     setType("DIGITAL_PRODUCT");
@@ -187,12 +201,50 @@ export default function ProductManager() {
     setShowSeo(false);
   }
 
-  async function createProduct(event: React.FormEvent<HTMLFormElement>) {
+  function startEditing(product: Product) {
+    setEditingId(product.id);
+    setName(product.name);
+    setSlug(product.slug);
+    setType(product.type || "DIGITAL_PRODUCT");
+    setDescription(product.description || "");
+    setShortDescription(product.shortDescription || "");
+    setCategoryId(product.categoryId || product.category?.id || "");
+    setSubcategoryId(
+      product.subcategoryId || product.subcategory?.id || ""
+    );
+    setPublishStatus(product.publishStatus || product.status || "draft");
+    setDisplayOrder(String(product.displayOrder ?? 0));
+    setPriority(String(product.priority ?? 0));
+    setIsFeatured(Boolean(product.isFeatured));
+    setIsVisible(product.isVisible !== false);
+
+    setDownloadMode(product.downloadConfig?.mode || "");
+    setApkUrl(product.downloadConfig?.apkUrl || "");
+    setPlayStoreUrl(product.downloadConfig?.playStoreUrl || "");
+    setComingSoonMessage(
+      product.downloadConfig?.comingSoonMessage || ""
+    );
+
+    setSeoTitle(product.seoTitle || "");
+    setSeoDescription(product.seoDescription || "");
+    setSeoKeywords(product.seoKeywords || "");
+    setCanonicalUrl(product.canonicalUrl || "");
+    setShowSeo(true);
+    setMessage("");
+
+    document.getElementById("pm-product-form")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  }
+
+  async function saveProduct(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
     setMessage("");
 
     const payload = {
+      ...(editingId ? { id: editingId } : {}),
       name,
       slug,
       type,
@@ -217,7 +269,7 @@ export default function ProductManager() {
 
     try {
       const response = await fetch("/api/admin/products", {
-        method: "POST",
+        method: editingId ? "PATCH" : "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -226,12 +278,28 @@ export default function ProductManager() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.message || "Product creation failed.");
+        throw new Error(
+          data.message ||
+            (editingId ? "Product update failed." : "Product creation failed.")
+        );
       }
 
-      setProducts((current) => [data.product, ...current]);
+      if (editingId) {
+        setProducts((current) =>
+          current.map((product) =>
+            product.id === editingId ? data.product : product
+          )
+        );
+      } else {
+        setProducts((current) => [data.product, ...current]);
+      }
+
       resetForm();
-      setMessage("Product successfully created.");
+      setMessage(
+        editingId
+          ? "Product successfully updated."
+          : "Product successfully created."
+      );
       setMessageType("success");
     } catch (error) {
       setMessage(
@@ -240,6 +308,50 @@ export default function ProductManager() {
       setMessageType("error");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function deleteProduct(product: Product) {
+    const confirmed = window.confirm(
+      `Are you sure you want to permanently delete "${product.name}"? This action cannot be undone.`
+    );
+
+    if (!confirmed) return;
+
+    setDeletingId(product.id);
+    setMessage("");
+
+    try {
+      const response = await fetch("/api/admin/products", {
+        method: "DELETE",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: product.id }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Product deletion failed.");
+      }
+
+      setProducts((current) =>
+        current.filter((item) => item.id !== product.id)
+      );
+
+      if (editingId === product.id) {
+        resetForm();
+      }
+
+      setMessage("Product deleted successfully.");
+      setMessageType("success");
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : "Could not delete product."
+      );
+      setMessageType("error");
+    } finally {
+      setDeletingId("");
     }
   }
 
@@ -296,7 +408,7 @@ export default function ProductManager() {
         <div>
           <span className="pm-eyebrow">PRODUCT DATABASE</span>
           <h2>Product Management</h2>
-          <p>Create and organize all your digital products from one place.</p>
+          <p>Create, edit and organize all your digital products.</p>
         </div>
 
         <button
@@ -310,15 +422,28 @@ export default function ProductManager() {
       </div>
 
       {message && (
-        <div
-          className={`pm-message ${messageType}`}
-          role="status"
-        >
+        <div className={`pm-message ${messageType}`} role="status">
           {message}
         </div>
       )}
 
-      <form onSubmit={createProduct} className="pm-form">
+      <form
+        id="pm-product-form"
+        onSubmit={saveProduct}
+        className="pm-form"
+      >
+        {editingId && (
+          <div className="pm-edit-banner">
+            <div>
+              <strong>Editing Product</strong>
+              <small>Changes will be saved to the existing product.</small>
+            </div>
+            <button type="button" onClick={resetForm}>
+              Cancel Editing
+            </button>
+          </div>
+        )}
+
         <section style={sectionStyle}>
           <div>
             <span className="pm-eyebrow">01 · BASIC INFORMATION</span>
@@ -344,9 +469,7 @@ export default function ProductManager() {
               maxLength={140}
               pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
               value={slug}
-              onChange={(event) =>
-                setSlug(event.target.value.toLowerCase())
-              }
+              onChange={(event) => setSlug(event.target.value.toLowerCase())}
               placeholder="my-digital-product"
               style={inputStyle}
             />
@@ -497,9 +620,7 @@ export default function ProductManager() {
               <input
                 maxLength={500}
                 value={comingSoonMessage}
-                onChange={(event) =>
-                  setComingSoonMessage(event.target.value)
-                }
+                onChange={(event) => setComingSoonMessage(event.target.value)}
                 placeholder="This product will be available soon."
                 style={inputStyle}
               />
@@ -645,15 +766,15 @@ export default function ProductManager() {
             onClick={resetForm}
             disabled={saving}
           >
-            Clear Form
+            {editingId ? "Cancel Changes" : "Clear Form"}
           </button>
 
-          <button
-            type="submit"
-            className="pm-submit"
-            disabled={saving}
-          >
-            {saving ? "Saving Product..." : "Create Product"}
+          <button type="submit" className="pm-submit" disabled={saving}>
+            {saving
+              ? "Saving Product..."
+              : editingId
+                ? "Save Product Changes"
+                : "Create Product"}
           </button>
         </div>
       </form>
@@ -696,14 +817,13 @@ export default function ProductManager() {
                   </span>
                 </div>
 
-                {product.description && (
-                  <p>{product.description}</p>
-                )}
+                {product.description && <p>{product.description}</p>}
 
                 <div className="pm-product-meta">
                   <span>
-                    {PRODUCT_TYPES.find(([value]) => value === product.type)?.[1]
-                      || "Digital Product"}
+                    {PRODUCT_TYPES.find(
+                      ([value]) => value === product.type
+                    )?.[1] || "Digital Product"}
                   </span>
 
                   {product.category?.name && (
@@ -715,11 +835,35 @@ export default function ProductManager() {
                   )}
 
                   {product.downloadConfig?.mode && (
-                    <span>{product.downloadConfig.mode.replace("_", " ")}</span>
+                    <span>
+                      {product.downloadConfig.mode.replace("_", " ")}
+                    </span>
                   )}
 
                   {product.isFeatured && <span>Featured</span>}
                   <span>{product.isVisible ? "Visible" : "Hidden"}</span>
+                </div>
+
+                <div className="pm-product-actions">
+                  <button
+                    type="button"
+                    className="pm-edit-button"
+                    onClick={() => startEditing(product)}
+                    disabled={Boolean(deletingId)}
+                  >
+                    Edit Product
+                  </button>
+
+                  <button
+                    type="button"
+                    className="pm-delete-button"
+                    onClick={() => void deleteProduct(product)}
+                    disabled={Boolean(deletingId)}
+                  >
+                    {deletingId === product.id
+                      ? "Deleting..."
+                      : "Delete Product"}
+                  </button>
                 </div>
               </article>
             ))}
@@ -770,6 +914,45 @@ export default function ProductManager() {
         .pm-form {
           display: grid;
           gap: 13px;
+          scroll-margin-top: 100px;
+        }
+
+        .pm-edit-banner {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 12px;
+          flex-wrap: wrap;
+          padding: 15px;
+          border: 1px solid #247c91;
+          border-radius: 12px;
+          background: #103244;
+        }
+
+        .pm-edit-banner div {
+          display: grid;
+          gap: 5px;
+        }
+
+        .pm-edit-banner strong {
+          color: #8cecff;
+          font-size: 13px;
+        }
+
+        .pm-edit-banner small {
+          color: #a8c8d8;
+          font-size: 11px;
+        }
+
+        .pm-edit-banner button {
+          padding: 9px 12px;
+          border: 1px solid #42718a;
+          border-radius: 8px;
+          background: #172a40;
+          color: #eaf4ff;
+          cursor: pointer;
+          font-size: 11px;
+          font-weight: 700;
         }
 
         .pm-two-columns {
@@ -844,7 +1027,8 @@ export default function ProductManager() {
           cursor: pointer;
         }
 
-        .pm-submit:disabled {
+        .pm-submit:disabled,
+        .pm-product-actions button:disabled {
           opacity: 0.6;
           cursor: wait;
         }
@@ -939,6 +1123,37 @@ export default function ProductManager() {
           font-size: 9px;
         }
 
+        .pm-product-actions {
+          display: flex;
+          gap: 9px;
+          flex-wrap: wrap;
+          margin-top: 15px;
+          padding-top: 13px;
+          border-top: 1px solid #263b55;
+        }
+
+        .pm-product-actions button {
+          flex: 1;
+          min-width: 115px;
+          padding: 11px 13px;
+          border-radius: 9px;
+          font-size: 11px;
+          font-weight: 800;
+          cursor: pointer;
+        }
+
+        .pm-edit-button {
+          border: 1px solid #247c91;
+          background: #123748;
+          color: #8cecff;
+        }
+
+        .pm-delete-button {
+          border: 1px solid #78404c;
+          background: #351b29;
+          color: #ffb2bb;
+        }
+
         .pm-empty {
           margin-top: 14px;
           padding: 22px;
@@ -964,6 +1179,15 @@ export default function ProductManager() {
           }
 
           .pm-actions button {
+            width: 100%;
+          }
+
+          .pm-product-actions {
+            display: grid;
+            grid-template-columns: 1fr;
+          }
+
+          .pm-product-actions button {
             width: 100%;
           }
         }
