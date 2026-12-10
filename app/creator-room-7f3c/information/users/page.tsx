@@ -228,7 +228,7 @@ export default async function UsersPage({
         </section>
       </main>
 
-      <style jsx>{`
+      <style>{`
         .users-page {
           width: 100%;
           max-width: 1000px;
