@@ -1,3 +1,4 @@
+
 import { cookies } from "next/headers";
 import { createHmac, timingSafeEqual } from "crypto";
 import { redirect } from "next/navigation";
@@ -387,7 +388,7 @@ export default async function SeoManagementPage({
         </section>
       </main>
 
-      <style jsx>{`
+      <style>{`
         .seo-page {
           width: 100%;
           max-width: 1000px;
@@ -655,5 +656,4 @@ export default async function SeoManagementPage({
       `}</style>
     </AdminShell>
   );
-    }
-                      
+}
