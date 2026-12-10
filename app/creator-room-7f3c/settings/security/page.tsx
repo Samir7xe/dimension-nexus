@@ -246,7 +246,7 @@ export default async function SecurityCenterPage() {
         </section>
       </main>
 
-      <style jsx>{`
+      <style>{`
         .security-page {
           width: 100%;
           max-width: 1000px;
@@ -503,5 +503,4 @@ export default async function SecurityCenterPage() {
       `}</style>
     </AdminShell>
   );
-                  }
-        
+    }
