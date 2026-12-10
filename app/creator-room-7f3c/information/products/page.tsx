@@ -1,3 +1,4 @@
+
 import { cookies } from "next/headers";
 import { createHmac, timingSafeEqual } from "crypto";
 import { redirect } from "next/navigation";
@@ -130,7 +131,7 @@ export default async function ProductManagementPage() {
         <ProductManager />
       </main>
 
-      <style jsx>{`
+      <style>{`
         .product-page {
           width: 100%;
           max-width: 1000px;
