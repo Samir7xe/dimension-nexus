@@ -9,10 +9,7 @@ const USERS_PATH = "/creator-room-7f3c/information/users";
 
 async function requireAdmin() {
   const session = await getAdminSession();
-
-  if (!session) {
-    redirect("/creator-room-7f3c");
-  }
+  if (!session) redirect("/creator-room-7f3c");
 }
 
 function readField(formData: FormData, name: string) {
@@ -20,7 +17,8 @@ function readField(formData: FormData, name: string) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-export async function updateUser(formData: FormData) {
+async function updateUser(formData: FormData) {
+  "use server";
   await requireAdmin();
 
   const id = readField(formData, "id");
@@ -40,9 +38,7 @@ export async function updateUser(formData: FormData) {
     select: { id: true },
   });
 
-  if (!existing) {
-    redirect(`${USERS_PATH}?error=notfound`);
-  }
+  if (!existing) redirect(`${USERS_PATH}?error=notfound`);
 
   const duplicate = await prisma.user.findUnique({
     where: { email },
@@ -65,7 +61,8 @@ export async function updateUser(formData: FormData) {
   redirect(`${USERS_PATH}?success=updated`);
 }
 
-export async function deleteUser(formData: FormData) {
+async function deleteUser(formData: FormData) {
+  "use server";
   await requireAdmin();
 
   const id = readField(formData, "id");
@@ -80,13 +77,9 @@ export async function deleteUser(formData: FormData) {
     select: { id: true },
   });
 
-  if (!user) {
-    redirect(`${USERS_PATH}?error=notfound`);
-  }
+  if (!user) redirect(`${USERS_PATH}?error=notfound`);
 
-  await prisma.user.delete({
-    where: { id },
-  });
+  await prisma.user.delete({ where: { id } });
 
   revalidatePath(USERS_PATH);
   redirect(`${USERS_PATH}?success=deleted`);
@@ -123,54 +116,41 @@ export default async function UsersPage({
   const where = query
     ? {
         OR: [
-          {
-            name: {
-              contains: query,
-              mode: "insensitive" as const,
-            },
-          },
-          {
-            email: {
-              contains: query,
-              mode: "insensitive" as const,
-            },
-          },
+          { name: { contains: query, mode: "insensitive" as const } },
+          { email: { contains: query, mode: "insensitive" as const } },
         ],
       }
     : {};
 
-  const [totalUsers, users, matchingUsers, recentUsers] =
-    await Promise.all([
-      prisma.user.count(),
-      prisma.user.findMany({
-        where,
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          createdAt: true,
-          updatedAt: true,
-          _count: {
-            select: {
-              downloadEvents: true,
-              supportMessages: true,
-            },
+  const [totalUsers, users, matchingUsers, recentUsers] = await Promise.all([
+    prisma.user.count(),
+    prisma.user.findMany({
+      where,
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        createdAt: true,
+        updatedAt: true,
+        _count: {
+          select: {
+            downloadEvents: true,
+            supportMessages: true,
           },
         },
-        orderBy: {
-          createdAt: "desc",
+      },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+    }),
+    prisma.user.count({ where }),
+    prisma.user.count({
+      where: {
+        createdAt: {
+          gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
         },
-        take: 100,
-      }),
-      prisma.user.count({ where }),
-      prisma.user.count({
-        where: {
-          createdAt: {
-            gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
-          },
-        },
-      }),
-    ]);
+      },
+    }),
+  ]);
 
   const errorMessages: Record<string, string> = {
     invalid: "নাম বা ইমেইল সঠিকভাবে পূরণ করুন।",
@@ -245,9 +225,7 @@ export default async function UsersPage({
             />
             <button type="submit">Search Users</button>
             {query && (
-              <a href={USERS_PATH} className="clear-link">
-                Clear Search
-              </a>
+              <a href={USERS_PATH} className="clear-link">Clear Search</a>
             )}
           </form>
         </section>
@@ -271,9 +249,7 @@ export default async function UsersPage({
                 <article className="user-card" key={user.id}>
                   <div className="user-top">
                     <div className="avatar">
-                      {(user.name || user.email || "U")
-                        .charAt(0)
-                        .toUpperCase()}
+                      {(user.name || user.email || "U").charAt(0).toUpperCase()}
                     </div>
 
                     <div className="user-identity">
@@ -281,23 +257,17 @@ export default async function UsersPage({
                       <p>{user.email}</p>
                     </div>
 
-                    <span className="user-number">
-                      #{index + 1}
-                    </span>
+                    <span className="user-number">#{index + 1}</span>
                   </div>
 
                   <div className="user-stats">
                     <div>
                       <span>DOWNLOAD EVENTS</span>
-                      <strong>
-                        {user._count.downloadEvents.toLocaleString("en-IN")}
-                      </strong>
+                      <strong>{user._count.downloadEvents.toLocaleString("en-IN")}</strong>
                     </div>
                     <div>
                       <span>SUPPORT MESSAGES</span>
-                      <strong>
-                        {user._count.supportMessages.toLocaleString("en-IN")}
-                      </strong>
+                      <strong>{user._count.supportMessages.toLocaleString("en-IN")}</strong>
                     </div>
                   </div>
 
@@ -314,7 +284,6 @@ export default async function UsersPage({
 
                   <details className="edit-panel">
                     <summary>Edit User Profile</summary>
-
                     <form action={updateUser} className="edit-form">
                       <input type="hidden" name="id" value={user.id} />
 
@@ -348,12 +317,12 @@ export default async function UsersPage({
 
                   <details className="delete-panel">
                     <summary>Delete User Account</summary>
-
                     <div className="delete-warning">
                       <strong>সতর্কতা: এই কাজটি ফিরিয়ে নেওয়া যাবে না।</strong>
                       <p>
-                        অ্যাকাউন্টটি মুছে যাবে। তবে সংশ্লিষ্ট Download
-                        Analytics ও Support Message রেকর্ড সংরক্ষিত থাকবে।
+                        অ্যাকাউন্টটি মুছে যাবে। সংশ্লিষ্ট Download Analytics
+                        ও Support Message রেকর্ডের উপর ডেটাবেসের সম্পর্কের
+                        নিয়ম অনুযায়ী প্রভাব পড়তে পারে।
                       </p>
 
                       <form action={deleteUser} className="delete-form">
@@ -391,411 +360,68 @@ export default async function UsersPage({
         <section className="privacy-note">
           <span>SECURITY & PRIVACY</span>
           <p>
-            পাসওয়ার্ড বা গোপন Authentication তথ্য এই প্যানেলে দেখানো
-            হয় না। অ্যাকাউন্ট মুছে ফেললে Download Event ও Support
-            Message-এর সঙ্গে ইউজারের সম্পর্ক বিচ্ছিন্ন হবে, কিন্তু
-            ঐতিহাসিক রেকর্ড সংরক্ষিত থাকবে।
+            পাসওয়ার্ড বা গোপন Authentication তথ্য এই প্যানেলে দেখানো হয় না।
+            অ্যাকাউন্ট মুছে ফেলার আগে সংশ্লিষ্ট ডেটার সম্পর্ক যাচাই করুন।
           </p>
         </section>
       </main>
 
       <style>{`
-        .users-page {
-          width: 100%;
-          max-width: 1000px;
-          margin: 0 auto;
-          color: #eaf4ff;
-        }
-
-        .hero,
-        .search-section,
-        .directory,
-        .privacy-note {
-          padding: 20px;
-          border: 1px solid #243951;
-          border-radius: 17px;
-          background: #0d1c30;
-        }
-
-        .hero {
-          background: linear-gradient(125deg, #10243e, #0b182b);
-          border-color: #24445d;
-        }
-
-        .eyebrow {
-          color: #22d3ee;
-          font-size: 10px;
-          font-weight: 800;
-          letter-spacing: 1.5px;
-        }
-
-        h2 {
-          margin: 9px 0;
-          font-size: 20px;
-        }
-
-        .hero > p,
-        .section-title > p {
-          color: #91a8c2;
-          font-size: 12px;
-          line-height: 1.7;
-        }
-
-        .stats {
-          display: grid;
-          grid-template-columns: repeat(3, 1fr);
-          gap: 12px;
-          margin-top: 20px;
-        }
-
-        .stat {
-          display: grid;
-          gap: 5px;
-          padding: 14px;
-          border: 1px solid #29445d;
-          border-radius: 12px;
-          background: #0b192b;
-        }
-
-        .stat strong {
-          color: #22d3ee;
-          font-size: 23px;
-        }
-
-        .stat span {
-          color: #91a8c2;
-          font-size: 10px;
-        }
-
-        .search-section,
-        .directory {
-          margin-top: 20px;
-        }
-
-        .section-title {
-          margin-bottom: 16px;
-        }
-
-        .section-title h2 {
-          margin-bottom: 5px;
-        }
-
-        .section-title > p {
-          margin: 0;
-        }
-
-        .search-form {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 9px;
-        }
-
-        .search-form input {
-          flex: 1;
-          min-width: 150px;
-          padding: 13px;
-          border: 1px solid #304761;
-          border-radius: 10px;
-          outline: none;
-          background: #081629;
-          color: #edf5ff;
-          font: inherit;
-          font-size: 12px;
-        }
-
-        .search-form input:focus,
-        .edit-form input:focus,
-        .delete-form input:focus {
-          border-color: #22d3ee;
-        }
-
-        .search-form button,
-        .save-button {
-          padding: 0 17px;
-          min-height: 43px;
-          border: 0;
-          border-radius: 10px;
-          background: linear-gradient(110deg, #70e8dc, #75a8ff);
-          color: #061526;
-          font-size: 12px;
-          font-weight: 800;
-          cursor: pointer;
-        }
-
-        .clear-link {
-          display: flex;
-          align-items: center;
-          padding: 0 10px;
-          color: #22d3ee;
-          font-size: 12px;
-          text-decoration: none;
-        }
-
-        .notice {
-          margin-top: 16px;
-          padding: 13px 15px;
-          border-radius: 11px;
-          font-size: 12px;
-          line-height: 1.6;
-        }
-
-        .notice.error {
-          border: 1px solid #87434c;
-          background: #321c2a;
-          color: #ffb9c2;
-        }
-
-        .notice.success {
-          border: 1px solid #286b61;
-          background: #102e30;
-          color: #8ce8d7;
-        }
-
-        .user-list {
-          display: grid;
-          gap: 13px;
-        }
-
-        .user-card {
-          padding: 16px;
-          border: 1px solid #263e57;
-          border-radius: 13px;
-          background: #09182a;
-        }
-
-        .user-top {
-          display: flex;
-          align-items: center;
-          gap: 11px;
-        }
-
-        .avatar {
-          display: grid;
-          flex-shrink: 0;
-          place-items: center;
-          width: 42px;
-          height: 42px;
-          border: 1px solid #286078;
-          border-radius: 12px;
-          background: #10334a;
-          color: #22d3ee;
-          font-size: 17px;
-          font-weight: 800;
-        }
-
-        .user-identity {
-          flex: 1;
-          min-width: 0;
-        }
-
-        .user-identity h3 {
-          overflow-wrap: anywhere;
-          margin: 0 0 5px;
-          color: #eaf4ff;
-          font-size: 13px;
-        }
-
-        .user-identity p {
-          overflow-wrap: anywhere;
-          margin: 0;
-          color: #91a8c2;
-          font-size: 11px;
-        }
-
-        .user-number {
-          color: #6e8ba8;
-          font-size: 10px;
-        }
-
-        .user-stats {
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 10px;
-          margin-top: 15px;
-        }
-
-        .user-stats > div {
-          display: grid;
-          gap: 5px;
-          padding: 11px;
-          border: 1px solid #243b53;
-          border-radius: 10px;
-          background: #0c2033;
-        }
-
-        .user-stats span,
-        .user-meta span {
-          color: #6f91aa;
-          font-size: 9px;
-          font-weight: 800;
-          letter-spacing: .8px;
-        }
-
-        .user-stats strong {
-          color: #b8d1e7;
-          font-size: 14px;
-        }
-
-        .user-meta {
-          display: grid;
-          gap: 10px;
-          margin-top: 13px;
-          padding: 12px 0;
-          border-top: 1px solid #263c53;
-        }
-
-        .user-meta > div {
-          display: flex;
-          flex-wrap: wrap;
-          justify-content: space-between;
-          gap: 8px;
-        }
-
-        .user-meta strong {
-          color: #b8d1e7;
-          font-size: 10px;
-          font-weight: 600;
-        }
-
-        .edit-panel,
-        .delete-panel {
-          margin-top: 10px;
-          border: 1px solid #29445d;
-          border-radius: 10px;
-          background: #0c2033;
-          overflow: hidden;
-        }
-
-        .edit-panel summary,
-        .delete-panel summary {
-          padding: 13px;
-          color: #8ce8ed;
-          font-size: 12px;
-          font-weight: 800;
-          cursor: pointer;
-        }
-
-        .edit-panel[open] summary,
-        .delete-panel[open] summary {
-          border-bottom: 1px solid #29445d;
-        }
-
-        .edit-form,
-        .delete-form {
-          display: grid;
-          gap: 13px;
-          padding: 14px;
-        }
-
-        .edit-form label,
-        .delete-form label {
-          display: grid;
-          gap: 7px;
-          color: #a9bfd3;
-          font-size: 11px;
-          font-weight: 700;
-        }
-
-        .edit-form input,
-        .delete-form input {
-          width: 100%;
-          min-width: 0;
-          padding: 12px;
-          border: 1px solid #304761;
-          border-radius: 9px;
-          outline: none;
-          background: #081629;
-          color: #edf5ff;
-          font: inherit;
-          font-size: 12px;
-        }
-
-        .save-button {
-          min-height: 42px;
-        }
-
-        .delete-warning {
-          padding: 14px;
-        }
-
-        .delete-warning > strong {
-          color: #ffb6bd;
-          font-size: 12px;
-        }
-
-        .delete-warning > p {
-          color: #a9bfd3;
-          font-size: 11px;
-          line-height: 1.7;
-        }
-
-        .delete-button {
-          min-height: 42px;
-          padding: 0 14px;
-          border: 1px solid #a34c58;
-          border-radius: 9px;
-          background: #542632;
-          color: #ffe2e5;
-          font-size: 11px;
-          font-weight: 800;
-          cursor: pointer;
-        }
-
-        .empty {
-          padding: 22px 14px;
-          border: 1px dashed #38516a;
-          border-radius: 12px;
-          color: #91a8c2;
-          font-size: 12px;
-          text-align: center;
-          line-height: 1.7;
-        }
-
-        .limit-note {
-          margin: 14px 0 0;
-          color: #91a8c2;
-          font-size: 11px;
-          line-height: 1.7;
-        }
-
-        .privacy-note {
-          margin-top: 20px;
-          border-color: #285064;
-          background: #0b2030;
-        }
-
-        .privacy-note > span {
-          color: #22d3ee;
-          font-size: 10px;
-          font-weight: 800;
-          letter-spacing: 1.3px;
-        }
-
-        .privacy-note p {
-          margin: 9px 0 0;
-          color: #a4b8cd;
-          font-size: 11px;
-          line-height: 1.8;
-        }
-
-        @media (max-width: 560px) {
-          .stats {
-            grid-template-columns: 1fr 1fr;
-          }
-
-          .stat:last-child {
-            grid-column: 1 / -1;
-          }
-        }
-
-        @media (max-width: 430px) {
-          .hero,
-          .search-section,
-          .directory,
-          .privacy-note {
-            padding: 16px;
-          }
-        }
+        .users-page { width:100%; max-width:1000px; margin:0 auto; color:#eaf4ff; }
+        .hero,.search-section,.directory,.privacy-note { padding:20px; border:1px solid #243951; border-radius:17px; background:#0d1c30; }
+        .hero { background:linear-gradient(125deg,#10243e,#0b182b); border-color:#24445d; }
+        .eyebrow { color:#22d3ee; font-size:10px; font-weight:800; letter-spacing:1.5px; }
+        h2 { margin:9px 0; font-size:20px; }
+        .hero>p,.section-title>p { color:#91a8c2; font-size:12px; line-height:1.7; }
+        .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-top:20px; }
+        .stat { display:grid; gap:5px; padding:14px; border:1px solid #29445d; border-radius:12px; background:#0b192b; }
+        .stat strong { color:#22d3ee; font-size:23px; }
+        .stat span { color:#91a8c2; font-size:10px; }
+        .search-section,.directory { margin-top:20px; }
+        .section-title { margin-bottom:16px; }
+        .section-title h2 { margin-bottom:5px; }
+        .section-title>p { margin:0; }
+        .search-form { display:flex; flex-wrap:wrap; gap:9px; }
+        .search-form input { flex:1; min-width:150px; padding:13px; border:1px solid #304761; border-radius:10px; outline:none; background:#081629; color:#edf5ff; font:inherit; font-size:12px; }
+        .search-form input:focus,.edit-form input:focus,.delete-form input:focus { border-color:#22d3ee; }
+        .search-form button,.save-button { padding:0 17px; min-height:43px; border:0; border-radius:10px; background:linear-gradient(110deg,#70e8dc,#75a8ff); color:#061526; font-size:12px; font-weight:800; cursor:pointer; }
+        .clear-link { display:flex; align-items:center; padding:0 10px; color:#22d3ee; font-size:12px; text-decoration:none; }
+        .notice { margin-top:16px; padding:13px 15px; border-radius:11px; font-size:12px; line-height:1.6; }
+        .notice.error { border:1px solid #87434c; background:#321c2a; color:#ffb9c2; }
+        .notice.success { border:1px solid #286b61; background:#102e30; color:#8ce8d7; }
+        .user-list { display:grid; gap:13px; }
+        .user-card { padding:16px; border:1px solid #263e57; border-radius:13px; background:#09182a; }
+        .user-top { display:flex; align-items:center; gap:11px; }
+        .avatar { display:grid; flex-shrink:0; place-items:center; width:42px; height:42px; border:1px solid #286078; border-radius:12px; background:#10334a; color:#22d3ee; font-size:17px; font-weight:800; }
+        .user-identity { flex:1; min-width:0; }
+        .user-identity h3 { overflow-wrap:anywhere; margin:0 0 5px; color:#eaf4ff; font-size:13px; }
+        .user-identity p { overflow-wrap:anywhere; margin:0; color:#91a8c2; font-size:11px; }
+        .user-number { color:#6e8ba8; font-size:10px; }
+        .user-stats { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:15px; }
+        .user-stats>div { display:grid; gap:5px; padding:11px; border:1px solid #243b53; border-radius:10px; background:#0c2033; }
+        .user-stats span,.user-meta span { color:#6f91aa; font-size:9px; font-weight:800; letter-spacing:.8px; }
+        .user-stats strong { color:#b8d1e7; font-size:14px; }
+        .user-meta { display:grid; gap:10px; margin-top:13px; padding:12px 0; border-top:1px solid #263c53; }
+        .user-meta>div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; }
+        .user-meta strong { color:#b8d1e7; font-size:10px; font-weight:600; }
+        .edit-panel,.delete-panel { margin-top:10px; border:1px solid #29445d; border-radius:10px; background:#0c2033; overflow:hidden; }
+        .edit-panel summary,.delete-panel summary { padding:13px; color:#8ce8ed; font-size:12px; font-weight:800; cursor:pointer; }
+        .edit-panel[open] summary,.delete-panel[open] summary { border-bottom:1px solid #29445d; }
+        .edit-form,.delete-form { display:grid; gap:13px; padding:14px; }
+        .edit-form label,.delete-form label { display:grid; gap:7px; color:#a9bfd3; font-size:11px; font-weight:700; }
+        .edit-form input,.delete-form input { width:100%; min-width:0; padding:12px; border:1px solid #304761; border-radius:9px; outline:none; background:#081629; color:#edf5ff; font:inherit; font-size:12px; }
+        .save-button { min-height:42px; }
+        .delete-warning { padding:14px; }
+        .delete-warning>strong { color:#ffb6bd; font-size:12px; }
+        .delete-warning>p { color:#a9bfd3; font-size:11px; line-height:1.7; }
+        .delete-button { min-height:42px; padding:0 14px; border:1px solid #a34c58; border-radius:9px; background:#542632; color:#ffe2e5; font-size:11px; font-weight:800; cursor:pointer; }
+        .empty { padding:22px 14px; border:1px dashed #38516a; border-radius:12px; color:#91a8c2; font-size:12px; text-align:center; line-height:1.7; }
+        .limit-note { margin:14px 0 0; color:#91a8c2; font-size:11px; line-height:1.7; }
+        .privacy-note { margin-top:20px; border-color:#285064; background:#0b2030; }
+        .privacy-note>span { color:#22d3ee; font-size:10px; font-weight:800; letter-spacing:1.3px; }
+        .privacy-note p { margin:9px 0 0; color:#a4b8cd; font-size:11px; line-height:1.8; }
+        @media(max-width:560px) { .stats { grid-template-columns:1fr 1fr; } .stat:last-child { grid-column:1/-1; } }
+        @media(max-width:430px) { .hero,.search-section,.directory,.privacy-note { padding:16px; } }
       `}</style>
     </AdminShell>
   );
