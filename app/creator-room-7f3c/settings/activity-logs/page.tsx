@@ -1,37 +1,17 @@
-import { cookies } from "next/headers";
-import { createHmac, timingSafeEqual } from "crypto";
+
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { getAdminSession } from "@/lib/admin-auth";
 import { AdminShell } from "@/app/creator-room-7f3c/admin-shell";
 
 export const dynamic = "force-dynamic";
 
-async function verifyAdmin() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("dimension_admin_session")?.value;
-  const secret = process.env.ADMIN_SESSION_SECRET;
+async function requireAdmin() {
+  const session = await getAdminSession();
 
-  if (!token || !secret) return false;
-
-  const parts = token.split(".");
-  if (parts.length !== 2) return false;
-
-  const [payload, signature] = parts;
-  const expected = createHmac("sha256", secret)
-    .update(payload)
-    .digest("hex");
-
-  try {
-    return (
-      signature.length === expected.length &&
-      timingSafeEqual(
-        Buffer.from(signature, "hex"),
-        Buffer.from(expected, "hex")
-      )
-    );
-  } catch {
-    return false;
+  if (!session) {
+    redirect("/creator-room-7f3c");
   }
 }
 
@@ -40,9 +20,7 @@ export default async function ActivityLogsPage({
 }: {
   searchParams: Promise<{ module?: string; action?: string }>;
 }) {
-  if (!(await verifyAdmin())) {
-    redirect("/creator-room-7f3c");
-  }
+  await requireAdmin();
 
   const params = await searchParams;
   const selectedModule = params.module?.trim() || "";
@@ -221,4 +199,4 @@ export default async function ActivityLogsPage({
       </main>
     </AdminShell>
   );
-      }
+}
