@@ -1,73 +1,163 @@
-"use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { notFound } from "next/navigation";
+import { prisma } from "@/lib/prisma";
 
-const productDetails = {
-  "real-friend-finder": {
-    name: "Real Friend Finder",
-    category: "Social · Friendship / Web Application",
-    status: "LIVE",
-    description:
-      "Create a friendship quiz, share it with friends, and discover who knows you best. Real Friend Finder is an interactive web experience built around personal questions and friendly challenges.",
-    features: [
-      "Create a personal friendship quiz",
-      "Choose questions and share the quiz link",
-      "Let friends answer and view their results",
-    ],
-    href: "https://real-friend-finder-samir.onrender.com",
-  },
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
-  "dimensions-ai": {
-    name: "Dimensions AI",
-    category: "Artificial Intelligence",
-    status: "IN DEVELOPMENT",
-    description:
-      "An AI platform concept being developed to bring intelligent tools and creative possibilities together in one connected experience. Features and availability will be announced as development progresses.",
-    features: [
-      "AI platform currently in development",
-      "Planned intelligent tools and creative workflows",
-      "Further product details will be published as they are confirmed",
-    ],
+function getProductTypeLabel(type: string) {
+  const labels: Record<string, string> = {
+    ANDROID_APK: "Android Application",
+    PLAY_STORE_APP: "Play Store App",
+    WEBSITE: "Website",
+    WEB_APP: "Web Application",
+    ONLINE_TOOL: "Online Tool",
+    DIGITAL_PRODUCT: "Digital Product",
+  };
+
+  return labels[type] || "Digital Product";
+}
+
+function getAction(product: {
+  slug: string;
+  downloadConfig: {
+    mode: "APK" | "PLAY_STORE" | "COMING_SOON";
+    apkUrl: string | null;
+    playStoreUrl: string | null;
+    comingSoonMessage: string | null;
+    isEnabled: boolean;
+  } | null;
+}) {
+  const config = product.downloadConfig;
+
+  if (!config || !config.isEnabled) {
+    return {
+      label: "View Product",
+      href: null,
+      disabled: false,
+    };
+  }
+
+  if (config.mode === "APK" && config.apkUrl) {
+    return {
+      label: "Download APK",
+      href: config.apkUrl,
+      disabled: false,
+    };
+  }
+
+  if (config.mode === "PLAY_STORE" && config.playStoreUrl) {
+    return {
+      label: "Get on Play Store",
+      href: config.playStoreUrl,
+      disabled: false,
+    };
+  }
+
+  return {
+    label: config.comingSoonMessage || "Coming Soon",
     href: null,
-  },
+    disabled: true,
+  };
+}
 
-  nexora: {
-    name: "NEXORA",
-    category: "Technology Platform",
-    status: "PLANNED",
-    description:
-      "A planned technology ecosystem intended to bring useful AI tools and workflows together. NEXORA is currently at the planning stage; its final features and release details are not yet available.",
-    features: [
-      "Technology ecosystem in planning",
-      "AI tools and workflows are part of the concept",
-      "More details will be shared when the project advances",
-    ],
-    href: null,
-  },
-};
+export default async function ProductDetailsPage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  const { slug } = await params;
 
-export default function ProductDetailsPage() {
-  const { slug } = useParams<{ slug: string }>();
-
-  const product =
-    productDetails[slug as keyof typeof productDetails];
+  const product = await prisma.product.findFirst({
+    where: {
+      slug,
+      publishStatus: "published",
+      isVisible: true,
+    },
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      description: true,
+      shortDescription: true,
+      type: true,
+      category: {
+        select: {
+          name: true,
+        },
+      },
+      subcategory: {
+        select: {
+          name: true,
+        },
+      },
+      logo: {
+        select: {
+          fileUrl: true,
+          altText: true,
+        },
+      },
+      mediaItems: {
+        orderBy: {
+          displayOrder: "asc",
+        },
+        select: {
+          id: true,
+          media: {
+            select: {
+              name: true,
+              fileUrl: true,
+              altText: true,
+              mediaType: true,
+            },
+          },
+        },
+      },
+      downloadConfig: {
+        select: {
+          mode: true,
+          apkUrl: true,
+          playStoreUrl: true,
+          comingSoonMessage: true,
+          isEnabled: true,
+        },
+      },
+    },
+  });
 
   if (!product) {
-    return (
-      <main className="inner-page product-details-page">
-        <Link className="back-home" href="/products">
-          ← All Products
-        </Link>
-
-        <h1>Product not found</h1>
-
-        <Link className="product-see-more" href="/products">
-          Browse Products
-        </Link>
-      </main>
-    );
+    notFound();
   }
+
+  const action = getAction(product);
+  const description =
+    product.description ||
+    product.shortDescription ||
+    "Product information will be updated soon.";
+
+  const categoryName =
+    product.category?.name ||
+    getProductTypeLabel(product.type);
+
+  const safeActionUrl = (() => {
+    if (!action.href) return null;
+
+    try {
+      const url = new URL(action.href);
+
+      if (
+        url.protocol === "https:" ||
+        url.protocol === "http:"
+      ) {
+        return url.toString();
+      }
+    } catch {
+      return null;
+    }
+
+    return null;
+  })();
 
   return (
     <main className="inner-page product-details-page">
@@ -81,41 +171,107 @@ export default function ProductDetailsPage() {
         </span>
 
         <span className="product-status">
-          {product.status}
+          AVAILABLE
         </span>
 
         <h1>{product.name}</h1>
 
-        <p>{product.category}</p>
+        <p>
+          {categoryName}
+          {product.subcategory?.name
+            ? ` / ${product.subcategory.name}`
+            : ""}
+        </p>
       </header>
 
       <section className="product-details-content">
+        {product.logo?.fileUrl && (
+          <div className="product-details-logo">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={product.logo.fileUrl}
+              alt={
+                product.logo.altText ||
+                `${product.name} logo`
+              }
+            />
+          </div>
+        )}
+
         <h2>About this product</h2>
 
-        <p>{product.description}</p>
+        <p>{description}</p>
+
+        {product.shortDescription &&
+          product.description && (
+            <>
+              <h2>Overview</h2>
+              <p>{product.shortDescription}</p>
+            </>
+          )}
+
+        {product.mediaItems.length > 0 && (
+          <>
+            <h2>Product Gallery</h2>
+
+            <div className="product-gallery">
+              {product.mediaItems.map(item => (
+                <div key={item.id}>
+                  {item.media.mediaType === "IMAGE" && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={item.media.fileUrl}
+                      alt={
+                        item.media.altText ||
+                        item.media.name ||
+                        product.name
+                      }
+                      loading="lazy"
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
 
         <h2>Product overview</h2>
 
         <ul>
-          {product.features.map((feature) => (
-            <li key={feature}>{feature}</li>
-          ))}
+          <li>
+            Product type: {getProductTypeLabel(product.type)}
+          </li>
+          <li>
+            Category: {categoryName}
+          </li>
+          {product.subcategory?.name && (
+            <li>
+              Subcategory: {product.subcategory.name}
+            </li>
+          )}
         </ul>
 
         <div className="product-details-actions">
-          {product.href ? (
+          {action.disabled ? (
+            <span className="product-action product-action-disabled">
+              {action.label}
+            </span>
+          ) : safeActionUrl ? (
             <a
               className="product-action product-action-button"
-              href={product.href}
+              href={safeActionUrl}
               target="_blank"
               rel="noopener noreferrer"
             >
-              Visit Website <span>↗</span>
+              {action.label}
             </a>
           ) : (
-            <span className="product-action product-action-disabled">
-              Coming Soon
-            </span>
+            <Link
+              className="product-action product-action-button"
+              href={`/products/${encodeURIComponent(product.slug)}`}
+            >
+              View Product
+            </Link>
           )}
 
           <Link className="product-see-more" href="/products">
