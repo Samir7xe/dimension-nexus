@@ -4,6 +4,8 @@ import AdminShell from "../../admin-shell";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
 
+export const dynamic = "force-dynamic";
+
 async function requireAdmin() {
   const session = await getAdminSession();
 
@@ -23,6 +25,7 @@ function formatDate(date: Date) {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: "Asia/Kolkata",
   }).format(date);
 }
 
@@ -168,8 +171,12 @@ export default async function AnalyticsPage() {
     >
       <main className="analytics-page">
         <section className="hero">
-          <span className="eyebrow">PLATFORM ANALYTICS</span>
+          <span className="eyebrow">
+            PLATFORM ANALYTICS
+          </span>
+
           <h2>Performance Overview</h2>
+
           <p>
             ডেটাবেসে সংরক্ষিত প্রকৃত Activity এবং Download
             Records-এর ভিত্তিতে এই পরিসংখ্যান দেখানো হচ্ছে।
@@ -195,8 +202,12 @@ export default async function AnalyticsPage() {
 
         <section className="download-section">
           <div className="section-heading">
-            <span className="eyebrow">PRODUCT DOWNLOAD ANALYTICS</span>
+            <span className="eyebrow">
+              PRODUCT DOWNLOAD ANALYTICS
+            </span>
+
             <h2>Download Activity</h2>
+
             <p>
               APK Download এবং Play Store Click আলাদাভাবে
               গণনা করা হচ্ছে।
@@ -206,7 +217,11 @@ export default async function AnalyticsPage() {
           <div className="download-grid">
             <article className="download-card apk">
               <span>APK DOWNLOADS</span>
-              <strong>{formatNumber(totalApkDownloads)}</strong>
+
+              <strong>
+                {formatNumber(totalApkDownloads)}
+              </strong>
+
               <small>
                 Last 7 days: {formatNumber(weeklyApkDownloads)}
               </small>
@@ -214,7 +229,11 @@ export default async function AnalyticsPage() {
 
             <article className="download-card play">
               <span>PLAY STORE CLICKS</span>
-              <strong>{formatNumber(totalPlayStoreClicks)}</strong>
+
+              <strong>
+                {formatNumber(totalPlayStoreClicks)}
+              </strong>
+
               <small>
                 Last 7 days: {formatNumber(weeklyPlayStoreClicks)}
               </small>
@@ -231,8 +250,12 @@ export default async function AnalyticsPage() {
         <section className="popular-section">
           <div className="section-heading">
             <span className="eyebrow">LAST 30 DAYS</span>
+
             <h2>Popular Pages</h2>
-            <p>যেসব Page-এ সবচেয়ে বেশি Event রেকর্ড হয়েছে।</p>
+
+            <p>
+              যেসব Page-এ সবচেয়ে বেশি Event রেকর্ড হয়েছে।
+            </p>
           </div>
 
           {popularPaths.length === 0 ? (
@@ -242,13 +265,25 @@ export default async function AnalyticsPage() {
           ) : (
             <div className="ranking-list">
               {popularPaths.map((item, index) => (
-                <article className="ranking-card" key={item.path}>
-                  <span className="rank">#{index + 1}</span>
+                <article
+                  className="ranking-card"
+                  key={item.path}
+                >
+                  <span className="rank">
+                    #{index + 1}
+                  </span>
+
                   <div className="ranking-info">
-                    <strong>{item.path || "Unknown Page"}</strong>
+                    <strong>
+                      {item.path || "Unknown Page"}
+                    </strong>
+
                     <small>Recorded Events</small>
                   </div>
-                  <b>{formatNumber(item._count._all)}</b>
+
+                  <b>
+                    {formatNumber(item._count._all)}
+                  </b>
                 </article>
               ))}
             </div>
@@ -258,8 +293,12 @@ export default async function AnalyticsPage() {
         <section className="popular-section">
           <div className="section-heading">
             <span className="eyebrow">LAST 30 DAYS</span>
+
             <h2>Popular Products</h2>
-            <p>APK Download এবং Play Store Click মিলিয়ে মোট Event।</p>
+
+            <p>
+              APK Download এবং Play Store Click মিলিয়ে মোট Event।
+            </p>
           </div>
 
           {popularProducts.length === 0 ? (
@@ -269,15 +308,26 @@ export default async function AnalyticsPage() {
           ) : (
             <div className="ranking-list">
               {popularProducts.map((item, index) => (
-                <article className="ranking-card" key={item.productId}>
-                  <span className="rank">#{index + 1}</span>
+                <article
+                  className="ranking-card"
+                  key={item.productId}
+                >
+                  <span className="rank">
+                    #{index + 1}
+                  </span>
+
                   <div className="ranking-info">
                     <strong>
-                      {productNames.get(item.productId) || "Unknown Product"}
+                      {productNames.get(item.productId) ||
+                        "Unknown Product"}
                     </strong>
+
                     <small>Download / Click Events</small>
                   </div>
-                  <b>{formatNumber(item._count._all)}</b>
+
+                  <b>
+                    {formatNumber(item._count._all)}
+                  </b>
                 </article>
               ))}
             </div>
@@ -287,7 +337,9 @@ export default async function AnalyticsPage() {
         <section className="activity-section">
           <div className="section-heading">
             <span className="eyebrow">RECENT ACTIVITY</span>
+
             <h2>Website Events</h2>
+
             <p>সর্বশেষ ২০টি Analytics Event।</p>
           </div>
 
@@ -298,13 +350,24 @@ export default async function AnalyticsPage() {
           ) : (
             <div className="activity-list">
               {recentEvents.map((event) => (
-                <article className="activity-card" key={event.id}>
+                <article
+                  className="activity-card"
+                  key={event.id}
+                >
                   <strong>{event.eventName}</strong>
-                  <span>{event.path || "Path not recorded"}</span>
+
+                  <span>
+                    {event.path || "Path not recorded"}
+                  </span>
 
                   <div className="activity-meta">
-                    <small>{event.deviceType || "Device unknown"}</small>
-                    <small>{event.country || "Country unknown"}</small>
+                    <small>
+                      {event.deviceType || "Device unknown"}
+                    </small>
+
+                    <small>
+                      {event.country || "Country unknown"}
+                    </small>
                   </div>
 
                   <time>{formatDate(event.createdAt)}</time>
@@ -316,8 +379,12 @@ export default async function AnalyticsPage() {
 
         <section className="activity-section">
           <div className="section-heading">
-            <span className="eyebrow">RECENT PRODUCT EVENTS</span>
+            <span className="eyebrow">
+              RECENT PRODUCT EVENTS
+            </span>
+
             <h2>Download History</h2>
+
             <p>সর্বশেষ ২০টি Product Event।</p>
           </div>
 
@@ -328,7 +395,10 @@ export default async function AnalyticsPage() {
           ) : (
             <div className="activity-list">
               {recentDownloads.map((event) => (
-                <article className="activity-card" key={event.id}>
+                <article
+                  className="activity-card"
+                  key={event.id}
+                >
                   <strong>{event.product.name}</strong>
 
                   <span>
@@ -346,6 +416,7 @@ export default async function AnalyticsPage() {
 
         <section className="notice">
           <strong>Analytics Data Limitations</strong>
+
           <p>
             এই Dashboard শুধু ডেটাবেসে ইতিমধ্যে রেকর্ড হওয়া
             Event দেখায়। Public Website-এ Analytics Tracking
