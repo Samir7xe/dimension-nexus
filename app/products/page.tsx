@@ -1,41 +1,112 @@
 
-const products = [
-  {
-    name: "Real Friend Finder",
-    slug: "real-friend-finder",
-    category: "Social · Friendship",
-    description:
-      "Create your own friendship quiz, share it with friends and discover who knows you best.",
-    status: "LIVE",
-    href: "https://real-friend-finder-samir.onrender.com",
-    action: "Visit Website",
-    mark: "RF",
-  },
-  {
-    name: "Dimensions AI",
-    slug: "dimensions-ai",
-    category: "Artificial Intelligence",
-    description:
-      "An AI platform concept designed to bring intelligent tools and creative possibilities together.",
-    status: "IN DEVELOPMENT",
-    href: null,
-    action: "Coming Soon",
-    mark: "AI",
-  },
-  {
-    name: "NEXORA",
-    slug: "nexora",
-    category: "Technology Platform",
-    description:
-      "A planned technology ecosystem bringing useful digital tools and services into one place.",
-    status: "PLANNED",
-    href: null,
-    action: "Coming Soon",
-    mark: "NX",
-  },
-];
+import { prisma } from "@/lib/prisma";
 
-export default function ProductsPage() {
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
+function getProductTypeLabel(type: string) {
+  const labels: Record<string, string> = {
+    ANDROID_APK: "ANDROID APPLICATION",
+    PLAY_STORE_APP: "PLAY STORE APP",
+    WEBSITE: "WEBSITE",
+    WEB_APP: "WEB APPLICATION",
+    ONLINE_TOOL: "ONLINE TOOL",
+    DIGITAL_PRODUCT: "DIGITAL PRODUCT",
+  };
+
+  return labels[type] || "DIGITAL PRODUCT";
+}
+
+function getProductAction(product: {
+  slug: string;
+  downloadConfig: {
+    mode: "APK" | "PLAY_STORE" | "COMING_SOON";
+    apkUrl: string | null;
+    playStoreUrl: string | null;
+    comingSoonMessage: string | null;
+    isEnabled: boolean;
+  } | null;
+}) {
+  const config = product.downloadConfig;
+
+  if (!config || !config.isEnabled) {
+    return {
+      label: "View Product",
+      href: `/products/${encodeURIComponent(product.slug)}`,
+      disabled: false,
+      external: false,
+    };
+  }
+
+  if (config.mode === "APK" && config.apkUrl) {
+    return {
+      label: "Download APK",
+      href: config.apkUrl,
+      disabled: false,
+      external: true,
+    };
+  }
+
+  if (config.mode === "PLAY_STORE" && config.playStoreUrl) {
+    return {
+      label: "Get on Play Store",
+      href: config.playStoreUrl,
+      disabled: false,
+      external: true,
+    };
+  }
+
+  return {
+    label: config.comingSoonMessage || "Coming Soon",
+    href: "",
+    disabled: true,
+    external: false,
+  };
+}
+
+export default async function ProductsPage() {
+  const products = await prisma.product.findMany({
+    where: {
+      publishStatus: "published",
+      isVisible: true,
+    },
+    orderBy: [
+      { displayOrder: "asc" },
+      { priority: "desc" },
+      { publishedAt: "desc" },
+      { createdAt: "desc" },
+    ],
+    take: 100,
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      description: true,
+      shortDescription: true,
+      type: true,
+      category: {
+        select: {
+          name: true,
+        },
+      },
+      logo: {
+        select: {
+          fileUrl: true,
+          altText: true,
+        },
+      },
+      downloadConfig: {
+        select: {
+          mode: true,
+          apkUrl: true,
+          playStoreUrl: true,
+          comingSoonMessage: true,
+          isEnabled: true,
+        },
+      },
+    },
+  });
+
   return (
     <main className="inner-page">
       <header className="inner-page-header">
@@ -58,54 +129,95 @@ export default function ProductsPage() {
       </header>
 
       <section className="product-list">
-        {products.map((product) => (
-          <article
-            className="product-detail-card"
-            key={product.name}
-          >
+        {products.length === 0 ? (
+          <article className="product-detail-card">
             <div className="product-detail-top">
-              <div className="product-detail-mark">
-                {product.mark}
-              </div>
-
-              <span className="product-status">
-                {product.status}
-              </span>
+              <div className="product-detail-mark">DN</div>
+              <span className="product-status">COMING SOON</span>
             </div>
 
-            <span className="product-category">
-              {product.category}
-            </span>
+            <h2>No Products Published Yet</h2>
 
-            <h2>{product.name}</h2>
-
-            <p>{product.description}</p>
-
-            <div className="product-details-actions">
-              <a
-                className="product-see-more"
-                href={`/products/${product.slug}`}
-              >
-                See More <span>↗</span>
-              </a>
-
-              {product.href ? (
-                <a
-                  className="product-action product-action-button"
-                  href={product.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {product.action} <span>↗</span>
-                </a>
-              ) : (
-                <span className="product-action product-action-disabled">
-                  {product.action}
-                </span>
-              )}
-            </div>
+            <p>
+              Our products will appear here when they are published.
+              Please check back soon.
+            </p>
           </article>
-        ))}
+        ) : (
+          products.map(product => {
+            const action = getProductAction(product);
+            const description =
+              product.shortDescription || product.description;
+
+            return (
+              <article
+                className="product-detail-card"
+                key={product.id}
+              >
+                <div className="product-detail-top">
+                  <div className="product-detail-mark">
+                    {product.logo?.fileUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={product.logo.fileUrl}
+                        alt={
+                          product.logo.altText ||
+                          `${product.name} logo`
+                        }
+                        loading="lazy"
+                      />
+                    ) : (
+                      <span>
+                        {product.name.slice(0, 2).toUpperCase()}
+                      </span>
+                    )}
+                  </div>
+
+                  <span className="product-status">
+                    AVAILABLE
+                  </span>
+                </div>
+
+                <span className="product-category">
+                  {product.category?.name ||
+                    getProductTypeLabel(product.type)}
+                </span>
+
+                <h2>{product.name}</h2>
+
+                {description && <p>{description}</p>}
+
+                <div className="product-details-actions">
+                  <a
+                    className="product-see-more"
+                    href={`/products/${encodeURIComponent(product.slug)}`}
+                  >
+                    See More
+                  </a>
+
+                  {action.disabled ? (
+                    <span className="product-action product-action-disabled">
+                      {action.label}
+                    </span>
+                  ) : (
+                    <a
+                      className="product-action product-action-button"
+                      href={action.href}
+                      target={action.external ? "_blank" : undefined}
+                      rel={
+                        action.external
+                          ? "noopener noreferrer"
+                          : undefined
+                      }
+                    >
+                      {action.label}
+                    </a>
+                  )}
+                </div>
+              </article>
+            );
+          })
+        )}
       </section>
 
       <footer className="inner-page-footer">
