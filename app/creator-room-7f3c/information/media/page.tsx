@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { createHmac, timingSafeEqual } from "crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import AdminShell from "../../../admin-shell";
+import AdminShell from "../../admin-shell";
 import { prisma } from "@/lib/prisma";
 
 const COOKIE = "dimension_admin_session";
