@@ -1,4 +1,3 @@
-
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import AdminShell from "../../admin-shell";
@@ -9,7 +8,6 @@ const PAGE_PATH = "/creator-room-7f3c/information/navigation";
 
 async function requireAdmin() {
   const session = await getAdminSession();
-
   if (!session) redirect("/creator-room-7f3c");
 }
 
@@ -17,16 +15,9 @@ function getText(value: FormDataEntryValue | null) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function normalizeLocation(value: string) {
-  return value.toLowerCase().replace(/\s+/g, "-");
-}
-
 function validUrl(value: string) {
   if (!value) return true;
-
-  if (value.startsWith("/") && !value.startsWith("//")) {
-    return true;
-  }
+  if (value.startsWith("/") && !value.startsWith("//")) return true;
 
   try {
     const url = new URL(value);
@@ -48,11 +39,12 @@ function refreshNavigation() {
 
 async function createMenu(formData: FormData) {
   "use server";
-
   await requireAdmin();
 
   const name = getText(formData.get("name"));
-  const location = normalizeLocation(getText(formData.get("location")));
+  const location = getText(formData.get("location"))
+    .toLowerCase()
+    .replace(/\s+/g, "-");
 
   if (
     !name ||
@@ -78,12 +70,13 @@ async function createMenu(formData: FormData) {
 
 async function updateMenu(formData: FormData) {
   "use server";
-
   await requireAdmin();
 
   const id = getText(formData.get("id"));
   const name = getText(formData.get("name"));
-  const location = normalizeLocation(getText(formData.get("location")));
+  const location = getText(formData.get("location"))
+    .toLowerCase()
+    .replace(/\s+/g, "-");
 
   if (
     !id ||
@@ -111,17 +104,13 @@ async function updateMenu(formData: FormData) {
 
 async function deleteMenu(formData: FormData) {
   "use server";
-
   await requireAdmin();
 
   const id = getText(formData.get("id"));
-
   if (!id) redirect(`${PAGE_PATH}?error=menu-missing`);
 
   try {
-    await prisma.navigationMenu.delete({
-      where: { id },
-    });
+    await prisma.navigationMenu.delete({ where: { id } });
   } catch {
     redirect(`${PAGE_PATH}?error=menu-delete`);
   }
@@ -132,7 +121,6 @@ async function deleteMenu(formData: FormData) {
 
 async function createNavigationItem(formData: FormData) {
   "use server";
-
   await requireAdmin();
 
   const menuId = getText(formData.get("menuId"));
@@ -167,11 +155,7 @@ async function createNavigationItem(formData: FormData) {
 
   if (parentId) {
     const parent = await prisma.navigationItem.findFirst({
-      where: {
-        id: parentId,
-        menuId,
-        parentId: null,
-      },
+      where: { id: parentId, menuId, parentId: null },
       select: { id: true },
     });
 
@@ -199,7 +183,6 @@ async function createNavigationItem(formData: FormData) {
 
 async function updateNavigationItem(formData: FormData) {
   "use server";
-
   await requireAdmin();
 
   const id = getText(formData.get("id"));
@@ -218,12 +201,9 @@ async function updateNavigationItem(formData: FormData) {
     label.length > 100 ||
     url.length > 500 ||
     !validUrl(url) ||
-    !validOrder(orderText)
+    !validOrder(orderText) ||
+    (target !== "_self" && target !== "_blank")
   ) {
-    redirect(`${PAGE_PATH}?error=item-invalid`);
-  }
-
-  if (target !== "_self" && target !== "_blank") {
     redirect(`${PAGE_PATH}?error=item-invalid`);
   }
 
@@ -242,11 +222,7 @@ async function updateNavigationItem(formData: FormData) {
     }
 
     const parent = await prisma.navigationItem.findFirst({
-      where: {
-        id: parentId,
-        menuId,
-        parentId: null,
-      },
+      where: { id: parentId, menuId, parentId: null },
       select: { id: true },
     });
 
@@ -274,17 +250,13 @@ async function updateNavigationItem(formData: FormData) {
 
 async function deleteNavigationItem(formData: FormData) {
   "use server";
-
   await requireAdmin();
 
   const id = getText(formData.get("id"));
-
   if (!id) redirect(`${PAGE_PATH}?error=item-missing`);
 
   try {
-    await prisma.navigationItem.delete({
-      where: { id },
-    });
+    await prisma.navigationItem.delete({ where: { id } });
   } catch {
     redirect(`${PAGE_PATH}?error=item-delete`);
   }
@@ -295,11 +267,9 @@ async function deleteNavigationItem(formData: FormData) {
 
 async function toggleMenu(formData: FormData) {
   "use server";
-
   await requireAdmin();
 
   const id = getText(formData.get("id"));
-
   const menu = await prisma.navigationMenu.findUnique({
     where: { id },
     select: { isActive: true },
@@ -318,11 +288,9 @@ async function toggleMenu(formData: FormData) {
 
 async function toggleItem(formData: FormData) {
   "use server";
-
   await requireAdmin();
 
   const id = getText(formData.get("id"));
-
   const item = await prisma.navigationItem.findUnique({
     where: { id },
     select: { isVisible: true },
@@ -357,17 +325,14 @@ const successMessages: Record<string, string> = {
   "menu-deleted": "Menu এবং তার অন্তর্ভুক্ত Items মুছে ফেলা হয়েছে।",
   "item-created": "নতুন Navigation Item যোগ হয়েছে।",
   "item-updated": "Navigation Item আপডেট হয়েছে।",
-  "item-deleted": "Navigation Item এবং তার Submenu মুছে ফেলা হয়েছে।",
+  "item-deleted": "Navigation Item মুছে ফেলা হয়েছে।",
   visibility: "Visibility Settings আপডেট হয়েছে।",
 };
 
 export default async function NavigationManagement({
   searchParams,
 }: {
-  searchParams: Promise<{
-    error?: string;
-    success?: string;
-  }>;
+  searchParams: Promise<{ error?: string; success?: string }>;
 }) {
   await requireAdmin();
 
@@ -406,6 +371,7 @@ export default async function NavigationManagement({
   );
 
   const activeMenus = menus.filter((menu) => menu.isActive).length;
+
   const visibleItems = menus.reduce(
     (count, menu) =>
       count +
@@ -423,34 +389,21 @@ export default async function NavigationManagement({
     <AdminShell
       activeGroup="information"
       title="Navigation Management"
-      description="Create, edit, organize and manage website navigation."
+      description="Create and manage website navigation menus and links."
     >
       <main className="navigation">
         <section className="hero">
-          <span className="eyebrow">NAVIGATION CONTROL CENTER</span>
-          <h2>Website Navigation</h2>
+          <span className="eyebrow">INFORMATION / NAVIGATION</span>
+          <h1>Navigation Management</h1>
           <p>
-            Website-এর Menu, Link এবং Submenu তৈরি, সম্পাদনা,
-            সাজানো ও পরিচালনা করুন।
+            Website-এর Menu, Link এবং Submenu তৈরি, সাজানো ও পরিচালনা করুন।
           </p>
 
           <div className="stats">
-            <div>
-              <strong>{menus.length}</strong>
-              <small>Total Menus</small>
-            </div>
-            <div>
-              <strong>{totalItems}</strong>
-              <small>Total Items</small>
-            </div>
-            <div>
-              <strong>{activeMenus}</strong>
-              <small>Active Menus</small>
-            </div>
-            <div>
-              <strong>{visibleItems}</strong>
-              <small>Visible Items</small>
-            </div>
+            <div><strong>{menus.length}</strong><small>Total Menus</small></div>
+            <div><strong>{totalItems}</strong><small>Total Items</small></div>
+            <div><strong>{activeMenus}</strong><small>Active Menus</small></div>
+            <div><strong>{visibleItems}</strong><small>Visible Items</small></div>
           </div>
         </section>
 
@@ -467,22 +420,17 @@ export default async function NavigationManagement({
         )}
 
         <section className="panel">
-          <span className="eyebrow">01 — MENU CREATOR</span>
+          <span className="eyebrow">MENU CREATOR</span>
           <h2>Create Navigation Menu</h2>
 
           <form action={createMenu} className="form-grid">
             <label>
               Menu Name
-              <input
-                name="name"
-                required
-                maxLength={100}
-                placeholder="Main Navigation"
-              />
+              <input name="name" required maxLength={100} placeholder="Main Navigation" />
             </label>
 
             <label>
-              Menu Location / Unique Key
+              Menu Location
               <input
                 name="location"
                 required
@@ -493,20 +441,16 @@ export default async function NavigationManagement({
               <small>প্রতিটি Menu-এর Location আলাদা হতে হবে।</small>
             </label>
 
-            <button className="primary-button" type="submit">
-              Create Menu
-            </button>
+            <button className="primary-button" type="submit">Create Menu</button>
           </form>
         </section>
 
         <section className="panel">
-          <span className="eyebrow">02 — NAVIGATION ITEM</span>
+          <span className="eyebrow">ADD NAVIGATION ITEM</span>
           <h2>Add Menu Link or Submenu</h2>
 
           {menus.length === 0 ? (
-            <div className="empty">
-              প্রথমে একটি Navigation Menu তৈরি করুন।
-            </div>
+            <div className="empty">প্রথমে একটি Navigation Menu তৈরি করুন।</div>
           ) : (
             <form action={createNavigationItem} className="form-grid">
               <label>
@@ -523,25 +467,16 @@ export default async function NavigationManagement({
 
               <label>
                 Link Label
-                <input
-                  name="label"
-                  required
-                  maxLength={100}
-                  placeholder="Home"
-                />
+                <input name="label" required maxLength={100} placeholder="Home" />
               </label>
 
               <label>
                 Link URL
-                <input
-                  name="url"
-                  maxLength={500}
-                  placeholder="/ or https://example.com"
-                />
+                <input name="url" maxLength={500} placeholder="/ or https://example.com" />
               </label>
 
               <label>
-                Parent Item (Optional)
+                Parent Item
                 <select name="parentId" defaultValue="">
                   <option value="">None — Main Menu Item</option>
                   {menus.flatMap((menu) =>
@@ -552,9 +487,6 @@ export default async function NavigationManagement({
                     ))
                   )}
                 </select>
-                <small>
-                  Parent নির্বাচন করলে নতুন Item Submenu হিসেবে যুক্ত হবে।
-                </small>
               </label>
 
               <label>
@@ -567,18 +499,10 @@ export default async function NavigationManagement({
 
               <label>
                 Display Order
-                <input
-                  name="displayOrder"
-                  type="number"
-                  min="0"
-                  max="100000"
-                  defaultValue="0"
-                />
+                <input name="displayOrder" type="number" min="0" max="100000" defaultValue="0" />
               </label>
 
-              <button className="primary-button" type="submit">
-                Add Navigation Item
-              </button>
+              <button className="primary-button" type="submit">Add Navigation Item</button>
             </form>
           )}
         </section>
@@ -586,16 +510,14 @@ export default async function NavigationManagement({
         <section className="panel">
           <div className="section-heading">
             <div>
-              <span className="eyebrow">03 — SAVED NAVIGATION</span>
+              <span className="eyebrow">SAVED NAVIGATION</span>
               <h2>Manage Existing Menus</h2>
             </div>
             <span className="total-count">{menus.length} Menus</span>
           </div>
 
           {menus.length === 0 ? (
-            <div className="empty">
-              এখনো কোনো Navigation Menu তৈরি হয়নি।
-            </div>
+            <div className="empty">এখনো কোনো Navigation Menu তৈরি হয়নি।</div>
           ) : (
             <div className="menu-list">
               {menus.map((menu) => (
@@ -622,54 +544,25 @@ export default async function NavigationManagement({
                       <summary>Edit Menu</summary>
                       <form action={updateMenu} className="edit-form">
                         <input type="hidden" name="id" value={menu.id} />
-
-                        <label>
-                          Menu Name
-                          <input
-                            name="name"
-                            required
-                            maxLength={100}
-                            defaultValue={menu.name}
-                          />
-                        </label>
-
-                        <label>
-                          Menu Location
-                          <input
-                            name="location"
-                            required
-                            maxLength={100}
-                            pattern="[a-zA-Z0-9-]+"
-                            defaultValue={menu.location}
-                          />
-                        </label>
-
-                        <button className="primary-button" type="submit">
-                          Save Menu Changes
-                        </button>
+                        <label>Menu Name<input name="name" required maxLength={100} defaultValue={menu.name} /></label>
+                        <label>Menu Location<input name="location" required maxLength={100} pattern="[a-zA-Z0-9-]+" defaultValue={menu.location} /></label>
+                        <button className="primary-button" type="submit">Save Menu Changes</button>
                       </form>
                     </details>
 
                     <details className="danger-details">
                       <summary>Delete Menu</summary>
-                      <p>
-                        এই Menu মুছলে এর সব Navigation Item এবং Submenu-ও
-                        মুছে যাবে। এই কাজটি ফিরিয়ে আনা যাবে না।
-                      </p>
+                      <p>এই Menu মুছলে এর সব Navigation Item এবং Submenu-ও মুছে যাবে।</p>
                       <form action={deleteMenu}>
                         <input type="hidden" name="id" value={menu.id} />
-                        <button className="danger-button" type="submit">
-                          Confirm Delete Menu
-                        </button>
+                        <button className="danger-button" type="submit">Confirm Delete Menu</button>
                       </form>
                     </details>
                   </div>
 
                   <div className="item-list">
                     {menu.items.length === 0 ? (
-                      <p className="empty-text">
-                        এই Menu-তে এখনো কোনো Item নেই।
-                      </p>
+                      <p className="empty-text">এই Menu-তে কোনো Item নেই।</p>
                     ) : (
                       menu.items.map((item) => (
                         <div className="item" key={item.id}>
@@ -683,7 +576,6 @@ export default async function NavigationManagement({
                             <span className={`visibility ${item.isVisible ? "shown" : "hidden"}`}>
                               {item.isVisible ? "Visible" : "Hidden"}
                             </span>
-
                             <form action={toggleItem}>
                               <input type="hidden" name="id" value={item.id} />
                               <button className="secondary-button" type="submit">
@@ -692,46 +584,22 @@ export default async function NavigationManagement({
                             </form>
                           </div>
 
-                          <details className="edit-details item-edit">
+                          <details className="edit-details wide">
                             <summary>Edit Navigation Item</summary>
-
                             <form action={updateNavigationItem} className="edit-form">
                               <input type="hidden" name="id" value={item.id} />
                               <input type="hidden" name="menuId" value={menu.id} />
 
-                              <label>
-                                Link Label
-                                <input
-                                  name="label"
-                                  required
-                                  maxLength={100}
-                                  defaultValue={item.label}
-                                />
-                              </label>
-
-                              <label>
-                                Link URL
-                                <input
-                                  name="url"
-                                  maxLength={500}
-                                  defaultValue={item.url || ""}
-                                />
-                              </label>
+                              <label>Link Label<input name="label" required maxLength={100} defaultValue={item.label} /></label>
+                              <label>Link URL<input name="url" maxLength={500} defaultValue={item.url || ""} /></label>
 
                               <label>
                                 Parent Item
-                                <select
-                                  name="parentId"
-                                  defaultValue={item.parentId || ""}
-                                >
+                                <select name="parentId" defaultValue={item.parentId || ""}>
                                   <option value="">None — Main Menu Item</option>
-                                  {menu.items
-                                    .filter((parent) => parent.id !== item.id)
-                                    .map((parent) => (
-                                      <option key={parent.id} value={parent.id}>
-                                        {parent.label}
-                                      </option>
-                                    ))}
+                                  {menu.items.filter((parent) => parent.id !== item.id).map((parent) => (
+                                    <option key={parent.id} value={parent.id}>{parent.label}</option>
+                                  ))}
                                 </select>
                               </label>
 
@@ -743,143 +611,75 @@ export default async function NavigationManagement({
                                 </select>
                               </label>
 
-                              <label>
-                                Display Order
-                                <input
-                                  name="displayOrder"
-                                  type="number"
-                                  min="0"
-                                  max="100000"
-                                  defaultValue={item.displayOrder}
-                                />
-                              </label>
-
-                              <button className="primary-button" type="submit">
-                                Save Item Changes
-                              </button>
+                              <label>Display Order<input name="displayOrder" type="number" min="0" max="100000" defaultValue={item.displayOrder} /></label>
+                              <button className="primary-button" type="submit">Save Item Changes</button>
                             </form>
                           </details>
 
-                          <details className="danger-details item-delete">
+                          <details className="danger-details wide">
                             <summary>Delete Item</summary>
-                            <p>
-                              এই Item মুছলে এর অধীনে থাকা Submenu-গুলিও
-                              মুছে যাবে।
-                            </p>
+                            <p>এই Item মুছলে এর অধীনে থাকা Submenu-ও মুছে যেতে পারে।</p>
                             <form action={deleteNavigationItem}>
                               <input type="hidden" name="id" value={item.id} />
-                              <button className="danger-button" type="submit">
-                                Confirm Delete Item
-                              </button>
+                              <button className="danger-button" type="submit">Confirm Delete Item</button>
                             </form>
                           </details>
 
                           {item.children.length > 0 && (
                             <div className="children">
-                              <div className="children-heading">
-                                Submenu Items ({item.children.length})
-                              </div>
-
+                              <strong>Submenu Items ({item.children.length})</strong>
                               {item.children.map((child) => (
                                 <div className="child-card" key={child.id}>
-                                  <div className="child-info">
+                                  <div className="item-info">
                                     <strong>{child.label}</strong>
                                     <small>{child.url || "No URL assigned"}</small>
                                     <small>Display Order: {child.displayOrder}</small>
                                   </div>
 
-                                  <div className="child-actions">
+                                  <div className="item-actions">
                                     <span className={`visibility ${child.isVisible ? "shown" : "hidden"}`}>
                                       {child.isVisible ? "Visible" : "Hidden"}
                                     </span>
-
                                     <form action={toggleItem}>
-                                      <input
-                                        type="hidden"
-                                        name="id"
-                                        value={child.id}
-                                      />
+                                      <input type="hidden" name="id" value={child.id} />
                                       <button className="secondary-button" type="submit">
                                         {child.isVisible ? "Hide" : "Show"}
                                       </button>
                                     </form>
                                   </div>
 
-                                  <details className="edit-details child-edit">
+                                  <details className="edit-details wide">
                                     <summary>Edit Submenu</summary>
                                     <form action={updateNavigationItem} className="edit-form">
                                       <input type="hidden" name="id" value={child.id} />
                                       <input type="hidden" name="menuId" value={menu.id} />
-
-                                      <label>
-                                        Submenu Label
-                                        <input
-                                          name="label"
-                                          required
-                                          maxLength={100}
-                                          defaultValue={child.label}
-                                        />
-                                      </label>
-
-                                      <label>
-                                        Submenu URL
-                                        <input
-                                          name="url"
-                                          maxLength={500}
-                                          defaultValue={child.url || ""}
-                                        />
-                                      </label>
-
+                                      <label>Submenu Label<input name="label" required maxLength={100} defaultValue={child.label} /></label>
+                                      <label>Submenu URL<input name="url" maxLength={500} defaultValue={child.url || ""} /></label>
                                       <label>
                                         Parent Item
                                         <select name="parentId" defaultValue={item.id}>
                                           {menu.items.map((parent) => (
-                                            <option key={parent.id} value={parent.id}>
-                                              {parent.label}
-                                            </option>
+                                            <option key={parent.id} value={parent.id}>{parent.label}</option>
                                           ))}
                                         </select>
                                       </label>
-
                                       <label>
                                         Open Link In
-                                        <select
-                                          name="target"
-                                          defaultValue={child.target || "_self"}
-                                        >
+                                        <select name="target" defaultValue={child.target || "_self"}>
                                           <option value="_self">Same Tab</option>
                                           <option value="_blank">New Tab</option>
                                         </select>
                                       </label>
-
-                                      <label>
-                                        Display Order
-                                        <input
-                                          name="displayOrder"
-                                          type="number"
-                                          min="0"
-                                          max="100000"
-                                          defaultValue={child.displayOrder}
-                                        />
-                                      </label>
-
-                                      <button className="primary-button" type="submit">
-                                        Save Submenu Changes
-                                      </button>
+                                      <label>Display Order<input name="displayOrder" type="number" min="0" max="100000" defaultValue={child.displayOrder} /></label>
+                                      <button className="primary-button" type="submit">Save Submenu Changes</button>
                                     </form>
                                   </details>
 
-                                  <details className="danger-details child-delete">
+                                  <details className="danger-details wide">
                                     <summary>Delete Submenu</summary>
                                     <form action={deleteNavigationItem}>
-                                      <input
-                                        type="hidden"
-                                        name="id"
-                                        value={child.id}
-                                      />
-                                      <button className="danger-button" type="submit">
-                                        Confirm Delete Submenu
-                                      </button>
+                                      <input type="hidden" name="id" value={child.id} />
+                                      <button className="danger-button" type="submit">Confirm Delete Submenu</button>
                                     </form>
                                   </details>
                                 </div>
@@ -904,403 +704,68 @@ export default async function NavigationManagement({
       </main>
 
       <style>{`
-        .navigation {
-          max-width: 1000px;
-          margin: 0 auto;
-          padding-bottom: 25px;
-          color: #eaf4ff;
-        }
-
-        .hero, .panel {
-          padding: 20px;
-          margin-bottom: 18px;
-          border: 1px solid #243951;
-          border-radius: 17px;
-          background: #0d1c30;
-        }
-
-        .hero {
-          background: linear-gradient(125deg,#102943,#0b182b);
-        }
-
-        .eyebrow {
-          color: #22d3ee;
-          font-size: 10px;
-          font-weight: 800;
-          letter-spacing: 1.4px;
-        }
-
-        h2 {
-          margin: 9px 0 14px;
-          font-size: 19px;
-        }
-
-        .hero p {
-          color: #91a8c2;
-          font-size: 12px;
-          line-height: 1.7;
-        }
-
-        .stats {
-          display: grid;
-          grid-template-columns: repeat(4,minmax(0,1fr));
-          gap: 9px;
-          margin-top: 18px;
-        }
-
-        .stats div {
-          display: grid;
-          gap: 5px;
-          padding: 12px;
-          border: 1px solid #29445d;
-          border-radius: 11px;
-          background: #09182a;
-        }
-
-        .stats strong {
-          color: #22d3ee;
-          font-size: 21px;
-        }
-
-        .stats small {
-          color: #91a8c2;
-          font-size: 10px;
-        }
-
-        .form-grid, .edit-form {
-          display: grid;
-          gap: 13px;
-          margin-top: 16px;
-        }
-
-        label {
-          display: grid;
-          gap: 7px;
-          color: #b7c8dc;
-          font-size: 12px;
-        }
-
-        input, select {
-          box-sizing: border-box;
-          width: 100%;
-          min-height: 43px;
-          padding: 12px;
-          border: 1px solid #304761;
-          border-radius: 10px;
-          outline: none;
-          background: #081629;
-          color: #edf5ff;
-          font: inherit;
-          font-size: 13px;
-        }
-
-        input:focus, select:focus {
-          border-color: #22d3ee;
-        }
-
-        label small {
-          color: #8199b4;
-          font-size: 10px;
-          line-height: 1.6;
-        }
-
-        button {
-          min-height: 40px;
-          padding: 0 13px;
-          border-radius: 9px;
-          font: inherit;
-          font-size: 11px;
-          font-weight: 800;
-          cursor: pointer;
-        }
-
-        .primary-button {
-          min-height: 45px;
-          border: 0;
-          background: linear-gradient(110deg,#70e8dc,#75a8ff);
-          color: #061526;
-        }
-
-        .secondary-button {
-          border: 1px solid #35516d;
-          background: #132b44;
-          color: #b9d6ef;
-        }
-
-        .notice {
-          padding: 13px;
-          margin-bottom: 15px;
-          border-radius: 10px;
-          font-size: 12px;
-          line-height: 1.6;
-        }
-
-        .error {
-          color: #ffb3bd;
-          background: #4b1e2a;
-          border: 1px solid #8c4554;
-        }
-
-        .success {
-          color: #8af0c9;
-          background: #10372f;
-          border: 1px solid #286b5b;
-        }
-
-        .empty {
-          padding: 17px;
-          border: 1px dashed #38516a;
-          border-radius: 12px;
-          color: #91a8c2;
-          font-size: 12px;
-          text-align: center;
-        }
-
-        .section-heading {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 12px;
-        }
-
-        .total-count {
-          padding: 7px 10px;
-          border-radius: 20px;
-          background: #123448;
-          color: #8be7f4;
-          font-size: 10px;
-          white-space: nowrap;
-        }
-
-        .menu-list {
-          display: grid;
-          gap: 14px;
-          margin-top: 15px;
-        }
-
-        .menu-card {
-          padding: 15px;
-          border: 1px solid #29445d;
-          border-radius: 13px;
-          background: #09182a;
-        }
-
-        .menu-heading {
-          display: flex;
-          justify-content: space-between;
-          gap: 10px;
-        }
-
-        .menu-heading h3 {
-          margin: 0 0 6px;
-          font-size: 15px;
-        }
-
-        .menu-heading p {
-          margin: 0;
-          color: #91a8c2;
-          font-size: 11px;
-          overflow-wrap: anywhere;
-        }
-
-        .status, .visibility {
-          height: fit-content;
-          padding: 6px 9px;
-          border-radius: 20px;
-          font-size: 10px;
-          white-space: nowrap;
-        }
-
-        .active, .shown {
-          color: #8af0c9;
-          background: #10372f;
-        }
-
-        .inactive, .hidden {
-          color: #f4d58a;
-          background: #493b20;
-        }
-
-        .menu-actions {
-          display: flex;
-          flex-wrap: wrap;
-          align-items: flex-start;
-          gap: 9px;
-          margin-top: 13px;
-        }
-
-        .menu-actions form {
-          margin: 0;
-        }
-
-        .edit-details, .danger-details {
-          border: 1px solid #29445d;
-          border-radius: 9px;
-          background: #0d2035;
-        }
-
-        .edit-details summary, .danger-details summary {
-          padding: 10px 12px;
-          color: #8be7f4;
-          font-size: 11px;
-          font-weight: 800;
-          cursor: pointer;
-        }
-
-        .edit-form {
-          padding: 0 12px 13px;
-        }
-
-        .danger-details {
-          border-color: #74404c;
-          background: #281b29;
-        }
-
-        .danger-details summary {
-          color: #ffabb8;
-        }
-
-        .danger-details p {
-          padding: 0 12px;
-          color: #c99ba5;
-          font-size: 10px;
-          line-height: 1.6;
-        }
-
-        .danger-details form {
-          padding: 0 12px 12px;
-          margin: 0;
-        }
-
-        .danger-button {
-          width: 100%;
-          border: 1px solid #8c4554;
-          background: #4b1e2a;
-          color: #ffb3bd;
-        }
-
-        .item-list {
-          display: grid;
-          gap: 11px;
-          margin-top: 15px;
-        }
-
-        .item {
-          display: grid;
-          grid-template-columns: minmax(0,1fr) auto;
-          gap: 10px;
-          padding: 12px;
-          border: 1px solid #29445d;
-          border-radius: 10px;
-          background: #0d2036;
-        }
-
-        .item-info, .child-info {
-          display: grid;
-          gap: 5px;
-          min-width: 0;
-        }
-
-        .item-info strong, .child-info strong {
-          color: #eaf4ff;
-          font-size: 12px;
-          overflow-wrap: anywhere;
-        }
-
-        .item-info small, .child-info small {
-          color: #91a8c2;
-          font-size: 10px;
-          overflow-wrap: anywhere;
-        }
-
-        .item-actions, .child-actions {
-          display: grid;
-          justify-items: end;
-          align-content: start;
-          gap: 8px;
-        }
-
-        .item-edit, .item-delete {
-          grid-column: 1 / -1;
-        }
-
-        .children {
-          grid-column: 1 / -1;
-          display: grid;
-          gap: 9px;
-          padding: 12px;
-          border-left: 2px solid #22d3ee;
-          border-radius: 0 10px 10px 0;
-          background: #09182a;
-        }
-
-        .children-heading {
-          color: #22d3ee;
-          font-size: 10px;
-          font-weight: 800;
-          letter-spacing: .5px;
-        }
-
-        .child-card {
-          display: grid;
-          grid-template-columns: minmax(0,1fr) auto;
-          gap: 9px;
-          padding: 11px;
-          border: 1px solid #29445d;
-          border-radius: 9px;
-          background: #0d2036;
-        }
-
-        .child-edit, .child-delete {
-          grid-column: 1 / -1;
-        }
-
-        .footnote {
-          padding: 12px 4px;
-          color: #8199b4;
-          font-size: 10px;
-          line-height: 1.7;
-        }
-
-        @media(max-width:560px) {
-          .hero, .panel {
-            padding: 16px;
-          }
-
-          .stats {
-            grid-template-columns: repeat(2,minmax(0,1fr));
-          }
-
-          .section-heading {
-            align-items: flex-start;
-          }
-
-          .item, .child-card {
-            grid-template-columns: minmax(0,1fr);
-          }
-
-          .item-actions, .child-actions {
-            justify-items: start;
-            grid-template-columns: auto auto;
-            align-items: center;
-          }
-
-          .menu-actions {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-          }
-
-          .menu-actions > * {
-            min-width: 0;
-          }
-
-          .menu-actions > form button {
-            width: 100%;
-          }
-
-          .menu-actions .danger-details {
-            grid-column: 1 / -1;
-          }
+        .navigation{max-width:1000px;margin:auto;padding-bottom:25px;color:#eaf4ff}
+        .hero,.panel{padding:20px;margin-bottom:18px;border:1px solid #243951;border-radius:17px;background:#0d1c30}
+        .hero{background:linear-gradient(125deg,#102943,#0b182b)}
+        .eyebrow{color:#22d3ee;font-size:10px;font-weight:800;letter-spacing:1.4px}
+        h1{margin:9px 0;font-size:25px}
+        h2{margin:9px 0 14px;font-size:19px}
+        .hero p{color:#91a8c2;font-size:12px;line-height:1.7}
+        .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:18px}
+        .stats div{display:grid;gap:5px;padding:12px;border:1px solid #29445d;border-radius:11px;background:#09182a}
+        .stats strong{color:#22d3ee;font-size:21px}
+        .stats small{color:#91a8c2;font-size:10px}
+        .form-grid,.edit-form{display:grid;gap:13px;margin-top:16px}
+        label{display:grid;gap:7px;color:#b7c8dc;font-size:12px}
+        input,select{box-sizing:border-box;width:100%;min-height:43px;padding:12px;border:1px solid #304761;border-radius:10px;outline:none;background:#081629;color:#edf5ff;font:inherit;font-size:13px}
+        input:focus,select:focus{border-color:#22d3ee}
+        label small{color:#8199b4;font-size:10px}
+        button{min-height:40px;padding:0 13px;border-radius:9px;font:inherit;font-size:11px;font-weight:800;cursor:pointer}
+        .primary-button{min-height:45px;border:0;background:linear-gradient(110deg,#70e8dc,#75a8ff);color:#061526}
+        .secondary-button{border:1px solid #35516d;background:#132b44;color:#b9d6ef}
+        .notice{padding:13px;margin-bottom:15px;border-radius:10px;font-size:12px;line-height:1.6}
+        .error{color:#ffb3bd;background:#4b1e2a;border:1px solid #8c4554}
+        .success{color:#8af0c9;background:#10372f;border:1px solid #286b5b}
+        .empty{padding:17px;border:1px dashed #38516a;border-radius:12px;color:#91a8c2;font-size:12px;text-align:center}
+        .section-heading,.menu-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}
+        .total-count{padding:7px 10px;border-radius:20px;background:#123448;color:#8be7f4;font-size:10px}
+        .menu-list{display:grid;gap:14px;margin-top:15px}
+        .menu-card{padding:15px;border:1px solid #29445d;border-radius:13px;background:#09182a}
+        .menu-heading h3{margin:0 0 6px;font-size:15px}
+        .menu-heading p{margin:0;color:#91a8c2;font-size:11px;overflow-wrap:anywhere}
+        .status,.visibility{height:fit-content;padding:6px 9px;border-radius:20px;font-size:10px;white-space:nowrap}
+        .active,.shown{color:#8af0c9;background:#10372f}
+        .inactive,.hidden{color:#f4d58a;background:#493b20}
+        .menu-actions{display:flex;flex-wrap:wrap;align-items:flex-start;gap:9px;margin-top:13px}
+        .menu-actions form{margin:0}
+        .edit-details,.danger-details{border:1px solid #29445d;border-radius:9px;background:#0d2035}
+        .edit-details summary,.danger-details summary{padding:10px 12px;color:#8be7f4;font-size:11px;font-weight:800;cursor:pointer}
+        .edit-form{padding:0 12px 13px}
+        .danger-details{border-color:#74404c;background:#281b29}
+        .danger-details summary{color:#ffabb8}
+        .danger-details p{padding:0 12px;color:#c99ba5;font-size:10px;line-height:1.6}
+        .danger-details form{padding:0 12px 12px;margin:0}
+        .danger-button{width:100%;border:1px solid #8c4554;background:#4b1e2a;color:#ffb3bd}
+        .item-list{display:grid;gap:11px;margin-top:15px}
+        .item,.child-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:12px;border:1px solid #29445d;border-radius:10px;background:#0d2036}
+        .item-info{display:grid;gap:5px;min-width:0}
+        .item-info strong{color:#eaf4ff;font-size:12px;overflow-wrap:anywhere}
+        .item-info small{color:#91a8c2;font-size:10px;overflow-wrap:anywhere}
+        .item-actions{display:grid;justify-items:end;align-content:start;gap:8px}
+        .wide{grid-column:1/-1}
+        .children{grid-column:1/-1;display:grid;gap:9px;padding:12px;border-left:2px solid #22d3ee;border-radius:0 10px 10px 0;background:#09182a}
+        .children>strong{color:#22d3ee;font-size:10px}
+        .child-card{background:#0d2036}
+        .footnote{padding:12px 4px;color:#8199b4;font-size:10px;line-height:1.7}
+        @media(max-width:560px){
+          .hero,.panel{padding:16px}
+          .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+          .section-heading{align-items:flex-start}
+          .item,.child-card{grid-template-columns:minmax(0,1fr)}
+          .item-actions{justify-items:start;grid-template-columns:auto auto;align-items:center}
+          .menu-actions{display:grid;grid-template-columns:1fr 1fr}
+          .menu-actions>form button{width:100%}
+          .menu-actions .danger-details{grid-column:1/-1}
         }
       `}</style>
     </AdminShell>
