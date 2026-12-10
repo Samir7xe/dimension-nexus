@@ -1,10 +1,22 @@
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { prisma } from "../../../../lib/prisma";
+import { getAdminSession } from "@/lib/admin-auth";
 import AdminShell from "../../admin-shell";
+
+async function requireAdmin() {
+  const session = await getAdminSession();
+
+  if (!session) {
+    redirect("/creator-room-7f3c");
+  }
+}
 
 async function saveAppearance(formData: FormData) {
   "use server";
+
+  await requireAdmin();
 
   const fields = [
     { key: "siteName", group: "appearance" },
@@ -16,6 +28,10 @@ async function saveAppearance(formData: FormData) {
 
   for (const field of fields) {
     const value = String(formData.get(field.key) ?? "").trim();
+
+    if (value.length > 2000) {
+      throw new Error("Appearance setting is too long.");
+    }
 
     await prisma.siteSetting.upsert({
       where: { key: field.key },
@@ -29,6 +45,8 @@ async function saveAppearance(formData: FormData) {
 }
 
 export default async function AppearancePage() {
+  await requireAdmin();
+
   const settings = await prisma.siteSetting.findMany({
     where: { group: "appearance" },
   });
