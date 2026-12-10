@@ -1,8 +1,9 @@
+
 import { cookies } from "next/headers";
 import { createHmac, timingSafeEqual } from "crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import AdminShell from "../../../admin-shell";
+import AdminShell from "../../admin-shell";
 import { prisma } from "@/lib/prisma";
 
 const COOKIE = "dimension_admin_session";
@@ -317,9 +318,7 @@ export default async function NavigationManagement({
                 pattern="[a-zA-Z0-9-]+"
                 placeholder="e.g. main-header"
               />
-              <small>
-                এটি প্রতিটি Menu-এর জন্য আলাদা হতে হবে।
-              </small>
+              <small>এটি প্রতিটি Menu-এর জন্য আলাদা হতে হবে।</small>
             </label>
 
             <button type="submit">+ Create Menu</button>
@@ -724,4 +723,13 @@ export default async function NavigationManagement({
           .stats { gap: 6px; }
           .stats div { padding: 9px; }
           .item { grid-template-columns: minmax(0,1fr); }
-          .item-actions 
+          .item-actions {
+            justify-items: start;
+            grid-template-columns: auto 1fr;
+            align-items: center;
+          }
+        }
+      `}</style>
+    </AdminShell>
+  );
+}
