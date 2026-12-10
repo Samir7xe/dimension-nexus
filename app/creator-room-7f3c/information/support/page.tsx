@@ -22,7 +22,7 @@ function safeStatus(value: string) {
   return VALID_STATUSES.includes(value as (typeof VALID_STATUSES)[number]);
 }
 
-export async function updateSupportMessage(formData: FormData) {
+async function updateSupportMessage(formData: FormData) {
   "use server";
   await requireAdmin();
 
@@ -54,7 +54,7 @@ export async function updateSupportMessage(formData: FormData) {
   redirect(`${SUPPORT_PATH}?success=updated`);
 }
 
-export async function deleteSupportMessage(formData: FormData) {
+async function deleteSupportMessage(formData: FormData) {
   "use server";
   await requireAdmin();
 
