@@ -14,59 +14,39 @@ async function requireAdmin() {
   }
 }
 
-async function createBackupRecord(formData: FormData) {
-  "use server";
-
-  await requireAdmin();
-
-  const fileName = String(formData.get("fileName") || "").trim();
-  const backupType = String(formData.get("backupType") || "").trim();
-
-  if (!fileName || fileName.length > 120) {
-    throw new Error("Backup name must be between 1 and 120 characters.");
-  }
-
-  if (!["DATABASE", "MEDIA", "FULL"].includes(backupType)) {
-    throw new Error("Invalid backup type.");
-  }
-
-  await prisma.backupRecord.create({
-    data: {
-      fileName,
-      backupType,
-      status: "PENDING",
-    },
+function formatDate(date: Date) {
+  return date.toLocaleString("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Kolkata",
   });
-
-  redirect("/creator-room-7f3c/settings/backup");
 }
 
-async function updateBackupStatus(formData: FormData) {
-  "use server";
+function formatFileSize(size: bigint | null) {
+  if (size === null || size === undefined) return "—";
 
-  await requireAdmin();
+  const bytes = Number(size);
 
-  const id = String(formData.get("id") || "").trim();
-  const status = String(formData.get("status") || "").trim();
-
-  if (
-    !id ||
-    !["PENDING", "RUNNING", "COMPLETED", "FAILED"].includes(status)
-  ) {
-    throw new Error("Invalid backup update.");
+  if (!Number.isFinite(bytes) || bytes < 0) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
   }
 
-  await prisma.backupRecord.updateMany({
-    where: { id },
-    data: {
-      status: status as "PENDING" | "RUNNING" | "COMPLETED" | "FAILED",
-      ...(status === "COMPLETED"
-        ? { completedAt: new Date() }
-        : {}),
-    },
-  });
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
-  redirect("/creator-room-7f3c/settings/backup");
+function statusStyle(status: string) {
+  switch (status) {
+    case "COMPLETED":
+      return "border-emerald-700/60 bg-emerald-950/40 text-emerald-300";
+    case "FAILED":
+      return "border-red-700/60 bg-red-950/40 text-red-300";
+    case "RUNNING":
+      return "border-amber-700/60 bg-amber-950/40 text-amber-300";
+    default:
+      return "border-slate-700 bg-slate-800 text-slate-300";
+  }
 }
 
 export default async function BackupPage() {
@@ -79,173 +59,226 @@ export default async function BackupPage() {
         take: 100,
       }),
       prisma.backupRecord.count(),
-      prisma.backupRecord.count({ where: { status: "COMPLETED" } }),
-      prisma.backupRecord.count({ where: { status: "PENDING" } }),
-      prisma.backupRecord.count({ where: { status: "RUNNING" } }),
-      prisma.backupRecord.count({ where: { status: "FAILED" } }),
+      prisma.backupRecord.count({
+        where: { status: "COMPLETED" },
+      }),
+      prisma.backupRecord.count({
+        where: { status: "PENDING" },
+      }),
+      prisma.backupRecord.count({
+        where: { status: "RUNNING" },
+      }),
+      prisma.backupRecord.count({
+        where: { status: "FAILED" },
+      }),
     ]);
+
+  const stats = [
+    { label: "Total Records", value: total },
+    { label: "Completed", value: completed },
+    { label: "Pending", value: pending },
+    { label: "Running", value: running },
+    { label: "Failed", value: failed },
+  ];
 
   return (
     <AdminShell
       activeGroup="settings"
       title="Backup & Restore"
-      description="Backup record management and recovery overview."
+      description="Database export, backup history and recovery information."
     >
-      <main className="space-y-5">
-        <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-          {[
-            ["Total Records", total],
-            ["Completed", completed],
-            ["Pending", pending],
-            ["Running", running],
-            ["Failed", failed],
-          ].map(([label, value]) => (
-            <div
-              key={String(label)}
+      <main className="space-y-6">
+        <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+          {stats.map((item) => (
+            <article
+              key={item.label}
               className="rounded-2xl border border-cyan-900/50 bg-slate-900 p-4"
             >
-              <p className="text-xs text-slate-400">{label}</p>
-              <p className="mt-2 text-2xl font-bold text-cyan-300">
-                {value}
+              <p className="text-xs font-medium text-slate-400">
+                {item.label}
               </p>
-            </div>
+              <p className="mt-2 text-2xl font-bold text-cyan-300">
+                {item.value}
+              </p>
+            </article>
           ))}
         </section>
 
-        <section className="rounded-2xl border border-cyan-900/50 bg-slate-900 p-5">
-          <h2 className="text-lg font-semibold text-white">
-            Register Backup Job
-          </h2>
+        <section className="overflow-hidden rounded-2xl border border-cyan-800/50 bg-slate-900">
+          <div className="border-b border-slate-800 p-5">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-cyan-950 text-xl text-cyan-300">
+                <span aria-hidden="true">DB</span>
+              </div>
 
-          <p className="mt-2 text-sm leading-6 text-slate-400">
-            এখানে backup record তৈরি হবে। এটি নিজে থেকে database
-            বা media files কপি করবে না।
-          </p>
+              <div>
+                <h2 className="text-lg font-semibold text-white">
+                  Database JSON Backup
+                </h2>
+                <p className="mt-1 text-xs text-slate-400">
+                  Export your application database data.
+                </p>
+              </div>
+            </div>
+          </div>
 
-          <form action={createBackupRecord} className="mt-4 space-y-3">
-            <input
-              name="fileName"
-              required
-              maxLength={120}
-              placeholder="Backup name or file name"
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white"
-            />
+          <div className="space-y-4 p-5">
+            <div>
+              <p className="text-sm leading-6 text-slate-300">
+                Dimension Nexus-এর গুরুত্বপূর্ণ database records একটি
+                JSON ফাইলে export করতে পারবেন। Export তৈরি হলে
+                সেটি আপনার ডিভাইসে download হবে এবং Backup History-তে
+                একটি record সংরক্ষিত হবে।
+              </p>
+            </div>
 
-            <select
-              name="backupType"
-              required
-              defaultValue="DATABASE"
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white"
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+                <p className="text-xs font-medium text-slate-400">
+                  Export format
+                </p>
+                <p className="mt-1 font-semibold text-white">JSON</p>
+              </div>
+
+              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+                <p className="text-xs font-medium text-slate-400">
+                  Export protection
+                </p>
+                <p className="mt-1 font-semibold text-emerald-300">
+                  Admin authentication
+                </p>
+              </div>
+            </div>
+
+            <a
+              href="/api/admin/backup"
+              className="flex min-h-12 w-full items-center justify-center rounded-xl bg-cyan-500 px-5 py-3 text-center text-sm font-bold text-slate-950 transition hover:bg-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-300 focus:ring-offset-2 focus:ring-offset-slate-900"
             >
-              <option value="DATABASE">Database Backup</option>
-              <option value="MEDIA">Media Backup</option>
-              <option value="FULL">Full Backup</option>
-            </select>
+              Download Database Backup
+            </a>
 
-            <button
-              type="submit"
-              className="w-full rounded-xl bg-cyan-500 p-3 font-semibold text-slate-950"
-            >
-              Create Backup Record
-            </button>
-          </form>
+            <p className="text-xs leading-5 text-slate-400">
+              Backup তৈরি করতে কিছুটা সময় লাগতে পারে। Download
+              চলাকালীন পেজ বন্ধ করবেন না।
+            </p>
+          </div>
         </section>
 
         <section className="space-y-3">
-          <h2 className="text-lg font-semibold text-white">
-            Backup History
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-semibold text-white">
+                Backup History
+              </h2>
+              <p className="mt-1 text-xs text-slate-400">
+                সর্বশেষ ১০০টি backup record
+              </p>
+            </div>
+
+            <span className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-300">
+              {total} Records
+            </span>
+          </div>
 
           {records.length === 0 ? (
-            <div className="rounded-2xl border border-slate-800 bg-slate-900 p-7 text-center text-slate-400">
-              No backup records found.
+            <div className="rounded-2xl border border-slate-800 bg-slate-900 p-7 text-center">
+              <p className="font-medium text-white">
+                No backup records yet
+              </p>
+              <p className="mt-2 text-sm text-slate-400">
+                প্রথম Database Backup তৈরি করলে এখানে তার তথ্য
+                দেখা যাবে।
+              </p>
             </div>
           ) : (
-            records.map((record) => (
-              <article
-                key={record.id}
-                className="rounded-2xl border border-slate-800 bg-slate-900 p-4"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <h3 className="break-all font-semibold text-white">
-                      {record.fileName || "Unnamed Backup"}
-                    </h3>
+            <div className="space-y-3">
+              {records.map((record) => (
+                <article
+                  key={record.id}
+                  className="rounded-2xl border border-slate-800 bg-slate-900 p-4"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <h3 className="break-all text-sm font-semibold text-white">
+                        {record.fileName || "Unnamed Backup"}
+                      </h3>
 
-                    <p className="mt-1 text-xs text-cyan-300">
-                      Type: {record.backupType}
-                    </p>
-
-                    <p className="mt-1 text-xs text-slate-500">
-                      Created:{" "}
-                      {record.createdAt.toLocaleString("en-IN", {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                        timeZone: "Asia/Kolkata",
-                      })}
-                    </p>
-
-                    {record.completedAt && (
-                      <p className="mt-1 text-xs text-slate-500">
-                        Completed:{" "}
-                        {record.completedAt.toLocaleString("en-IN", {
-                          dateStyle: "medium",
-                          timeStyle: "short",
-                          timeZone: "Asia/Kolkata",
-                        })}
+                      <p className="mt-2 text-xs text-cyan-300">
+                        Type: {record.backupType}
                       </p>
-                    )}
 
-                    {record.errorMessage && (
-                      <p className="mt-2 break-words text-xs text-red-400">
-                        {record.errorMessage}
+                      <p className="mt-1 text-xs text-slate-400">
+                        Created: {formatDate(record.createdAt)}
                       </p>
-                    )}
+
+                      {record.completedAt && (
+                        <p className="mt-1 text-xs text-slate-400">
+                          Completed: {formatDate(record.completedAt)}
+                        </p>
+                      )}
+                    </div>
+
+                    <span
+                      className={`rounded-full border px-3 py-1 text-xs font-semibold ${statusStyle(record.status)}`}
+                    >
+                      {record.status}
+                    </span>
                   </div>
 
-                  <span className="rounded-full border border-cyan-900 px-3 py-1 text-xs text-cyan-300">
-                    {record.status}
-                  </span>
-                </div>
+                  <div className="mt-4 grid gap-3 border-t border-slate-800 pt-3 sm:grid-cols-2">
+                    <div>
+                      <p className="text-xs text-slate-500">
+                        File Size
+                      </p>
+                      <p className="mt-1 text-sm text-slate-200">
+                        {formatFileSize(record.fileSize)}
+                      </p>
+                    </div>
 
-                <form
-                  action={updateBackupStatus}
-                  className="mt-4 flex flex-wrap gap-2"
-                >
-                  <input type="hidden" name="id" value={record.id} />
+                    <div>
+                      <p className="text-xs text-slate-500">
+                        Checksum
+                      </p>
+                      <p className="mt-1 break-all font-mono text-xs text-slate-300">
+                        {record.checksum || "Not available"}
+                      </p>
+                    </div>
+                  </div>
 
-                  <select
-                    name="status"
-                    defaultValue={record.status}
-                    className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 p-2 text-sm text-white"
-                  >
-                    <option value="PENDING">Pending</option>
-                    <option value="RUNNING">Running</option>
-                    <option value="COMPLETED">Completed</option>
-                    <option value="FAILED">Failed</option>
-                  </select>
-
-                  <button
-                    type="submit"
-                    className="rounded-lg bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950"
-                  >
-                    Update Status
-                  </button>
-                </form>
-              </article>
-            ))
+                  {record.errorMessage && (
+                    <p className="mt-3 break-words rounded-lg bg-red-950/30 p-3 text-xs text-red-300">
+                      {record.errorMessage}
+                    </p>
+                  )}
+                </article>
+              ))}
+            </div>
           )}
         </section>
 
-        <section className="rounded-2xl border border-amber-800/50 bg-amber-950/20 p-4">
-          <h3 className="font-semibold text-amber-300">
-            Restore Protection
-          </h3>
-          <p className="mt-2 text-sm leading-6 text-slate-300">
-            প্রকৃত backup file তৈরি, storage verification এবং
-            নিরাপদ restore ব্যবস্থা এখনো সংযুক্ত হয়নি। তাই এই পেজ
-            থেকে কোনো database restore করা সম্ভব নয়।
-          </p>
+        <section className="rounded-2xl border border-amber-800/50 bg-amber-950/20 p-5">
+          <h2 className="font-semibold text-amber-300">
+            Backup & Restore Limitations
+          </h2>
+
+          <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-6 text-slate-300">
+            <li>
+              Uploaded media files-এর binary data এই JSON export-এ
+              অন্তর্ভুক্ত নয়। শুধু database metadata এবং URLs
+              export করা হয়।
+            </li>
+            <li>
+              Admin password hashes এবং session secrets নিরাপত্তার
+              জন্য export থেকে বাদ রাখা হয়েছে।
+            </li>
+            <li>
+              এটি database data export; সম্পূর্ণ PostgreSQL physical
+              backup নয়।
+            </li>
+            <li>
+              Automated restore functionality এখনো যুক্ত করা হয়নি।
+            </li>
+          </ul>
         </section>
       </main>
     </AdminShell>
