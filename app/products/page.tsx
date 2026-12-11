@@ -2,19 +2,199 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
+
+const STORAGE_BUCKET = "product-media";
+
+function isValidStorageKey(value: string) {
+  return /^(image|video)\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.[a-z0-9]{1,10}$/i.test(
+    value
+  );
+}
+
+function isSafeHttpUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+async function createSignedReadUrl(storageKey: string) {
+  const baseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, "");
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!baseUrl || !serviceKey || !isValidStorageKey(storageKey)) {
+    return null;
+  }
+
+  try {
+    const encodedPath = storageKey
+      .split("/")
+      .map((segment) => encodeURIComponent(segment))
+      .join("/");
+
+    const endpoint =
+      `${baseUrl}/storage/v1/object/sign/${STORAGE_BUCKET}/${encodedPath}`;
+
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        expiresIn: 3600,
+      }),
+      cache: "no-store",
+    });
+
+    if (!response.ok) {
+      console.error(
+        "Product listing signed URL failed:",
+        response.status
+      );
+      return null;
+    }
+
+    const result = await response.json();
+
+    const signedPath =
+      typeof result.signedURL === "string"
+        ? result.signedURL
+        : typeof result.signedUrl === "string"
+          ? result.signedUrl
+          : "";
+
+    if (!signedPath) {
+      return null;
+    }
+
+    if (isSafeHttpUrl(signedPath)) {
+      return signedPath;
+    }
+
+    if (signedPath.startsWith("/storage/v1/")) {
+      return `${baseUrl}${signedPath}`;
+    }
+
+    if (signedPath.startsWith("/")) {
+      return `${baseUrl}/storage/v1${signedPath}`;
+    }
+
+    return null;
+  } catch (error) {
+    console.error("Product listing media signing error:", error);
+    return null;
+  }
+}
+
+async function getProductLogoUrl(
+  logo: {
+    fileUrl: string;
+    storageKey: string | null;
+    folder: string | null;
+  } | null
+) {
+  if (!logo) return null;
+
+  if (
+    logo.folder === STORAGE_BUCKET &&
+    logo.storageKey
+  ) {
+    const signedUrl = await createSignedReadUrl(logo.storageKey);
+
+    if (signedUrl) {
+      return signedUrl;
+    }
+
+    return null;
+  }
+
+  if (isSafeHttpUrl(logo.fileUrl)) {
+    return logo.fileUrl;
+  }
+
+  return null;
+}
+
+function getProductSummary(
+  shortDescription: string | null,
+  description: string | null
+) {
+  if (shortDescription?.trim()) {
+    return shortDescription.trim();
+  }
+
+  if (description?.trim()) {
+    try {
+      const parsed = JSON.parse(description);
+
+      if (
+        parsed &&
+        typeof parsed === "object" &&
+        parsed.format === "dimension-nexus-description-v1"
+      ) {
+        return "Explore this product and discover its features.";
+      }
+    } catch {
+      // Legacy plain-text description.
+    }
+
+    return description.trim();
+  }
+
+  return "Explore this product and discover its features.";
+}
 
 export default async function ProductsPage() {
   const products = await prisma.product.findMany({
     where: {
-      status: "PUBLISHED",
+      publishStatus: "published",
       isVisible: true,
     },
-    orderBy: {
-      createdAt: "desc",
+    include: {
+      logo: {
+        select: {
+          fileUrl: true,
+          storageKey: true,
+          folder: true,
+          altText: true,
+        },
+      },
+      category: {
+        select: {
+          name: true,
+        },
+      },
     },
+    orderBy: [
+      {
+        displayOrder: "asc",
+      },
+      {
+        priority: "desc",
+      },
+      {
+        createdAt: "desc",
+      },
+    ],
   });
+
+  const productsWithMedia = await Promise.all(
+    products.map(async (product) => ({
+      ...product,
+      logoUrl: await getProductLogoUrl(product.logo),
+      summary: getProductSummary(
+        product.shortDescription,
+        product.description
+      ),
+    }))
+  );
 
   return (
     <main id="dn-products-page">
@@ -82,6 +262,7 @@ export default async function ProductsPage() {
           align-items: center;
           gap: 15px;
           margin-bottom: 20px;
+          min-width: 0;
         }
 
         .dn-logo {
@@ -95,12 +276,17 @@ export default async function ProductsPage() {
           overflow: hidden;
           flex-shrink: 0;
           font-size: 24px;
+          color: #22d3ee;
         }
 
         .dn-logo img {
           width: 100%;
           height: 100%;
           object-fit: cover;
+        }
+
+        .dn-product-heading {
+          min-width: 0;
         }
 
         .dn-card h2 {
@@ -206,39 +392,50 @@ export default async function ProductsPage() {
           <h1>
             Explore <span>Our Products</span>
           </h1>
+
           <p>
             Discover our collection of products, tools and digital experiences.
           </p>
         </header>
 
-        {products.length > 0 ? (
+        {productsWithMedia.length > 0 ? (
           <section className="dn-grid">
-            {products.map((product) => (
+            {productsWithMedia.map((product) => (
               <article className="dn-card" key={product.id}>
                 <div className="dn-card-top">
                   <div className="dn-logo">
-                    {product.logo ? (
-                      <img src={product.logo} alt={product.name} />
+                    {product.logoUrl ? (
+                      <img
+                        src={product.logoUrl}
+                        alt={
+                          product.logo?.altText ||
+                          product.name
+                        }
+                        loading="lazy"
+                      />
                     ) : (
                       "✦"
                     )}
                   </div>
 
-                  <div>
+                  <div className="dn-product-heading">
                     <h2>{product.name}</h2>
+
                     <div className="dn-category">
-                      {product.category || product.type || "Product"}
+                      {product.category?.name ||
+                        product.type.replace(/_/g, " ") ||
+                        "Product"}
                     </div>
                   </div>
                 </div>
 
                 <p className="dn-description">
-                  {product.shortDescription ||
-                    product.description ||
-                    "Explore this product and discover its features."}
+                  {product.summary}
                 </p>
 
-                <span className="dn-status">● Published</span>
+                <span className="dn-status">
+                  ● Published
+                </span>
 
                 <div className="dn-actions">
                   <Link
@@ -254,6 +451,7 @@ export default async function ProductsPage() {
         ) : (
           <div className="dn-empty">
             <h2>No Products Available Yet</h2>
+
             <p>
               New products will appear here once they are published.
             </p>
