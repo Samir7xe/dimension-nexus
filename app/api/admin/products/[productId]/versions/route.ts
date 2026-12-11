@@ -19,6 +19,8 @@ type RouteContext = {
   params: Promise<{ productId: string }>;
 };
 
+type VersionStatus = "draft" | "published" | "archived";
+
 function jsonError(message: string, status = 400) {
   return NextResponse.json(
     { success: false, message },
@@ -28,6 +30,12 @@ function jsonError(message: string, status = 400) {
 
 async function isAdmin() {
   return (await getAdminSession()) !== null;
+}
+
+function text(value: unknown, maxLength: number) {
+  return typeof value === "string"
+    ? value.trim().slice(0, maxLength)
+    : "";
 }
 
 function safeFileName(value: string) {
@@ -43,40 +51,35 @@ function safeFileName(value: string) {
 function positiveInteger(value: unknown): number | null {
   const number = Number(value);
 
-  if (
-    !Number.isSafeInteger(number) ||
-    number <= 0
-  ) {
-    return null;
-  }
-
-  return number;
+  return Number.isSafeInteger(number) && number > 0
+    ? number
+    : null;
 }
 
 function optionalPositiveInteger(value: unknown): number | null {
-  if (
-    value === undefined ||
-    value === null ||
-    value === ""
-  ) {
+  if (value === undefined || value === null || value === "") {
     return null;
   }
 
   return positiveInteger(value);
 }
 
-function text(value: unknown, maxLength: number) {
-  return typeof value === "string"
-    ? value.trim().slice(0, maxLength)
-    : "";
+function isVersionStatus(value: string): value is VersionStatus {
+  return (
+    value === "draft" ||
+    value === "published" ||
+    value === "archived"
+  );
 }
 
-function serializeVersion<T extends {
-  fileSize: bigint | null;
-  createdAt: Date;
-  updatedAt: Date;
-  publishedAt: Date | null;
-}>(version: T) {
+function serializeVersion<
+  T extends {
+    fileSize: bigint | null;
+    createdAt: Date;
+    updatedAt: Date;
+    publishedAt: Date | null;
+  }
+>(version: T) {
   return {
     ...version,
     fileSize: version.fileSize?.toString() ?? null,
@@ -86,10 +89,6 @@ function serializeVersion<T extends {
   };
 }
 
-/**
- * GET
- * Returns APK version history with temporary download URLs.
- */
 export async function GET(
   _request: NextRequest,
   context: RouteContext
@@ -159,23 +158,10 @@ export async function GET(
     });
   } catch (error) {
     console.error("APK version history failed:", error);
-
-    return jsonError(
-      "Could not load APK version history.",
-      500
-    );
+    return jsonError("Could not load APK version history.", 500);
   }
 }
 
-/**
- * POST
- * Uploads a new APK version.
- *
- * multipart/form-data:
- * productId, versionName, versionCode, packageName,
- * file, releaseNotes, minSupportedVersionCode,
- * forceUpdate, status
- */
 export async function POST(
   request: NextRequest,
   context: RouteContext
@@ -195,62 +181,35 @@ export async function POST(
   try {
     const formData = await request.formData();
 
-    const formProductId = text(
-      formData.get("productId"),
-      100
-    );
+    const formProductId = text(formData.get("productId"), 100);
 
     if (formProductId && formProductId !== productId) {
       return jsonError("Product ID mismatch.");
     }
 
-    const versionName = text(
-      formData.get("versionName"),
-      50
+    const versionName = text(formData.get("versionName"), 50);
+    const versionCode = positiveInteger(formData.get("versionCode"));
+    const packageName = text(formData.get("packageName"), 255);
+    const releaseNotes = text(formData.get("releaseNotes"), 10000);
+
+    const minSupportedVersionCode = optionalPositiveInteger(
+      formData.get("minSupportedVersionCode")
     );
 
-    const versionCode = positiveInteger(
-      formData.get("versionCode")
-    );
+    const forceUpdate = formData.get("forceUpdate") === "true";
 
-    const packageName = text(
-      formData.get("packageName"),
-      255
-    );
-
-    const releaseNotes = text(
-      formData.get("releaseNotes"),
-      10000
-    );
-
-    const minSupportedVersionCode =
-      optionalPositiveInteger(
-        formData.get("minSupportedVersionCode")
-      );
-
-    const forceUpdate =
-      formData.get("forceUpdate") === "true";
-
-    const requestedStatus = text(
-      formData.get("status"),
-      20
-    ) || "draft";
+    const requestedStatus =
+      text(formData.get("status"), 20) || "draft";
 
     const file = formData.get("file");
 
-    if (
-      !versionName ||
-      !versionCode ||
-      !packageName
-    ) {
+    if (!versionName || !versionCode || !packageName) {
       return jsonError(
         "Version Name, Version Code এবং Package Name প্রয়োজন।"
       );
     }
 
-    if (
-      !/^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)+$/.test(packageName)
-    ) {
+    if (!/^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)+$/.test(packageName)) {
       return jsonError("Package Name সঠিক নয়।");
     }
 
@@ -292,15 +251,12 @@ export async function POST(
       await file.slice(0, 4).arrayBuffer()
     );
 
-    // APK files use the ZIP container format.
     if (
       header.length < 4 ||
       header[0] !== 0x50 ||
       header[1] !== 0x4b
     ) {
-      return jsonError(
-        "ফাইলটি সঠিক APK/ZIP ফরম্যাটের নয়।"
-      );
+      return jsonError("ফাইলটি সঠিক APK/ZIP ফরম্যাটের নয়।");
     }
 
     const product = await prisma.product.findUnique({
@@ -348,17 +304,11 @@ export async function POST(
       );
     }
 
-    const dateFolder = new Date()
-      .toISOString()
-      .slice(0, 10);
-
-    const storageKey =
-      `apk/${dateFolder}/${randomUUID()}.apk`;
+    const dateFolder = new Date().toISOString().slice(0, 10);
+    const storageKey = `apk/${dateFolder}/${randomUUID()}.apk`;
 
     const contentType =
-      file.type === "application/vnd.android.package-archive"
-        ? file.type
-        : "application/vnd.android.package-archive";
+      "application/vnd.android.package-archive";
 
     await uploadStorageFile(file, {
       bucket: BUCKET,
@@ -382,7 +332,7 @@ export async function POST(
         });
       }
 
-      const created = await tx.productApkVersion.create({
+      return tx.productApkVersion.create({
         data: {
           productId,
           versionName,
@@ -398,13 +348,9 @@ export async function POST(
           status: requestedStatus,
           isLatest: requestedStatus === "published",
           publishedAt:
-            requestedStatus === "published"
-              ? new Date()
-              : null,
+            requestedStatus === "published" ? new Date() : null,
         },
       });
-
-      return created;
     });
 
     uploadedStorageKey = null;
@@ -425,10 +371,7 @@ export async function POST(
 
     if (uploadedStorageKey) {
       try {
-        await deleteStorageFile(
-          BUCKET,
-          uploadedStorageKey
-        );
+        await deleteStorageFile(BUCKET, uploadedStorageKey);
       } catch (cleanupError) {
         console.error(
           "APK upload cleanup failed:",
@@ -444,11 +387,6 @@ export async function POST(
   }
 }
 
-/**
- * PATCH
- * Updates release notes, force update and publishing status.
- * Can also select a published version as the latest version.
- */
 export async function PATCH(
   request: NextRequest,
   context: RouteContext
@@ -476,7 +414,6 @@ export async function PATCH(
   }
 
   const data = body as Record<string, unknown>;
-
   const versionId = text(data.versionId, 100);
 
   if (!versionId) {
@@ -502,16 +439,18 @@ export async function PATCH(
     return jsonError("No valid update fields provided.");
   }
 
-  const status = hasStatus
+  const rawStatus = hasStatus
     ? text(data.status, 20)
     : undefined;
 
   if (
-    status !== undefined &&
-    !["draft", "published", "archived"].includes(status)
+    rawStatus !== undefined &&
+    !isVersionStatus(rawStatus)
   ) {
     return jsonError("Invalid version status.");
   }
+
+  const status: VersionStatus | undefined = rawStatus;
 
   if (
     hasLatest &&
@@ -524,9 +463,7 @@ export async function PATCH(
     hasForceUpdate &&
     typeof data.forceUpdate !== "boolean"
   ) {
-    return jsonError(
-      "forceUpdate must be true or false."
-    );
+    return jsonError("forceUpdate must be true or false.");
   }
 
   const minimum = hasMinimum
@@ -557,14 +494,14 @@ export async function PATCH(
     }
 
     const nextStatus = status ?? existing.status;
-    const nextIsLatest =
-      hasLatest
-        ? data.isLatest === true
-        : status === "published"
-          ? true
-          : status === "draft" || status === "archived"
-            ? false
-            : existing.isLatest;
+
+    const nextIsLatest = hasLatest
+      ? data.isLatest === true
+      : status === "published"
+        ? true
+        : status === "draft" || status === "archived"
+          ? false
+          : existing.isLatest;
 
     if (nextIsLatest && nextStatus !== "published") {
       return jsonError(
@@ -610,20 +547,16 @@ export async function PATCH(
                     : null,
               }
             : {}),
-          ...(hasLatest
+          ...(hasLatest || status !== undefined
             ? { isLatest: nextIsLatest }
-            : status !== undefined
-              ? { isLatest: nextIsLatest }
-              : {}),
+            : {}),
           ...(hasForceUpdate
             ? { forceUpdate: data.forceUpdate as boolean }
             : {}),
           ...(hasReleaseNotes
             ? {
-                releaseNotes: text(
-                  data.releaseNotes,
-                  10000
-                ) || null,
+                releaseNotes:
+                  text(data.releaseNotes, 10000) || null,
               }
             : {}),
           ...(hasMinimum
@@ -641,18 +574,10 @@ export async function PATCH(
   } catch (error) {
     console.error("APK version update failed:", error);
 
-    return jsonError(
-      "APK Version update করা যায়নি।",
-      500
-    );
+    return jsonError("APK Version update করা যায়নি।", 500);
   }
 }
 
-/**
- * DELETE
- * Deletes draft or archived versions only.
- * Published versions must be unpublished before deletion.
- */
 export async function DELETE(
   request: NextRequest,
   context: RouteContext
@@ -709,10 +634,7 @@ export async function DELETE(
     });
 
     try {
-      await deleteStorageFile(
-        BUCKET,
-        existing.storageKey
-      );
+      await deleteStorageFile(BUCKET, existing.storageKey);
     } catch (storageError) {
       console.error(
         "APK storage cleanup failed:",
@@ -728,10 +650,6 @@ export async function DELETE(
   } catch (error) {
     console.error("APK version deletion failed:", error);
 
-    return jsonError(
-      "APK Version delete করা যায়নি।",
-      500
-    );
+    return jsonError("APK Version delete করা যায়নি।", 500);
   }
 }
-  
