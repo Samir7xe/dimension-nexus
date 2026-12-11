@@ -2,6 +2,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import ProductDetailFeatures from "@/components/ProductDetailFeatures";
+import RecentlyViewed from "@/components/RecentlyViewed";
+import AnalyticsTracker from "@/components/AnalyticsTracker";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -69,10 +72,6 @@ function getSupabaseConfig() {
   return { url, key };
 }
 
-/**
- * Generates a temporary read URL for a private Supabase Storage object.
- * The permanent Storage Key remains in the database.
- */
 async function createSignedReadUrl(storageKey: string) {
   if (!isValidStorageKey(storageKey)) {
     return null;
@@ -146,7 +145,6 @@ async function getMediaUrl(media: {
     return createSignedReadUrl(media.storageKey);
   }
 
-  // Backward compatibility for older public HTTP(S) media URLs.
   return getSafeUrl(media.fileUrl);
 }
 
@@ -393,6 +391,15 @@ export default async function ProductDetailsPage({
 
   return (
     <main className="inner-page product-details-page">
+      <AnalyticsTracker
+        eventName="PRODUCT_VIEW"
+        metadata={{
+          productId: product.id,
+          productSlug: product.slug,
+          productType: product.type,
+        }}
+      />
+
       <header className="inner-page-header">
         <Link className="back-home" href="/products">
           ← All Products
@@ -528,8 +535,30 @@ export default async function ProductDetailsPage({
           <Link className="product-see-more" href="/products">
             Back to Products
           </Link>
+
+          <Link className="product-see-more" href="/compare">
+            Compare Products
+          </Link>
         </div>
       </section>
+
+      <ProductDetailFeatures
+        slug={product.slug}
+        productName={product.name}
+        productType={product.type}
+      />
+
+      <RecentlyViewed
+        currentProduct={{
+          id: product.id,
+          name: product.name,
+          slug: product.slug,
+          type: product.type,
+          shortDescription: product.shortDescription,
+        }}
+        title="Recently Viewed Products"
+        limit={6}
+      />
 
       <footer className="inner-page-footer">
         <Link href="/">DIMENSION NEXUS</Link>
