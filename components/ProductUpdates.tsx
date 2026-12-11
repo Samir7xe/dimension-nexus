@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -628,4 +627,4 @@ export default function ProductUpdates({
       `}</style>
     </section>
   );
-}
+               }
