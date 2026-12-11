@@ -82,6 +82,7 @@ const PUBLISH_STATUSES = [
 ];
 
 const DESCRIPTION_FORMAT = "dimension-nexus-description-v1";
+const MAX_FILE_SIZE = 6 * 1024 * 1024;
 
 const EMPTY_FORM = {
   name: "",
@@ -123,7 +124,6 @@ function validateDescription(value: string): string[] {
   try {
     document = JSON.parse(value);
   } catch {
-    // Existing plain-text descriptions remain valid.
     return [];
   }
 
@@ -133,7 +133,9 @@ function validateDescription(value: string): string[] {
   const html = typeof document.html === "string" ? document.html : "";
   const css = typeof document.css === "string" ? document.css : "";
   const javascript =
-    typeof document.javascript === "string" ? document.javascript : "";
+    typeof document.javascript === "string"
+      ? document.javascript
+      : "";
 
   if (/<\s*script\b/i.test(html)) {
     errors.push("HTML অংশে script tag ব্যবহার করা যাবে না।");
@@ -187,8 +189,11 @@ export default function ProductManager() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [media, setMedia] = useState<MediaAsset[]>([]);
+  const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState("");
   const [deletingId, setDeletingId] = useState("");
   const [editingId, setEditingId] = useState("");
   const [message, setMessage] = useState("");
@@ -207,12 +212,14 @@ export default function ProductManager() {
 
   const availableSubcategories = selectedCategory?.subcategories || [];
 
-  const imageMedia = useMemo(
+  const galleryMedia = useMemo(
     () =>
       media.filter(
         (item) =>
           item.mediaType === "IMAGE" ||
-          item.mimeType?.startsWith("image/")
+          item.mediaType === "VIDEO" ||
+          item.mimeType?.startsWith("image/") ||
+          item.mimeType?.startsWith("video/")
       ),
     [media]
   );
@@ -220,14 +227,14 @@ export default function ProductManager() {
   const filteredMedia = useMemo(() => {
     const query = mediaSearch.trim().toLowerCase();
 
-    return imageMedia.filter(
+    return galleryMedia.filter(
       (item) =>
         !query ||
         `${item.name} ${item.fileName} ${item.altText || ""}`
           .toLowerCase()
           .includes(query)
     );
-  }, [imageMedia, mediaSearch]);
+  }, [galleryMedia, mediaSearch]);
 
   const counts = useMemo(
     () => ({
@@ -271,6 +278,40 @@ export default function ProductManager() {
     [form.description]
   );
 
+  const refreshPreviews = useCallback(async (mediaIds: string[]) => {
+    const uniqueIds = [...new Set(mediaIds)].filter(Boolean);
+    if (uniqueIds.length === 0) return;
+
+    const collected: Record<string, string> = {};
+
+    for (let index = 0; index < uniqueIds.length; index += 100) {
+      const batch = uniqueIds.slice(index, index + 100);
+
+      try {
+        const response = await fetch("/api/admin/media", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "preview",
+            mediaIds: batch,
+          }),
+          cache: "no-store",
+        });
+
+        const data = await response.json();
+
+        if (response.ok && data.success && data.previewUrls) {
+          Object.assign(collected, data.previewUrls);
+        }
+      } catch (error) {
+        console.error("Media preview request failed:", error);
+      }
+    }
+
+    setPreviewUrls((current) => ({ ...current, ...collected }));
+  }, []);
+
   const loadProducts = useCallback(async () => {
     setLoading(true);
 
@@ -286,9 +327,32 @@ export default function ProductManager() {
         throw new Error(data.message || "Products could not be loaded.");
       }
 
-      setProducts(Array.isArray(data.products) ? data.products : []);
+      const nextProducts = Array.isArray(data.products)
+        ? data.products
+        : [];
+
+      const nextMedia = Array.isArray(data.media) ? data.media : [];
+
+      setProducts(nextProducts);
       setCategories(Array.isArray(data.categories) ? data.categories : []);
-      setMedia(Array.isArray(data.media) ? data.media : []);
+      setMedia(nextMedia);
+
+      const ids = new Set<string>();
+
+      for (const item of nextMedia) ids.add(item.id);
+
+      for (const product of nextProducts as Product[]) {
+        if (product.logo?.id) ids.add(product.logo.id);
+
+        for (const item of product.mediaItems || []) {
+          if (item.media?.id) ids.add(item.media.id);
+        }
+      }
+
+      if (ids.size > 0) {
+        await refreshPreviews([...ids]);
+      }
+
       setMessage("");
     } catch (error) {
       setMessage(
@@ -298,7 +362,7 @@ export default function ProductManager() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [refreshPreviews]);
 
   useEffect(() => {
     void loadProducts();
@@ -385,6 +449,152 @@ export default function ProductManager() {
           ? [...current.mediaIds, id]
           : current.mediaIds,
     }));
+  }
+
+  async function uploadFiles(files: FileList | File[]) {
+    const selectedFiles = Array.from(files);
+
+    if (selectedFiles.length === 0) return;
+
+    if (selectedFiles.length > 10) {
+      setMessage("একবারে সর্বোচ্চ 10টি ফাইল Upload করতে পারবেন।");
+      setMessageType("error");
+      return;
+    }
+
+    setUploading(true);
+    setMessage("");
+    let uploadedCount = 0;
+
+    try {
+      for (let index = 0; index < selectedFiles.length; index++) {
+        const file = selectedFiles[index];
+
+        setUploadProgress(
+          `Uploading ${index + 1}/${selectedFiles.length}: ${file.name}`
+        );
+
+        if (file.size <= 0 || file.size > MAX_FILE_SIZE) {
+          throw new Error(
+            `${file.name}: ফাইলের Size 6 MB-এর বেশি হতে পারবে না।`
+          );
+        }
+
+        if (
+          !file.type.startsWith("image/") &&
+          !["video/mp4", "video/webm", "video/quicktime"].includes(file.type)
+        ) {
+          throw new Error(`${file.name}: এই ফাইল Format অনুমোদিত নয়।`);
+        }
+
+        const signResponse = await fetch("/api/admin/media", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "sign",
+            fileName: file.name,
+            mimeType: file.type,
+            fileSize: file.size,
+          }),
+        });
+
+        const signData = await signResponse.json();
+
+        if (!signResponse.ok || !signData.success) {
+          throw new Error(signData.message || "Upload URL তৈরি হয়নি।");
+        }
+
+        const uploadUrl = new URL(signData.signedUrl);
+        uploadUrl.searchParams.set("token", signData.token);
+
+        const uploadResponse = await fetch(uploadUrl.toString(), {
+          method: "PUT",
+          headers: {
+            "Content-Type": file.type,
+          },
+          body: file,
+        });
+
+        if (!uploadResponse.ok) {
+          throw new Error(
+            `${file.name}: Supabase Storage-এ Upload ব্যর্থ হয়েছে।`
+          );
+        }
+
+        const completeResponse = await fetch("/api/admin/media", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "complete",
+            storageKey: signData.storageKey,
+            fileName: file.name,
+            mimeType: file.type,
+            fileSize: file.size,
+            altText: "",
+          }),
+        });
+
+        const completeData = await completeResponse.json();
+
+        if (!completeResponse.ok || !completeData.success || !completeData.media) {
+          throw new Error(
+            completeData.message ||
+              `${file.name}: Media Library-তে সংরক্ষণ করা যায়নি।`
+          );
+        }
+
+        const newMedia = completeData.media as MediaAsset;
+
+        setMedia((current) => {
+          if (current.some((item) => item.id === newMedia.id)) {
+            return current;
+          }
+
+          return [newMedia, ...current];
+        });
+
+        await refreshPreviews([newMedia.id]);
+
+        setForm((current) => {
+          const next = { ...current };
+
+          if (
+            newMedia.mediaType === "IMAGE" &&
+            !next.logoMediaId
+          ) {
+            next.logoMediaId = newMedia.id;
+          }
+
+          if (
+            next.mediaIds.length < 30 &&
+            !next.mediaIds.includes(newMedia.id)
+          ) {
+            next.mediaIds = [...next.mediaIds, newMedia.id];
+          }
+
+          return next;
+        });
+
+        uploadedCount++;
+      }
+
+      setMessage(
+        `${uploadedCount}টি Media সফলভাবে Upload হয়েছে এবং Gallery-তে যোগ হয়েছে।`
+      );
+      setMessageType("success");
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Media Upload সম্পন্ন হয়নি।"
+      );
+      setMessageType("error");
+    } finally {
+      setUploading(false);
+      setUploadProgress("");
+    }
   }
 
   async function saveProduct(event: React.FormEvent<HTMLFormElement>) {
@@ -514,7 +724,44 @@ export default function ProductManager() {
   }
 
   function mediaName(id: string) {
-    return media.find((item) => item.id === id)?.name || "Selected image";
+    return media.find((item) => item.id === id)?.name || "Selected media";
+  }
+
+  function renderMediaPreview(item: MediaAsset, className?: string) {
+    const src = previewUrls[item.id];
+
+    if (!src) {
+      return (
+        <div className={`pm-preview-placeholder ${className || ""}`}>
+          Preview unavailable
+        </div>
+      );
+    }
+
+    if (
+      item.mediaType === "VIDEO" ||
+      item.mimeType?.startsWith("video/")
+    ) {
+      return (
+        <video
+          className={className}
+          src={src}
+          controls
+          preload="metadata"
+          playsInline
+        />
+      );
+    }
+
+    // eslint-disable-next-line @next/next/no-img-element
+    return (
+      <img
+        className={className}
+        src={src}
+        alt={item.altText || item.name}
+        loading="lazy"
+      />
+    );
   }
 
   return (
@@ -533,7 +780,7 @@ export default function ProductManager() {
           type="button"
           className="pm-refresh"
           onClick={() => void loadProducts()}
-          disabled={loading}
+          disabled={loading || uploading}
         >
           {loading ? "Loading..." : "Refresh Products"}
         </button>
@@ -745,10 +992,40 @@ export default function ProductManager() {
               <span className="pm-eyebrow">MEDIA LIBRARY</span>
               <h3>Product Logo & Gallery</h3>
               <p>
-                Media Library-তে আগে আপলোড করা ছবি থেকে Logo এবং
-                Gallery নির্বাচন করুন।
+                সরাসরি Image ও Video Upload করুন অথবা Media Library থেকে
+                নির্বাচন করুন।
               </p>
             </div>
+          </div>
+
+          <div className="pm-upload-panel">
+            <label className="pm-upload-button">
+              <span className="pm-upload-icon">＋</span>
+              <strong>{uploading ? "Uploading..." : "Upload Images & Videos"}</strong>
+              <small>প্রতি ফাইল সর্বোচ্চ 6 MB · একবারে সর্বোচ্চ 10টি</small>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm,video/quicktime"
+                multiple
+                disabled={uploading || saving}
+                onChange={(e) => {
+                  if (e.target.files) void uploadFiles(e.target.files);
+                  e.currentTarget.value = "";
+                }}
+              />
+            </label>
+
+            {uploading && (
+              <div className="pm-upload-progress" role="status">
+                <span className="pm-loader" />
+                <span>{uploadProgress}</span>
+              </div>
+            )}
+
+            <p className="pm-picker-instruction">
+              Upload করা ফাইল স্বয়ংক্রিয়ভাবে Media Library-তে যুক্ত হবে।
+              Image ও Video দুটোই Gallery-তে যোগ করা যাবে।
+            </p>
           </div>
 
           <div className="pm-media-summary">
@@ -774,27 +1051,24 @@ export default function ProductManager() {
           {form.logoMediaId &&
             media.find((item) => item.id === form.logoMediaId) && (
               <div className="pm-logo-preview">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={
-                    media.find((item) => item.id === form.logoMediaId)!.fileUrl
-                  }
-                  alt="Selected product logo"
-                />
+                {renderMediaPreview(
+                  media.find((item) => item.id === form.logoMediaId)!,
+                  "pm-logo-image"
+                )}
               </div>
             )}
 
           <div className="pm-media-summary">
             <div>
               <strong>Product Gallery</strong>
-              <small>{form.mediaIds.length} of 30 images selected</small>
+              <small>{form.mediaIds.length} of 30 media items selected</small>
             </div>
             <button
               type="button"
               className="pm-media-open"
               onClick={() => setShowMedia((current) => !current)}
             >
-              {showMedia ? "Hide Media Library" : "Choose Images"}
+              {showMedia ? "Hide Media Library" : "Choose Media"}
             </button>
           </div>
 
@@ -805,20 +1079,20 @@ export default function ProductManager() {
                 <input
                   value={mediaSearch}
                   onChange={(e) => setMediaSearch(e.target.value)}
-                  placeholder="Search image name..."
+                  placeholder="Search image or video name..."
                 />
               </label>
 
-              {imageMedia.length === 0 ? (
+              {galleryMedia.length === 0 ? (
                 <div className="pm-inline-note">
-                  Media Library-তে কোনো Image পাওয়া যায়নি। আগে
-                  Media Library বিভাগে ছবি আপলোড করুন।
+                  Media Library-তে কোনো Image বা Video পাওয়া যায়নি।
+                  উপরের Upload অপশন ব্যবহার করুন।
                 </div>
               ) : (
                 <>
                   <p className="pm-picker-instruction">
-                    কোনো ছবিকে Product Logo করতে “Set as Logo” চাপুন।
-                    Gallery-তে যুক্ত করতে “Add to Gallery” নির্বাচন করুন।
+                    Image-কে Logo করতে “Set as Logo” চাপুন।
+                    Gallery-তে যোগ করতে “Add to Gallery” নির্বাচন করুন।
                   </p>
 
                   <div className="pm-media-grid">
@@ -831,27 +1105,27 @@ export default function ProductManager() {
                           className={`pm-media-card ${isLogo ? "selected" : ""}`}
                           key={item.id}
                         >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={item.fileUrl}
-                            alt={item.altText || item.name}
-                            loading="lazy"
-                          />
+                          {renderMediaPreview(item, "pm-media-preview")}
                           <strong title={item.name}>{item.name}</strong>
+                          <small className="pm-media-type">
+                            {item.mediaType}
+                          </small>
 
                           <div className="pm-media-actions">
-                            <button
-                              type="button"
-                              className={isLogo ? "active" : ""}
-                              onClick={() =>
-                                updateField(
-                                  "logoMediaId",
-                                  isLogo ? "" : item.id
-                                )
-                              }
-                            >
-                              {isLogo ? "Logo Selected" : "Set as Logo"}
-                            </button>
+                            {item.mediaType === "IMAGE" && (
+                              <button
+                                type="button"
+                                className={isLogo ? "active" : ""}
+                                onClick={() =>
+                                  updateField(
+                                    "logoMediaId",
+                                    isLogo ? "" : item.id
+                                  )
+                                }
+                              >
+                                {isLogo ? "Logo Selected" : "Set as Logo"}
+                              </button>
+                            )}
 
                             <button
                               type="button"
@@ -873,7 +1147,7 @@ export default function ProductManager() {
 
                   {filteredMedia.length === 0 && (
                     <div className="pm-inline-note">
-                      এই নামে কোনো Image পাওয়া যায়নি।
+                      এই নামে কোনো Media পাওয়া যায়নি।
                     </div>
                   )}
                 </>
@@ -883,7 +1157,7 @@ export default function ProductManager() {
 
           {form.mediaIds.length > 0 && (
             <div className="pm-selected-list">
-              <strong>Selected Gallery Images</strong>
+              <strong>Selected Gallery Media</strong>
               {form.mediaIds.map((id) => (
                 <div key={id}>
                   <span>{mediaName(id)}</span>
@@ -1143,7 +1417,7 @@ export default function ProductManager() {
             type="button"
             className="pm-secondary"
             onClick={resetForm}
-            disabled={saving}
+            disabled={saving || uploading}
           >
             {editingId ? "Cancel Editing" : "Clear Form"}
           </button>
@@ -1151,7 +1425,7 @@ export default function ProductManager() {
           <button
             type="submit"
             className="pm-submit"
-            disabled={saving}
+            disabled={saving || uploading}
           >
             {saving
               ? "Saving Product..."
@@ -1250,17 +1524,20 @@ export default function ProductManager() {
               const productType =
                 PRODUCT_TYPES.find(([value]) => value === product.type)?.[1] ||
                 "Digital Product";
+              const logoPreview = product.logo
+                ? previewUrls[product.logo.id]
+                : "";
 
               return (
                 <article className="pm-product-card" key={product.id}>
                   <div className="pm-product-header">
                     <div className="pm-product-identity">
-                      {product.logo?.fileUrl && (
+                      {logoPreview && (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           className="pm-product-logo"
-                          src={product.logo.fileUrl}
-                          alt={product.logo.altText || product.name}
+                          src={logoPreview}
+                          alt={product.logo?.altText || product.name}
                         />
                       )}
                       <span className="pm-product-type">{productType}</span>
@@ -1292,7 +1569,7 @@ export default function ProductManager() {
                       </span>
                     )}
                     {product.mediaItems?.length > 0 && (
-                      <span>{product.mediaItems.length} Gallery Images</span>
+                      <span>{product.mediaItems.length} Gallery Items</span>
                     )}
                     {product.isFeatured && (
                       <span className="pm-featured-tag">Featured</span>
@@ -1324,7 +1601,7 @@ export default function ProductManager() {
                         type="button"
                         className="pm-edit-button"
                         onClick={() => startEditing(product)}
-                        disabled={Boolean(deletingId)}
+                        disabled={Boolean(deletingId) || uploading}
                       >
                         Edit Product
                       </button>
@@ -1333,7 +1610,7 @@ export default function ProductManager() {
                         type="button"
                         className="pm-delete-button"
                         onClick={() => void deleteProduct(product)}
-                        disabled={Boolean(deletingId)}
+                        disabled={Boolean(deletingId) || uploading}
                       >
                         {deletingId === product.id
                           ? "Deleting..."
@@ -1383,7 +1660,7 @@ export default function ProductManager() {
         .pm-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
         .pm-section label,.pm-filter-panel label{display:grid;gap:7px;color:#b7c8dc;font-size:10px;font-weight:750;min-width:0}
         .pm-section label b{color:#ffabb5}
-        .pm-section input:not([type=checkbox]),.pm-section textarea,.pm-section select,.pm-filter-panel input,.pm-filter-panel select{width:100%;box-sizing:border-box;padding:12px 13px;border:1px solid #304a63;border-radius:9px;background:#081629;color:#edf5ff;font:inherit;font-size:12px;outline:none;min-width:0}
+        .pm-section input:not([type=checkbox]):not([type=file]),.pm-section textarea,.pm-section select,.pm-filter-panel input,.pm-filter-panel select{width:100%;box-sizing:border-box;padding:12px 13px;border:1px solid #304a63;border-radius:9px;background:#081629;color:#edf5ff;font:inherit;font-size:12px;outline:none;min-width:0}
         .pm-section input:focus,.pm-section textarea:focus,.pm-section select:focus,.pm-filter-panel input:focus,.pm-filter-panel select:focus{border-color:#61d9dc;box-shadow:0 0 0 2px #61d9dc15}
         .pm-section textarea{resize:vertical;line-height:1.7}
         .pm-section label small{color:#819bb2;font-size:9px;font-weight:500;line-height:1.6}
@@ -1407,20 +1684,30 @@ export default function ProductManager() {
         .pm-switch span:last-child{display:grid;gap:4px}
         .pm-switch strong{color:#d9e9f5;font-size:11px}
         .pm-switch small{color:#8fa8bf;font-size:9px;font-weight:500}
+        .pm-upload-panel{display:grid;gap:10px;padding:14px;border:1px dashed #36718a;border-radius:12px;background:#0b2030}
+        .pm-upload-button{display:grid!important;justify-items:center;gap:7px;padding:20px 12px;border:1px solid #286176;border-radius:10px;background:#102e40;color:#dffaff;text-align:center;cursor:pointer}
+        .pm-upload-button strong{font-size:12px}
+        .pm-upload-button small{color:#91b5c9;font-size:9px}
+        .pm-upload-button input{display:none}
+        .pm-upload-icon{display:grid;place-items:center;width:34px;height:34px;border:1px solid #39849a;border-radius:10px;color:#81f1ed;font-size:22px}
+        .pm-upload-progress{display:flex;align-items:center;gap:10px;color:#8cecff;font-size:10px;overflow-wrap:anywhere}
         .pm-media-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px;border:1px solid #29465d;border-radius:11px;background:#0b1d30}
         .pm-media-summary div{display:grid;gap:5px}
         .pm-media-summary strong{font-size:11px;color:#e5f4ff}
         .pm-media-summary small{font-size:9px;color:#91a8c2;overflow-wrap:anywhere}
         .pm-media-summary button{color:#8cecff}
         .pm-media-open{background:#123748!important;border-color:#247c91!important}
-        .pm-logo-preview img{width:82px;height:82px;object-fit:contain;padding:8px;border:1px solid #31546b;border-radius:12px;background:#081629}
+        .pm-logo-preview{display:flex;align-items:center;gap:10px}
+        .pm-logo-image{width:82px;height:82px;object-fit:contain;padding:8px;border:1px solid #31546b;border-radius:12px;background:#081629}
         .pm-media-picker{display:grid;gap:12px;padding:13px;border:1px solid #29465d;border-radius:12px;background:#091a2d}
         .pm-picker-instruction{margin:0;color:#91a8c2;font-size:10px;line-height:1.7}
         .pm-media-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
         .pm-media-card{min-width:0;padding:9px;border:1px solid #2b435e;border-radius:10px;background:#102239;display:grid;gap:8px}
         .pm-media-card.selected{border-color:#54d6d6}
-        .pm-media-card>img{width:100%;height:95px;object-fit:contain;border-radius:7px;background:#081629}
+        .pm-media-preview{width:100%;height:95px;object-fit:contain;border-radius:7px;background:#081629}
+        .pm-preview-placeholder{display:grid;place-items:center;min-height:95px;border-radius:7px;background:#081629;color:#819bb2;font-size:9px}
         .pm-media-card>strong{font-size:9px;color:#c8dbea;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .pm-media-type{color:#81cbd7;font-size:8px}
         .pm-media-actions{display:grid;gap:6px}
         .pm-media-actions button{padding:7px 5px;border:1px solid #36536e;border-radius:7px;background:#142a40;color:#c7e7f4;font-size:8px;font-weight:800;cursor:pointer}
         .pm-media-actions button.active{border-color:#286b61;background:#10372f;color:#8af0c9}
@@ -1440,7 +1727,6 @@ export default function ProductManager() {
         .pm-submit{min-height:43px;padding:0 20px;border:0;border-radius:10px;background:linear-gradient(110deg,#70e8dc,#75a8ff);color:#061526;font-size:11px;font-weight:900;cursor:pointer}
         .pm-submit:disabled,.pm-secondary:disabled{opacity:.55;cursor:wait}
         .pm-directory{margin-top:30px;padding-top:22px;border-top:1px solid #263b55}
-        .pm-directory-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px}
         .pm-directory-heading h3{margin:5px 0;font-size:19px}
         .pm-total{padding:8px 11px;border:1px solid #2b4b62;border-radius:9px;background:#0a1b2d;color:#70dfda;font-size:9px;font-weight:850;letter-spacing:.7px}
         .pm-filter-panel{display:grid;gap:13px;padding:15px;border:1px solid #29445d;border-radius:13px;background:#0d1e31}
