@@ -1,23 +1,109 @@
-const downloads = [
-  {
-    name: "Real Friend Finder",
-    type: "Web Application",
-    version: "Web version",
-    status: "Available on Web",
-    href: "https://real-friend-finder-samir.onrender.com",
-    action: "Open Web App"
-  },
-  {
-    name: "DIMENSION NEXUS App",
-    type: "Android Application",
-    version: "Coming soon",
-    status: "In Development",
-    href: "",
-    action: "Coming Soon"
-  }
-];
 
-export default function DownloadsPage() {
+import Link from "next/link";
+import { prisma } from "@/lib/prisma";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
+function getTypeLabel(type: string) {
+  const labels: Record<string, string> = {
+    ANDROID_APK: "Android Application",
+    PLAY_STORE_APP: "Play Store App",
+    WEBSITE: "Website",
+    WEB_APP: "Web Application",
+    ONLINE_TOOL: "Online Tool",
+    DIGITAL_PRODUCT: "Digital Product",
+  };
+
+  return labels[type] || "Digital Product";
+}
+
+function safeUrl(value: string | null | undefined) {
+  if (!value) return null;
+
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:" || url.protocol === "http:") {
+      return url.toString();
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+export default async function DownloadsPage() {
+  const products = await prisma.product.findMany({
+    where: {
+      publishStatus: "published",
+      isVisible: true,
+    },
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      type: true,
+      shortDescription: true,
+      description: true,
+      logo: {
+        select: {
+          fileUrl: true,
+          altText: true,
+        },
+      },
+      downloadConfig: {
+        select: {
+          mode: true,
+          apkUrl: true,
+          playStoreUrl: true,
+          comingSoonMessage: true,
+          isEnabled: true,
+        },
+      },
+    },
+    orderBy: [
+      { displayOrder: "asc" },
+      { priority: "desc" },
+      { createdAt: "desc" },
+    ],
+    take: 500,
+  });
+
+  const items = products.map(product => {
+    const config = product.downloadConfig;
+    let href: string | null = null;
+    let action = "View Product";
+    let status = "Product Information";
+    let disabled = false;
+
+    if (config?.isEnabled) {
+      if (config.mode === "APK") {
+        href = safeUrl(config.apkUrl);
+        action = "Download APK";
+        status = href ? "Available for Download" : "Coming Soon";
+        disabled = !href;
+      } else if (config.mode === "PLAY_STORE") {
+        href = safeUrl(config.playStoreUrl);
+        action = "Get on Play Store";
+        status = href ? "Available on Play Store" : "Coming Soon";
+        disabled = !href;
+      } else {
+        action = config.comingSoonMessage || "Coming Soon";
+        status = "Coming Soon";
+        disabled = true;
+      }
+    }
+
+    return {
+      ...product,
+      href,
+      action,
+      status,
+      disabled,
+    };
+  });
+
   return (
     <main className="downloads-page">
       <style>{`
@@ -46,13 +132,15 @@ export default function DownloadsPage() {
           border: 1px solid #20464a; border-radius: 18px;
           background: linear-gradient(120deg,#0c292d,#0b2029);
         }
-        .download-info { display: flex; align-items: center; gap: 18px; }
+        .download-info { display: flex; align-items: center; gap: 18px; min-width: 0; }
         .download-icon {
-          width: 58px; height: 58px; display: grid; place-items: center;
-          border: 1px solid #28615d; border-radius: 16px;
+          width: 58px; height: 58px; flex: 0 0 58px;
+          display: grid; place-items: center;
+          overflow: hidden; border: 1px solid #28615d; border-radius: 16px;
           color: #72d9ca; font-size: 25px; background: #102f32;
         }
-        .download-info h2 { margin: 0 0 8px; font-size: 19px; }
+        .download-icon img { width: 100%; height: 100%; object-fit: cover; }
+        .download-info h2 { margin: 0 0 8px; font-size: 19px; overflow-wrap: anywhere; }
         .download-info p { margin: 0; color: #91aab1; font-size: 13px; line-height: 1.8; }
         .download-status { color: #72d9ca; font-size: 12px; margin-top: 7px; }
         .download-action {
@@ -61,6 +149,13 @@ export default function DownloadsPage() {
           font-size: 13px; font-weight: 700;
         }
         .download-action.disabled { opacity: .5; border-color: #456067; }
+        .downloads-empty {
+          padding: 38px 24px; text-align: center;
+          border: 1px solid #20464a; border-radius: 18px;
+          background: #0b2029;
+        }
+        .downloads-empty h2 { margin: 0 0 12px; font-size: 21px; }
+        .downloads-empty p { color: #91aab1; font-size: 14px; line-height: 1.8; }
         .downloads-note {
           max-width: 950px; margin: 24px auto 0; padding: 18px;
           border: 1px solid #31534d; border-radius: 12px;
@@ -82,58 +177,92 @@ export default function DownloadsPage() {
         }
       `}</style>
 
-      <a className="downloads-back" href="/">← Back to Home</a>
+      <Link className="downloads-back" href="/">
+        Back to Home
+      </Link>
 
       <header className="downloads-hero">
         <span className="downloads-label">APPS / DOWNLOADS</span>
         <h1>Get Your <span>Apps.</span></h1>
         <p>
-          Explore DIMENSION NEXUS applications.
-          Open available web products and check
-          back for upcoming downloads.
+          Explore published DIMENSION NEXUS applications and digital
+          products. Download or open products using their official links.
         </p>
       </header>
 
       <div className="downloads-list">
-        {downloads.map((item) => (
-          <article className="download-card" key={item.name}>
-            <div className="download-info">
-              <div className="download-icon">✦</div>
-              <div>
-                <h2>{item.name}</h2>
-                <p>{item.type} · {item.version}</p>
-                <div className="download-status">{item.status}</div>
-              </div>
-            </div>
+        {items.length === 0 ? (
+          <div className="downloads-empty">
+            <h2>No Products Published Yet</h2>
+            <p>
+              Products will appear here after they are published
+              from the Admin Panel.
+            </p>
+          </div>
+        ) : (
+          items.map(item => (
+            <article className="download-card" key={item.id}>
+              <div className="download-info">
+                <div className="download-icon">
+                  {item.logo?.fileUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={item.logo.fileUrl}
+                      alt={item.logo.altText || `${item.name} logo`}
+                    />
+                  ) : (
+                    "✦"
+                  )}
+                </div>
 
-            {item.href ? (
-              <a
-                className="download-action"
-                href={item.href}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {item.action} ↗
-              </a>
-            ) : (
-              <span className="download-action disabled">
-                {item.action}
-              </span>
-            )}
-          </article>
-        ))}
+                <div>
+                  <h2>{item.name}</h2>
+                  <p>
+                    {getTypeLabel(item.type)}
+                    {item.shortDescription
+                      ? ` · ${item.shortDescription}`
+                      : ""}
+                  </p>
+                  <div className="download-status">{item.status}</div>
+                </div>
+              </div>
+
+              {item.disabled ? (
+                <span className="download-action disabled">
+                  {item.action}
+                </span>
+              ) : item.href ? (
+                <a
+                  className="download-action"
+                  href={item.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {item.action}
+                </a>
+              ) : (
+                <Link
+                  className="download-action"
+                  href={`/products/${encodeURIComponent(item.slug)}`}
+                >
+                  {item.action}
+                </Link>
+              )}
+            </article>
+          ))
+        )}
       </div>
 
       <div className="downloads-note">
-        Download availability and version information
-        will be updated as products are released.
-        Only use official DIMENSION NEXUS download links.
+        Download availability and version information are managed
+        through the DIMENSION NEXUS Admin Panel. Only use official
+        product links.
       </div>
 
       <footer className="downloads-footer">
         <strong>DIMENSION NEXUS</strong>
         <span>Innovating Beyond Dimensions.</span>
-        <a href="/">Home ↗</a>
+        <Link href="/">Home</Link>
       </footer>
     </main>
   );
