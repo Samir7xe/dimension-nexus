@@ -6,6 +6,16 @@ import { prisma } from "@/lib/prisma";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+const STORAGE_BUCKET = "product-media";
+const SIGNED_URL_EXPIRES_IN = 60 * 60;
+
+type DescriptionDocument = {
+  format: "dimension-nexus-description-v1";
+  html?: string;
+  css?: string;
+  javascript?: string;
+};
+
 function getProductTypeLabel(type: string) {
   const labels: Record<string, string> = {
     ANDROID_APK: "Android Application",
@@ -33,6 +43,210 @@ function getSafeUrl(value: string | null | undefined) {
   }
 
   return null;
+}
+
+function encodeStoragePath(path: string) {
+  return path
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+}
+
+function isValidStorageKey(value: string) {
+  return /^(image|video)\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.[a-z0-9]{1,10}$/i.test(
+    value
+  );
+}
+
+function getSupabaseConfig() {
+  const url = process.env.SUPABASE_URL?.replace(/\/+$/, "");
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!url || !key) {
+    return null;
+  }
+
+  return { url, key };
+}
+
+/**
+ * Generates a temporary read URL for a private Supabase Storage object.
+ * The permanent Storage Key remains in the database.
+ */
+async function createSignedReadUrl(storageKey: string) {
+  if (!isValidStorageKey(storageKey)) {
+    return null;
+  }
+
+  const config = getSupabaseConfig();
+
+  if (!config) {
+    console.error("Supabase Storage environment variables are missing.");
+    return null;
+  }
+
+  const endpoint =
+    `${config.url}/storage/v1/object/sign/` +
+    `${STORAGE_BUCKET}/${encodeStoragePath(storageKey)}`;
+
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        apikey: config.key,
+        Authorization: `Bearer ${config.key}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        expiresIn: SIGNED_URL_EXPIRES_IN,
+      }),
+      cache: "no-store",
+    });
+
+    const result = await response.json().catch(() => null);
+
+    if (!response.ok || !result || typeof result !== "object") {
+      console.error(
+        "Supabase signed read URL request failed:",
+        response.status
+      );
+      return null;
+    }
+
+    const signedPath = (result as Record<string, unknown>).signedURL;
+
+    if (typeof signedPath !== "string" || !signedPath) {
+      return null;
+    }
+
+    if (/^https?:\/\//i.test(signedPath)) {
+      return getSafeUrl(signedPath);
+    }
+
+    if (signedPath.startsWith("/storage/v1/")) {
+      return `${config.url}${signedPath}`;
+    }
+
+    return `${config.url}/storage/v1${signedPath.startsWith("/") ? "" : "/"}${signedPath}`;
+  } catch (error) {
+    console.error("Supabase signed read URL error:", error);
+    return null;
+  }
+}
+
+async function getMediaUrl(media: {
+  fileUrl: string;
+  storageKey: string | null;
+  folder: string | null;
+}) {
+  if (
+    media.folder === STORAGE_BUCKET &&
+    media.storageKey
+  ) {
+    return createSignedReadUrl(media.storageKey);
+  }
+
+  // Backward compatibility for older public HTTP(S) media URLs.
+  return getSafeUrl(media.fileUrl);
+}
+
+function escapeHtml(value: string) {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+function escapeInlineScript(value: string) {
+  return value.replace(/<\/script/gi, "<\\/script");
+}
+
+function escapeStyle(value: string) {
+  return value.replace(/<\/style/gi, "<\\/style");
+}
+
+function createDescriptionPreview(description: string) {
+  const fallback = {
+    html: escapeHtml(description).replace(/\n/g, "<br />"),
+    css: "",
+    javascript: "",
+  };
+
+  if (!description) {
+    return fallback;
+  }
+
+  try {
+    const parsed = JSON.parse(description) as Partial<DescriptionDocument>;
+
+    if (parsed?.format !== "dimension-nexus-description-v1") {
+      return fallback;
+    }
+
+    return {
+      html: typeof parsed.html === "string" ? parsed.html : "",
+      css: typeof parsed.css === "string" ? parsed.css : "",
+      javascript:
+        typeof parsed.javascript === "string"
+          ? parsed.javascript
+          : "",
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+function createSandboxDocument(description: string) {
+  const content = createDescriptionPreview(description);
+
+  const safeCss = escapeStyle(content.css);
+  const safeJavascript = escapeInlineScript(content.javascript);
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy"
+content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data: https:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'; frame-src 'none';">
+<style>
+* {
+  box-sizing: border-box;
+}
+html, body {
+  margin: 0;
+  padding: 0;
+}
+body {
+  padding: 18px;
+  color: #172033;
+  background: #ffffff;
+  font-family: Arial, sans-serif;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+img, video {
+  max-width: 100%;
+  height: auto;
+}
+${safeCss}
+</style>
+</head>
+<body>
+${content.html}
+<script>
+(function () {
+  try {
+    ${safeJavascript}
+  } catch (error) {
+    console.error("Product description preview error:", error);
+  }
+})();
+</script>
+</body>
+</html>`;
 }
 
 export default async function ProductDetailsPage({
@@ -71,6 +285,8 @@ export default async function ProductDetailsPage({
       logo: {
         select: {
           fileUrl: true,
+          storageKey: true,
+          folder: true,
           altText: true,
         },
       },
@@ -85,8 +301,11 @@ export default async function ProductDetailsPage({
             select: {
               name: true,
               fileUrl: true,
+              storageKey: true,
+              folder: true,
               altText: true,
               mediaType: true,
+              mimeType: true,
             },
           },
         },
@@ -153,6 +372,25 @@ export default async function ProductDetailsPage({
     product.category?.name ||
     getProductTypeLabel(product.type);
 
+  const [logoUrl, galleryItems] = await Promise.all([
+    product.logo
+      ? getMediaUrl(product.logo)
+      : Promise.resolve(null),
+
+    Promise.all(
+      product.mediaItems.map(async (item) => ({
+        id: item.id,
+        name: item.media.name,
+        altText: item.media.altText,
+        mediaType: item.media.mediaType,
+        mimeType: item.media.mimeType,
+        url: await getMediaUrl(item.media),
+      }))
+    ),
+  ]);
+
+  const descriptionPreview = createSandboxDocument(description);
+
   return (
     <main className="inner-page product-details-page">
       <header className="inner-page-header">
@@ -179,13 +417,13 @@ export default async function ProductDetailsPage({
       </header>
 
       <section className="product-details-content">
-        {product.logo?.fileUrl && (
+        {logoUrl && (
           <div className="product-details-logo">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={product.logo.fileUrl}
+              src={logoUrl}
               alt={
-                product.logo.altText ||
+                product.logo?.altText ||
                 `${product.name} logo`
               }
             />
@@ -193,7 +431,16 @@ export default async function ProductDetailsPage({
         )}
 
         <h2>About this product</h2>
-        <p>{description}</p>
+
+        <div className="product-description-preview">
+          <iframe
+            title={`${product.name} description`}
+            srcDoc={descriptionPreview}
+            sandbox="allow-scripts"
+            referrerPolicy="no-referrer"
+            loading="lazy"
+          />
+        </div>
 
         {product.shortDescription &&
           product.description && (
@@ -203,27 +450,43 @@ export default async function ProductDetailsPage({
             </>
           )}
 
-        {product.mediaItems.length > 0 && (
+        {galleryItems.some((item) => item.url) && (
           <>
             <h2>Product Gallery</h2>
 
             <div className="product-gallery">
-              {product.mediaItems.map(item => (
-                <div key={item.id}>
-                  {item.media.mediaType === "IMAGE" && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={item.media.fileUrl}
-                      alt={
-                        item.media.altText ||
-                        item.media.name ||
-                        product.name
-                      }
-                      loading="lazy"
-                    />
-                  )}
-                </div>
-              ))}
+              {galleryItems.map((item) => {
+                if (!item.url) return null;
+
+                return (
+                  <div className="product-gallery-item" key={item.id}>
+                    {item.mediaType === "IMAGE" ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={item.url}
+                        alt={
+                          item.altText ||
+                          item.name ||
+                          product.name
+                        }
+                        loading="lazy"
+                      />
+                    ) : item.mediaType === "VIDEO" ? (
+                      <video
+                        src={item.url}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        aria-label={
+                          item.altText ||
+                          item.name ||
+                          `${product.name} video`
+                        }
+                      />
+                    ) : null}
+                  </div>
+                );
+              })}
             </div>
           </>
         )}
@@ -272,6 +535,58 @@ export default async function ProductDetailsPage({
         <Link href="/">DIMENSION NEXUS</Link>
         <span>Innovating Beyond Dimensions.</span>
       </footer>
+
+      <style>{`
+        .product-description-preview {
+          width: 100%;
+          overflow: hidden;
+          border: 1px solid #29465d;
+          border-radius: 12px;
+          background: #ffffff;
+        }
+
+        .product-description-preview iframe {
+          display: block;
+          width: 100%;
+          min-height: 420px;
+          border: 0;
+          background: #ffffff;
+        }
+
+        .product-gallery {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+          gap: 16px;
+          width: 100%;
+        }
+
+        .product-gallery-item {
+          min-width: 0;
+          overflow: hidden;
+          border: 1px solid #29465d;
+          border-radius: 12px;
+          background: #091a2d;
+        }
+
+        .product-gallery-item img,
+        .product-gallery-item video {
+          display: block;
+          width: 100%;
+          max-height: 420px;
+          object-fit: contain;
+          background: #050f1d;
+        }
+
+        @media (max-width: 600px) {
+          .product-description-preview iframe {
+            min-height: 360px;
+          }
+
+          .product-gallery {
+            grid-template-columns: 1fr;
+          }
+        }
+      `}</style>
     </main>
   );
 }
