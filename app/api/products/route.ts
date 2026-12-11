@@ -1,6 +1,9 @@
 
 import { NextRequest, NextResponse } from "next/server";
-import { Prisma, ProductType } from "@prisma/client";
+import {
+  Prisma,
+  ProductType,
+} from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
