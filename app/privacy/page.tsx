@@ -1,246 +1,435 @@
+
+import Link from "next/link";
+
+const sections = [
+  {
+    title: "1. Introduction",
+    content: (
+      <p>
+        DIMENSION NEXUS respects visitor privacy. This policy
+        describes the general principles that apply to
+        information handled through our website and services.
+      </p>
+    ),
+  },
+  {
+    title: "2. Information We May Collect",
+    content: (
+      <>
+        <p>Depending on the features used, information may include:</p>
+        <ul>
+          <li>Information you voluntarily provide.</li>
+          <li>Basic device and browser information.</li>
+          <li>Website usage and diagnostic information.</li>
+          <li>Information needed to provide a requested feature.</li>
+        </ul>
+        <p>
+          The exact information collected depends on which
+          services are active.
+        </p>
+      </>
+    ),
+  },
+  {
+    title: "3. How Information May Be Used",
+    content: (
+      <ul>
+        <li>To operate and maintain our services.</li>
+        <li>To improve website performance and usability.</li>
+        <li>To respond to support requests.</li>
+        <li>To protect the website against misuse.</li>
+      </ul>
+    ),
+  },
+  {
+    title: "4. Cookies and Similar Technologies",
+    content: (
+      <p>
+        Our website or third-party services may use cookies
+        or similar technologies for essential functions,
+        preferences, analytics or advertising. Availability
+        depends on the services enabled.
+      </p>
+    ),
+  },
+  {
+    title: "5. Third-Party Services",
+    content: (
+      <p>
+        Some features may rely on third-party providers, such
+        as hosting, analytics or advertising services. Those
+        providers may process information under their own
+        privacy policies and terms.
+      </p>
+    ),
+  },
+  {
+    title: "6. Data Security",
+    content: (
+      <p>
+        We aim to use reasonable safeguards to protect
+        information. However, no website or online
+        transmission can be guaranteed completely secure.
+      </p>
+    ),
+  },
+  {
+    title: "7. Your Choices and Rights",
+    content: (
+      <p>
+        Depending on applicable law, you may have rights to
+        request access, correction or deletion of certain
+        personal information. You may also control cookies
+        through your browser settings.
+      </p>
+    ),
+  },
+  {
+    title: "8. Children's Privacy",
+    content: (
+      <p>
+        Our services are not intended to knowingly collect
+        personal information from children without
+        appropriate consent where required by law.
+      </p>
+    ),
+  },
+  {
+    title: "9. Policy Updates",
+    content: (
+      <p>
+        This policy may be updated when our website, products
+        or legal requirements change. Updated content will be
+        published on this page.
+      </p>
+    ),
+  },
+  {
+    title: "10. Contact",
+    content: (
+      <>
+        <p>
+          For privacy-related questions, use the official
+          contact information published on our Contact page.
+        </p>
+        <Link className="privacy-contact-link" href="/contact">
+          Visit Contact Page
+        </Link>
+      </>
+    ),
+  },
+];
+
 export default function PrivacyPage() {
   return (
-    <main className="privacy-page">
+    <main id="dn-privacy">
       <style>{`
-        .privacy-page {
+        #dn-privacy {
           min-height: 100vh;
-          padding: 30px 7% 35px;
-          color: #eaf8f7;
+          padding: 0 22px;
+          color: #f0fbfa;
           background:
-            radial-gradient(ellipse at 80% 5%, #103b3c 0%, transparent 35%),
-            #06131b;
-          font-family: Arial, sans-serif;
+            radial-gradient(ellipse at 85% 8%, rgba(14,106,113,.16), transparent 34%),
+            #04131b;
+          font-family: "DM Sans", sans-serif;
         }
-        .privacy-page a {
-          color: inherit;
+
+        #dn-privacy * {
+          box-sizing: border-box;
+        }
+
+        #dn-privacy .privacy-container {
+          width: 100%;
+          max-width: 920px;
+          margin: 0 auto;
+        }
+
+        #dn-privacy .privacy-topbar {
+          min-height: 76px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 15px;
+          border-bottom: 1px solid rgba(169,220,220,.15);
+        }
+
+        #dn-privacy .privacy-back {
+          display: inline-flex;
+          align-items: center;
+          min-height: 42px;
+          color: #c8e4e6;
+          font-size: 13px;
+          font-weight: 700;
           text-decoration: none;
         }
-        .privacy-back {
-          color: #72d9ca !important;
-          font-size: 14px;
+
+        #dn-privacy .privacy-back:hover,
+        #dn-privacy .privacy-footer a:hover {
+          color: #38dff5;
         }
-        .privacy-hero {
-          max-width: 900px;
-          margin: 85px auto 45px;
-        }
-        .privacy-label {
-          color: #67cfc0;
-          font-size: 11px;
+
+        #dn-privacy .privacy-brand {
+          color: #a5c2c6;
+          font-family: "Space Grotesk", sans-serif;
+          font-size: 10px;
           font-weight: 700;
-          letter-spacing: .22em;
+          letter-spacing: .15em;
+          text-align: right;
         }
-        .privacy-hero h1 {
-          font-size: clamp(42px, 8vw, 72px);
-          letter-spacing: -.06em;
-          margin: 18px 0;
+
+        #dn-privacy .privacy-hero {
+          padding: 75px 0 42px;
         }
-        .privacy-hero h1 span {
-          background: linear-gradient(100deg,#55d7d0,#39a9a5,#66d99d);
-          color: transparent;
-          background-clip: text;
+
+        #dn-privacy .privacy-label {
+          display: inline-flex;
+          align-items: center;
+          gap: 10px;
+          margin-bottom: 20px;
+          color: #79d7d1;
+          font-size: 10px;
+          font-weight: 800;
+          letter-spacing: .2em;
         }
-        .privacy-hero p {
+
+        #dn-privacy .privacy-label::before {
+          content: "";
+          width: 23px;
+          height: 2px;
+          background: #38dff5;
+        }
+
+        #dn-privacy .privacy-hero h1 {
+          margin: 0;
+          color: #f1ffff;
+          font-family: "Space Grotesk", sans-serif;
+          font-size: clamp(39px, 7vw, 65px);
+          line-height: 1.15;
+          letter-spacing: -.055em;
+          overflow-wrap: anywhere;
+        }
+
+        #dn-privacy .privacy-hero h1 span {
+          color: #38dff5;
+        }
+
+        #dn-privacy .privacy-hero p {
           max-width: 650px;
-          color: #91aab1;
+          margin: 18px 0 0;
+          color: #9bb4b9;
           font-size: 14px;
-          line-height: 1.9;
+          line-height: 1.95;
         }
-        .privacy-content {
-          max-width: 900px;
-          margin: auto;
+
+        #dn-privacy .privacy-content {
           display: grid;
-          gap: 16px;
+          gap: 14px;
         }
-        .privacy-section {
-          padding: 25px;
-          border: 1px solid #20464a;
-          border-radius: 16px;
-          background: linear-gradient(120deg,#0c292d,#0b2029);
+
+        #dn-privacy .privacy-section {
+          min-width: 0;
+          padding: 25px 27px;
+          border: 1px solid rgba(169,220,220,.15);
+          border-radius: 14px;
+          background: linear-gradient(135deg, rgba(12,43,55,.94), rgba(6,25,35,.96));
         }
-        .privacy-section h2 {
-          margin: 0 0 12px;
-          font-size: 19px;
+
+        #dn-privacy .privacy-section h2 {
+          margin: 0 0 13px;
           color: #72d9ca;
+          font-family: "Space Grotesk", sans-serif;
+          font-size: 18px;
+          line-height: 1.5;
+          overflow-wrap: anywhere;
         }
-        .privacy-section p,
-        .privacy-section li {
+
+        #dn-privacy .privacy-section p,
+        #dn-privacy .privacy-section li {
           color: #a0b5ba;
-          font-size: 14px;
+          font-size: 13px;
+          line-height: 1.95;
+          overflow-wrap: anywhere;
+        }
+
+        #dn-privacy .privacy-section p {
+          margin: 0 0 10px;
+        }
+
+        #dn-privacy .privacy-section p:last-child {
+          margin-bottom: 0;
+        }
+
+        #dn-privacy .privacy-section ul {
+          margin: 8px 0 12px;
+          padding-left: 21px;
+        }
+
+        #dn-privacy .privacy-section li {
+          padding-left: 3px;
+          margin: 5px 0;
+        }
+
+        #dn-privacy .privacy-contact-link {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          min-height: 40px;
+          margin-top: 15px;
+          padding: 0 15px;
+          border: 1px solid rgba(56,223,245,.28);
+          border-radius: 8px;
+          background: rgba(56,223,245,.07);
+          color: #9beaf0;
+          font-size: 12px;
+          font-weight: 700;
+          text-decoration: none;
+        }
+
+        #dn-privacy .privacy-contact-link:hover {
+          background: rgba(56,223,245,.14);
+        }
+
+        #dn-privacy .privacy-note {
+          margin-top: 18px;
+          padding: 19px 21px;
+          border: 1px solid rgba(255,190,100,.23);
+          border-radius: 12px;
+          background: rgba(255,190,100,.045);
+          color: #c5bba7;
+          font-size: 12px;
           line-height: 1.9;
         }
-        .privacy-section ul {
-          padding-left: 20px;
+
+        #dn-privacy .privacy-note strong {
+          color: #f0d19b;
         }
-        .privacy-note {
-          padding: 18px;
-          border: 1px solid #31534d;
-          border-radius: 12px;
-          color: #a0b5ba;
-          background: #081a22;
-          font-size: 13px;
-          line-height: 1.8;
-        }
-        .privacy-footer {
-          max-width: 900px;
-          margin: 65px auto 0;
-          padding-top: 22px;
-          border-top: 1px solid #1d3b43;
+
+        #dn-privacy .privacy-footer {
+          min-height: 95px;
+          margin-top: 55px;
+          padding: 22px 0;
           display: flex;
+          align-items: center;
           justify-content: space-between;
           flex-wrap: wrap;
           gap: 12px;
-          color: #79949c;
-          font-size: 12px;
+          border-top: 1px solid rgba(169,220,220,.15);
         }
-        .privacy-footer strong {
-          color: #68d4c7;
+
+        #dn-privacy .privacy-footer strong {
+          color: #d8f5f4;
+          font-family: "Space Grotesk", sans-serif;
+          font-size: 11px;
+          letter-spacing: .12em;
         }
-        @media(max-width:600px) {
-          .privacy-page { padding: 25px 5% 20px; }
-          .privacy-hero { margin: 65px auto 35px; }
-          .privacy-section { padding: 20px; }
+
+        #dn-privacy .privacy-footer span {
+          color: #78969b;
+          font-size: 11px;
+        }
+
+        #dn-privacy .privacy-footer a {
+          color: #79d7d1;
+          font-size: 11px;
+          font-weight: 700;
+          text-decoration: none;
+        }
+
+        @media(max-width: 600px) {
+          #dn-privacy {
+            padding: 0 19px;
+          }
+
+          #dn-privacy .privacy-topbar {
+            min-height: 66px;
+          }
+
+          #dn-privacy .privacy-brand {
+            max-width: 58%;
+            font-size: 9px;
+            line-height: 1.6;
+            letter-spacing: .1em;
+          }
+
+          #dn-privacy .privacy-hero {
+            padding: 54px 0 31px;
+          }
+
+          #dn-privacy .privacy-hero p {
+            font-size: 13px;
+          }
+
+          #dn-privacy .privacy-section {
+            padding: 20px;
+            border-radius: 12px;
+          }
+
+          #dn-privacy .privacy-section h2 {
+            font-size: 16px;
+          }
+
+          #dn-privacy .privacy-section p,
+          #dn-privacy .privacy-section li {
+            font-size: 12px;
+            line-height: 1.9;
+          }
+
+          #dn-privacy .privacy-note {
+            padding: 16px;
+            font-size: 11px;
+          }
+
+          #dn-privacy .privacy-footer {
+            align-items: flex-start;
+            flex-direction: column;
+            justify-content: center;
+            gap: 9px;
+          }
         }
       `}</style>
 
-      <a className="privacy-back" href="/">← Back to Home</a>
+      <div className="privacy-container">
+        <nav className="privacy-topbar" aria-label="Page navigation">
+          <Link className="privacy-back" href="/">
+            Back to Home
+          </Link>
+          <span className="privacy-brand">DIMENSION NEXUS</span>
+        </nav>
 
-      <header className="privacy-hero">
-        <span className="privacy-label">LEGAL / PRIVACY</span>
-        <h1>
-          Privacy <span>Policy.</span>
-        </h1>
-        <p>
-          This page explains how DIMENSION NEXUS may
-          handle information when visitors use our
-          website and digital products.
-        </p>
-      </header>
-
-      <div className="privacy-content">
-        <section className="privacy-section">
-          <h2>1. Introduction</h2>
+        <header className="privacy-hero">
+          <div className="privacy-label">LEGAL / PRIVACY</div>
+          <h1>
+            Privacy <span>Policy.</span>
+          </h1>
           <p>
-            DIMENSION NEXUS respects visitor privacy.
-            This policy describes the general principles
-            that apply to information handled through
-            our website and services.
+            This page explains how DIMENSION NEXUS may handle
+            information when visitors use our website and
+            digital products.
           </p>
-        </section>
+        </header>
 
-        <section className="privacy-section">
-          <h2>2. Information We May Collect</h2>
-          <p>
-            Depending on the features used, information
-            may include:
-          </p>
-          <ul>
-            <li>Information you voluntarily provide.</li>
-            <li>Basic device and browser information.</li>
-            <li>Website usage and diagnostic information.</li>
-            <li>Information needed to provide a requested feature.</li>
-          </ul>
-          <p>
-            The exact information collected depends on
-            which services are active.
-          </p>
-        </section>
-
-        <section className="privacy-section">
-          <h2>3. How Information May Be Used</h2>
-          <ul>
-            <li>To operate and maintain our services.</li>
-            <li>To improve website performance and usability.</li>
-            <li>To respond to support requests.</li>
-            <li>To protect the website against misuse.</li>
-          </ul>
-        </section>
-
-        <section className="privacy-section">
-          <h2>4. Cookies and Similar Technologies</h2>
-          <p>
-            Our website or third-party services may use
-            cookies or similar technologies for essential
-            functions, preferences, analytics or advertising.
-            Availability depends on the services enabled.
-          </p>
-        </section>
-
-        <section className="privacy-section">
-          <h2>5. Third-Party Services</h2>
-          <p>
-            Some features may rely on third-party
-            providers, such as hosting, analytics or
-            advertising services. Those providers may
-            process information under their own privacy
-            policies and terms.
-          </p>
-        </section>
-
-        <section className="privacy-section">
-          <h2>6. Data Security</h2>
-          <p>
-            We aim to use reasonable safeguards to protect
-            information. However, no website or online
-            transmission can be guaranteed completely
-            secure.
-          </p>
-        </section>
-
-        <section className="privacy-section">
-          <h2>7. Your Choices and Rights</h2>
-          <p>
-            Depending on applicable law, you may have
-            rights to request access, correction or
-            deletion of certain personal information.
-            You may also control cookies through your
-            browser settings.
-          </p>
-        </section>
-
-        <section className="privacy-section">
-          <h2>8. Children's Privacy</h2>
-          <p>
-            Our services are not intended to knowingly
-            collect personal information from children
-            without appropriate consent where required
-            by law.
-          </p>
-        </section>
-
-        <section className="privacy-section">
-          <h2>9. Policy Updates</h2>
-          <p>
-            This policy may be updated when our website,
-            products or legal requirements change.
-            Updated content will be published on this page.
-          </p>
-        </section>
-
-        <section className="privacy-section">
-          <h2>10. Contact</h2>
-          <p>
-            For privacy-related questions, use the
-            official contact information published on
-            our Contact page.
-          </p>
-          <a href="/contact" style={{ color: "#72d9ca" }}>
-            Visit Contact Page →
-          </a>
-        </section>
-
-        <div className="privacy-note">
-          Important: This is an initial policy draft.
-          Before public launch, it must be checked against
-          the website's actual data collection, cookies,
-          analytics, advertising and storage configuration.
+        <div className="privacy-content">
+          {sections.map((section) => (
+            <section className="privacy-section" key={section.title}>
+              <h2>{section.title}</h2>
+              {section.content}
+            </section>
+          ))}
         </div>
-      </div>
 
-      <footer className="privacy-footer">
-        <strong>DIMENSION NEXUS</strong>
-        <span>Innovating Beyond Dimensions.</span>
-        <a href="/">Home ↗</a>
-      </footer>
+        <aside className="privacy-note">
+          <strong>Important:</strong> This is an initial policy
+          draft. Before public launch, it must be checked against
+          the website's actual data collection, cookies, analytics,
+          advertising and storage configuration.
+        </aside>
+
+        <footer className="privacy-footer">
+          <strong>DIMENSION NEXUS</strong>
+          <span>Innovating Beyond Dimensions.</span>
+          <Link href="/">Home</Link>
+        </footer>
+      </div>
     </main>
   );
 }
