@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import ProductDescriptionEditor from "@/components/ProductDescriptionEditor";
 
 type MediaAsset = {
   id: string;
@@ -80,6 +81,8 @@ const PUBLISH_STATUSES = [
   ["archived", "Archived"],
 ];
 
+const DESCRIPTION_FORMAT = "dimension-nexus-description-v1";
+
 const EMPTY_FORM = {
   name: "",
   slug: "",
@@ -107,6 +110,79 @@ const EMPTY_FORM = {
 
 type FormState = typeof EMPTY_FORM;
 
+function validateDescription(value: string): string[] {
+  if (!value.trim()) return [];
+
+  let document: {
+    format?: string;
+    html?: string;
+    css?: string;
+    javascript?: string;
+  };
+
+  try {
+    document = JSON.parse(value);
+  } catch {
+    // Existing plain-text descriptions remain valid.
+    return [];
+  }
+
+  if (document.format !== DESCRIPTION_FORMAT) return [];
+
+  const errors: string[] = [];
+  const html = typeof document.html === "string" ? document.html : "";
+  const css = typeof document.css === "string" ? document.css : "";
+  const javascript =
+    typeof document.javascript === "string" ? document.javascript : "";
+
+  if (/<\s*script\b/i.test(html)) {
+    errors.push("HTML অংশে script tag ব্যবহার করা যাবে না।");
+  }
+
+  if (/\son[a-z]+\s*=/i.test(html)) {
+    errors.push("HTML-এর inline event handler সরিয়ে দিন।");
+  }
+
+  if (/javascript\s*:/i.test(html)) {
+    errors.push("HTML-এ javascript: URL ব্যবহার করা যাবে না।");
+  }
+
+  if (/@import\b/i.test(css)) {
+    errors.push("CSS @import আপাতত অনুমোদিত নয়।");
+  }
+
+  let braceCount = 0;
+
+  for (const character of css) {
+    if (character === "{") braceCount++;
+    if (character === "}") braceCount--;
+
+    if (braceCount < 0) {
+      errors.push("CSS-এ অতিরিক্ত closing brace পাওয়া গেছে।");
+      break;
+    }
+  }
+
+  if (braceCount > 0) {
+    errors.push("CSS-এর সব opening brace বন্ধ করা হয়নি।");
+  }
+
+  if (javascript.trim()) {
+    try {
+      // Syntax parsing only. This does not execute the code.
+      new Function(javascript);
+    } catch (error) {
+      errors.push(
+        `JavaScript Syntax Error: ${
+          error instanceof Error ? error.message : "Invalid JavaScript"
+        }`
+      );
+    }
+  }
+
+  return errors;
+}
+
 export default function ProductManager() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -132,52 +208,68 @@ export default function ProductManager() {
   const availableSubcategories = selectedCategory?.subcategories || [];
 
   const imageMedia = useMemo(
-    () => media.filter((item) =>
-      item.mediaType === "IMAGE" ||
-      item.mimeType?.startsWith("image/")
-    ),
+    () =>
+      media.filter(
+        (item) =>
+          item.mediaType === "IMAGE" ||
+          item.mimeType?.startsWith("image/")
+      ),
     [media]
   );
 
   const filteredMedia = useMemo(() => {
     const query = mediaSearch.trim().toLowerCase();
 
-    return imageMedia.filter((item) =>
-      !query ||
-      `${item.name} ${item.fileName} ${item.altText || ""}`
-        .toLowerCase()
-        .includes(query)
+    return imageMedia.filter(
+      (item) =>
+        !query ||
+        `${item.name} ${item.fileName} ${item.altText || ""}`
+          .toLowerCase()
+          .includes(query)
     );
   }, [imageMedia, mediaSearch]);
 
-  const counts = useMemo(() => ({
-    total: products.length,
-    published: products.filter((p) => p.publishStatus === "published").length,
-    drafts: products.filter((p) => p.publishStatus === "draft").length,
-    featured: products.filter((p) => p.isFeatured).length,
-    hidden: products.filter((p) => !p.isVisible).length,
-  }), [products]);
+  const counts = useMemo(
+    () => ({
+      total: products.length,
+      published: products.filter((p) => p.publishStatus === "published").length,
+      drafts: products.filter((p) => p.publishStatus === "draft").length,
+      featured: products.filter((p) => p.isFeatured).length,
+    }),
+    [products]
+  );
 
   const filteredProducts = useMemo(() => {
     const query = search.trim().toLowerCase();
 
     return products.filter((product) => {
-      const matchesSearch = !query || [
-        product.name,
-        product.slug,
-        product.description || "",
-        product.shortDescription || "",
-        product.category?.name || "",
-        product.subcategory?.name || "",
-      ].join(" ").toLowerCase().includes(query);
+      const matchesSearch =
+        !query ||
+        [
+          product.name,
+          product.slug,
+          product.description || "",
+          product.shortDescription || "",
+          product.category?.name || "",
+          product.subcategory?.name || "",
+        ]
+          .join(" ")
+          .toLowerCase()
+          .includes(query);
 
       return (
         matchesSearch &&
-        (statusFilter === "all" || product.publishStatus === statusFilter) &&
+        (statusFilter === "all" ||
+          product.publishStatus === statusFilter) &&
         (typeFilter === "all" || product.type === typeFilter)
       );
     });
   }, [products, search, statusFilter, typeFilter]);
+
+  const descriptionErrors = useMemo(
+    () => validateDescription(form.description),
+    [form.description]
+  );
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
@@ -199,7 +291,9 @@ export default function ProductManager() {
       setMedia(Array.isArray(data.media) ? data.media : []);
       setMessage("");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Something went wrong.");
+      setMessage(
+        error instanceof Error ? error.message : "Something went wrong."
+      );
       setMessageType("error");
     } finally {
       setLoading(false);
@@ -223,7 +317,9 @@ export default function ProductManager() {
       name: value,
       ...(!editingId
         ? {
-            slug: value.trim().toLowerCase()
+            slug: value
+              .trim()
+              .toLowerCase()
               .replace(/[^a-z0-9]+/g, "-")
               .replace(/^-|-$/g, ""),
           }
@@ -248,8 +344,10 @@ export default function ProductManager() {
       description: product.description || "",
       shortDescription: product.shortDescription || "",
       categoryId: product.categoryId || product.category?.id || "",
-      subcategoryId: product.subcategoryId || product.subcategory?.id || "",
-      publishStatus: product.publishStatus || product.status || "draft",
+      subcategoryId:
+        product.subcategoryId || product.subcategory?.id || "",
+      publishStatus:
+        product.publishStatus || product.status || "draft",
       displayOrder: String(product.displayOrder ?? 0),
       priority: String(product.priority ?? 0),
       isFeatured: Boolean(product.isFeatured),
@@ -257,13 +355,15 @@ export default function ProductManager() {
       downloadMode: product.downloadConfig?.mode || "",
       apkUrl: product.downloadConfig?.apkUrl || "",
       playStoreUrl: product.downloadConfig?.playStoreUrl || "",
-      comingSoonMessage: product.downloadConfig?.comingSoonMessage || "",
+      comingSoonMessage:
+        product.downloadConfig?.comingSoonMessage || "",
       seoTitle: product.seoTitle || "",
       seoDescription: product.seoDescription || "",
       seoKeywords: product.seoKeywords || "",
       canonicalUrl: product.canonicalUrl || "",
       logoMediaId: product.logoMediaId || product.logo?.id || "",
-      mediaIds: product.mediaItems?.map((item) => item.mediaId) || [],
+      mediaIds:
+        product.mediaItems?.map((item) => item.mediaId) || [],
     });
 
     setShowSeo(true);
@@ -290,13 +390,28 @@ export default function ProductManager() {
   async function saveProduct(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
+    if (descriptionErrors.length > 0) {
+      setMessage(
+        "Description-এর Code Error ঠিক না করা পর্যন্ত Product Save বা Publish করা যাবে না।"
+      );
+      setMessageType("error");
+      document.getElementById("pm-description-editor")?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+      return;
+    }
+
     if (form.downloadMode === "APK" && !form.apkUrl.trim()) {
       setMessage("APK Download URL দিন।");
       setMessageType("error");
       return;
     }
 
-    if (form.downloadMode === "PLAY_STORE" && !form.playStoreUrl.trim()) {
+    if (
+      form.downloadMode === "PLAY_STORE" &&
+      !form.playStoreUrl.trim()
+    ) {
       setMessage("Google Play Store URL দিন।");
       setMessageType("error");
       return;
@@ -336,7 +451,9 @@ export default function ProductManager() {
       );
       setMessageType("success");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Something went wrong.");
+      setMessage(
+        error instanceof Error ? error.message : "Something went wrong."
+      );
       setMessageType("error");
     } finally {
       setSaving(false);
@@ -344,9 +461,13 @@ export default function ProductManager() {
   }
 
   async function deleteProduct(product: Product) {
-    if (!window.confirm(
-      `Permanently delete "${product.name}"? This action cannot be undone.`
-    )) return;
+    if (
+      !window.confirm(
+        `Permanently delete "${product.name}"? This action cannot be undone.`
+      )
+    ) {
+      return;
+    }
 
     setDeletingId(product.id);
     setMessage("");
@@ -365,14 +486,20 @@ export default function ProductManager() {
         throw new Error(data.message || "Product deletion failed.");
       }
 
-      setProducts((current) => current.filter((item) => item.id !== product.id));
+      setProducts((current) =>
+        current.filter((item) => item.id !== product.id)
+      );
 
       if (editingId === product.id) resetForm();
 
       setMessage("Product deleted successfully.");
       setMessageType("success");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not delete product.");
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Could not delete product."
+      );
       setMessageType("error");
     } finally {
       setDeletingId("");
@@ -380,7 +507,10 @@ export default function ProductManager() {
   }
 
   function statusLabel(status: string) {
-    return PUBLISH_STATUSES.find(([value]) => value === status)?.[1] || status;
+    return (
+      PUBLISH_STATUSES.find(([value]) => value === status)?.[1] ||
+      status
+    );
   }
 
   function mediaName(id: string) {
@@ -393,37 +523,66 @@ export default function ProductManager() {
         <div>
           <span className="pm-eyebrow">PRODUCT DATABASE</span>
           <h2>Product Management</h2>
-          <p>এক জায়গা থেকে আপনার সব Digital Product তৈরি, সম্পাদনা এবং পরিচালনা করুন।</p>
+          <p>
+            এক জায়গা থেকে আপনার সব Digital Product তৈরি, সম্পাদনা
+            এবং পরিচালনা করুন।
+          </p>
         </div>
 
-        <button type="button" className="pm-refresh"
-          onClick={() => void loadProducts()} disabled={loading}>
+        <button
+          type="button"
+          className="pm-refresh"
+          onClick={() => void loadProducts()}
+          disabled={loading}
+        >
           {loading ? "Loading..." : "Refresh Products"}
         </button>
       </div>
 
       <div className="pm-stats">
-        <div className="pm-stat"><span className="pm-stat-icon">P</span><div><strong>{counts.total}</strong><small>Total Products</small></div></div>
-        <div className="pm-stat"><span className="pm-stat-icon published">✓</span><div><strong>{counts.published}</strong><small>Published</small></div></div>
-        <div className="pm-stat"><span className="pm-stat-icon draft">D</span><div><strong>{counts.drafts}</strong><small>Drafts</small></div></div>
-        <div className="pm-stat"><span className="pm-stat-icon featured">★</span><div><strong>{counts.featured}</strong><small>Featured</small></div></div>
+        <div className="pm-stat">
+          <span className="pm-stat-icon">P</span>
+          <div><strong>{counts.total}</strong><small>Total Products</small></div>
+        </div>
+        <div className="pm-stat">
+          <span className="pm-stat-icon published">✓</span>
+          <div><strong>{counts.published}</strong><small>Published</small></div>
+        </div>
+        <div className="pm-stat">
+          <span className="pm-stat-icon draft">D</span>
+          <div><strong>{counts.drafts}</strong><small>Drafts</small></div>
+        </div>
+        <div className="pm-stat">
+          <span className="pm-stat-icon featured">★</span>
+          <div><strong>{counts.featured}</strong><small>Featured</small></div>
+        </div>
       </div>
 
       {message && (
         <div className={`pm-message ${messageType}`} role="status">
-          <strong>{messageType === "success" ? "Success" : "Action Failed"}</strong>
+          <strong>
+            {messageType === "success" ? "Success" : "Action Failed"}
+          </strong>
           <span>{message}</span>
         </div>
       )}
 
-      <form id="pm-product-form" onSubmit={saveProduct} className="pm-form">
+      <form
+        id="pm-product-form"
+        onSubmit={saveProduct}
+        className="pm-form"
+      >
         {editingId && (
           <div className="pm-edit-banner">
             <div>
               <strong>Editing Existing Product</strong>
-              <small>আপনার পরিবর্তনগুলো এই Product-এর তথ্যেই সংরক্ষিত হবে।</small>
+              <small>
+                আপনার পরিবর্তনগুলো এই Product-এর তথ্যেই সংরক্ষিত হবে।
+              </small>
             </div>
-            <button type="button" onClick={resetForm}>Cancel Editing</button>
+            <button type="button" onClick={resetForm}>
+              Cancel Editing
+            </button>
           </div>
         )}
 
@@ -438,43 +597,82 @@ export default function ProductManager() {
           </div>
 
           <div className="pm-fields">
-            <label>Product Name <b>*</b>
-              <input required maxLength={120} value={form.name}
+            <label>
+              Product Name <b>*</b>
+              <input
+                required
+                maxLength={120}
+                value={form.name}
                 onChange={(e) => updateName(e.target.value)}
-                placeholder="Enter product name" />
+                placeholder="Enter product name"
+              />
             </label>
 
-            <label>Unique URL Slug <b>*</b>
-              <input required maxLength={140}
+            <label>
+              Unique URL Slug <b>*</b>
+              <input
+                required
+                maxLength={140}
                 pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
                 value={form.slug}
-                onChange={(e) => updateField("slug", e.target.value.toLowerCase())}
-                placeholder="my-digital-product" />
+                onChange={(e) =>
+                  updateField("slug", e.target.value.toLowerCase())
+                }
+                placeholder="my-digital-product"
+              />
             </label>
 
-            <label>Product Type <b>*</b>
-              <select value={form.type}
-                onChange={(e) => updateField("type", e.target.value)}>
+            <label>
+              Product Type <b>*</b>
+              <select
+                value={form.type}
+                onChange={(e) => updateField("type", e.target.value)}
+              >
                 {PRODUCT_TYPES.map(([value, label]) => (
                   <option value={value} key={value}>{label}</option>
                 ))}
               </select>
             </label>
 
-            <label className="pm-full">Short Description
-              <textarea rows={2} maxLength={2000}
+            <label className="pm-full">
+              Short Description
+              <textarea
+                rows={2}
+                maxLength={2000}
                 value={form.shortDescription}
-                onChange={(e) => updateField("shortDescription", e.target.value)}
-                placeholder="A short introduction to this product" />
+                onChange={(e) =>
+                  updateField("shortDescription", e.target.value)
+                }
+                placeholder="A short introduction to this product"
+              />
             </label>
 
-            <label className="pm-full">Full Description
-              <textarea rows={5} maxLength={20000}
+            <div className="pm-full" id="pm-description-editor">
+              <div className="pm-description-label">
+                <strong>Full Description</strong>
+                <small>
+                  সাধারণ লেখা, HTML, CSS ও JavaScript-এর জন্য আলাদা Editor।
+                </small>
+              </div>
+
+              <ProductDescriptionEditor
                 value={form.description}
-                onChange={(e) => updateField("description", e.target.value)}
-                placeholder="Write the full product description" />
-              <small>সাধারণ Text ব্যবহার করুন। HTML বা Script এখানে চালানো হয় না।</small>
-            </label>
+                onChange={(value) => updateField("description", value)}
+                disabled={saving}
+              />
+
+              {descriptionErrors.length > 0 && (
+                <div className="pm-description-block">
+                  <strong>Publish Blocked — Description Error</strong>
+                  {descriptionErrors.map((error, index) => (
+                    <p key={index}>{error}</p>
+                  ))}
+                  <small>
+                    সব Error ঠিক করার পর আবার Save বা Publish করুন।
+                  </small>
+                </div>
+              )}
+            </div>
           </div>
         </section>
 
@@ -489,27 +687,44 @@ export default function ProductManager() {
           </div>
 
           <div className="pm-fields">
-            <label>Category
-              <select value={form.categoryId}
-                onChange={(e) => setForm((current) => ({
-                  ...current,
-                  categoryId: e.target.value,
-                  subcategoryId: "",
-                }))}>
+            <label>
+              Category
+              <select
+                value={form.categoryId}
+                onChange={(e) =>
+                  setForm((current) => ({
+                    ...current,
+                    categoryId: e.target.value,
+                    subcategoryId: "",
+                  }))
+                }
+              >
                 <option value="">No category selected</option>
                 {categories.map((category) => (
-                  <option key={category.id} value={category.id}>{category.name}</option>
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
                 ))}
               </select>
             </label>
 
-            <label>Subcategory
-              <select value={form.subcategoryId}
-                disabled={!form.categoryId || availableSubcategories.length === 0}
-                onChange={(e) => updateField("subcategoryId", e.target.value)}>
+            <label>
+              Subcategory
+              <select
+                value={form.subcategoryId}
+                disabled={
+                  !form.categoryId ||
+                  availableSubcategories.length === 0
+                }
+                onChange={(e) =>
+                  updateField("subcategoryId", e.target.value)
+                }
+              >
                 <option value="">No subcategory selected</option>
                 {availableSubcategories.map((item) => (
-                  <option key={item.id} value={item.id}>{item.name}</option>
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
                 ))}
               </select>
             </label>
@@ -517,7 +732,8 @@ export default function ProductManager() {
 
           {categories.length === 0 && (
             <div className="pm-inline-note">
-              এখনো কোনো Category নেই। প্রথমে Categories & Subcategories বিভাগে Category তৈরি করুন।
+              এখনো কোনো Category নেই। প্রথমে Categories & Subcategories
+              বিভাগে Category তৈরি করুন।
             </div>
           )}
         </section>
@@ -528,37 +744,56 @@ export default function ProductManager() {
             <div>
               <span className="pm-eyebrow">MEDIA LIBRARY</span>
               <h3>Product Logo & Gallery</h3>
-              <p>Media Library-তে আগে আপলোড করা ছবি থেকে Logo এবং Gallery নির্বাচন করুন।</p>
+              <p>
+                Media Library-তে আগে আপলোড করা ছবি থেকে Logo এবং
+                Gallery নির্বাচন করুন।
+              </p>
             </div>
           </div>
 
           <div className="pm-media-summary">
             <div>
               <strong>Product Logo</strong>
-              <small>{form.logoMediaId ? mediaName(form.logoMediaId) : "No logo selected"}</small>
+              <small>
+                {form.logoMediaId
+                  ? mediaName(form.logoMediaId)
+                  : "No logo selected"}
+              </small>
             </div>
+
             {form.logoMediaId && (
-              <button type="button" onClick={() => updateField("logoMediaId", "")}>
+              <button
+                type="button"
+                onClick={() => updateField("logoMediaId", "")}
+              >
                 Remove Logo
               </button>
             )}
           </div>
 
-          {form.logoMediaId && media.find((item) => item.id === form.logoMediaId) && (
-            <div className="pm-logo-preview">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={media.find((item) => item.id === form.logoMediaId)!.fileUrl}
-                alt="Selected product logo" />
-            </div>
-          )}
+          {form.logoMediaId &&
+            media.find((item) => item.id === form.logoMediaId) && (
+              <div className="pm-logo-preview">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={
+                    media.find((item) => item.id === form.logoMediaId)!.fileUrl
+                  }
+                  alt="Selected product logo"
+                />
+              </div>
+            )}
 
           <div className="pm-media-summary">
             <div>
               <strong>Product Gallery</strong>
               <small>{form.mediaIds.length} of 30 images selected</small>
             </div>
-            <button type="button" className="pm-media-open"
-              onClick={() => setShowMedia((current) => !current)}>
+            <button
+              type="button"
+              className="pm-media-open"
+              onClick={() => setShowMedia((current) => !current)}
+            >
               {showMedia ? "Hide Media Library" : "Choose Images"}
             </button>
           </div>
@@ -567,19 +802,23 @@ export default function ProductManager() {
             <div className="pm-media-picker">
               <label className="pm-media-search">
                 Search Media Library
-                <input value={mediaSearch}
+                <input
+                  value={mediaSearch}
                   onChange={(e) => setMediaSearch(e.target.value)}
-                  placeholder="Search image name..." />
+                  placeholder="Search image name..."
+                />
               </label>
 
               {imageMedia.length === 0 ? (
                 <div className="pm-inline-note">
-                  Media Library-তে কোনো Image পাওয়া যায়নি। আগে Media Library বিভাগে ছবি আপলোড করুন।
+                  Media Library-তে কোনো Image পাওয়া যায়নি। আগে
+                  Media Library বিভাগে ছবি আপলোড করুন।
                 </div>
               ) : (
                 <>
                   <p className="pm-picker-instruction">
-                    কোনো ছবিকে Product Logo করতে “Set as Logo” চাপুন। Gallery-তে যুক্ত করতে “Add to Gallery” নির্বাচন করুন।
+                    কোনো ছবিকে Product Logo করতে “Set as Logo” চাপুন।
+                    Gallery-তে যুক্ত করতে “Add to Gallery” নির্বাচন করুন।
                   </p>
 
                   <div className="pm-media-grid">
@@ -588,22 +827,43 @@ export default function ProductManager() {
                       const isGallery = form.mediaIds.includes(item.id);
 
                       return (
-                        <article className={`pm-media-card ${isLogo ? "selected" : ""}`} key={item.id}>
+                        <article
+                          className={`pm-media-card ${isLogo ? "selected" : ""}`}
+                          key={item.id}
+                        >
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={item.fileUrl} alt={item.altText || item.name}
-                            loading="lazy" />
+                          <img
+                            src={item.fileUrl}
+                            alt={item.altText || item.name}
+                            loading="lazy"
+                          />
                           <strong title={item.name}>{item.name}</strong>
+
                           <div className="pm-media-actions">
-                            <button type="button"
+                            <button
+                              type="button"
                               className={isLogo ? "active" : ""}
-                              onClick={() => updateField("logoMediaId", isLogo ? "" : item.id)}>
+                              onClick={() =>
+                                updateField(
+                                  "logoMediaId",
+                                  isLogo ? "" : item.id
+                                )
+                              }
+                            >
                               {isLogo ? "Logo Selected" : "Set as Logo"}
                             </button>
-                            <button type="button"
+
+                            <button
+                              type="button"
                               className={isGallery ? "active" : ""}
                               onClick={() => toggleGalleryImage(item.id)}
-                              disabled={!isGallery && form.mediaIds.length >= 30}>
-                              {isGallery ? "Remove Gallery" : "Add to Gallery"}
+                              disabled={
+                                !isGallery && form.mediaIds.length >= 30
+                              }
+                            >
+                              {isGallery
+                                ? "Remove Gallery"
+                                : "Add to Gallery"}
                             </button>
                           </div>
                         </article>
@@ -612,7 +872,9 @@ export default function ProductManager() {
                   </div>
 
                   {filteredMedia.length === 0 && (
-                    <div className="pm-inline-note">এই নামে কোনো Image পাওয়া যায়নি।</div>
+                    <div className="pm-inline-note">
+                      এই নামে কোনো Image পাওয়া যায়নি।
+                    </div>
                   )}
                 </>
               )}
@@ -625,7 +887,12 @@ export default function ProductManager() {
               {form.mediaIds.map((id) => (
                 <div key={id}>
                   <span>{mediaName(id)}</span>
-                  <button type="button" onClick={() => toggleGalleryImage(id)}>Remove</button>
+                  <button
+                    type="button"
+                    onClick={() => toggleGalleryImage(id)}
+                  >
+                    Remove
+                  </button>
                 </div>
               ))}
             </div>
@@ -638,13 +905,21 @@ export default function ProductManager() {
             <div>
               <span className="pm-eyebrow">DOWNLOAD CONFIGURATION</span>
               <h3>Download Options</h3>
-              <p>Product-এর জন্য কোন Download Button দেখানো হবে তা নির্বাচন করুন।</p>
+              <p>
+                Product-এর জন্য কোন Download Button দেখানো হবে
+                তা নির্বাচন করুন।
+              </p>
             </div>
           </div>
 
-          <label>Download Mode
-            <select value={form.downloadMode}
-              onChange={(e) => updateField("downloadMode", e.target.value)}>
+          <label>
+            Download Mode
+            <select
+              value={form.downloadMode}
+              onChange={(e) =>
+                updateField("downloadMode", e.target.value)
+              }
+            >
               <option value="">No Download Button</option>
               {DOWNLOAD_MODES.map(([value, label]) => (
                 <option value={value} key={value}>{label}</option>
@@ -653,32 +928,51 @@ export default function ProductManager() {
           </label>
 
           {form.downloadMode === "APK" && (
-            <label className="pm-download-field">APK Download URL <b>*</b>
-              <input type="url" required value={form.apkUrl}
+            <label className="pm-download-field">
+              APK Download URL <b>*</b>
+              <input
+                type="url"
+                required
+                value={form.apkUrl}
                 onChange={(e) => updateField("apkUrl", e.target.value)}
-                placeholder="https://example.com/app.apk" />
+                placeholder="https://example.com/app.apk"
+              />
             </label>
           )}
 
           {form.downloadMode === "PLAY_STORE" && (
-            <label className="pm-download-field">Google Play Store URL <b>*</b>
-              <input type="url" required value={form.playStoreUrl}
-                onChange={(e) => updateField("playStoreUrl", e.target.value)}
-                placeholder="https://play.google.com/store/apps/..." />
+            <label className="pm-download-field">
+              Google Play Store URL <b>*</b>
+              <input
+                type="url"
+                required
+                value={form.playStoreUrl}
+                onChange={(e) =>
+                  updateField("playStoreUrl", e.target.value)
+                }
+                placeholder="https://play.google.com/store/apps/..."
+              />
             </label>
           )}
 
           {form.downloadMode === "COMING_SOON" && (
-            <label className="pm-download-field">Coming Soon Message
-              <input maxLength={500} value={form.comingSoonMessage}
-                onChange={(e) => updateField("comingSoonMessage", e.target.value)}
-                placeholder="This product will be available soon." />
+            <label className="pm-download-field">
+              Coming Soon Message
+              <input
+                maxLength={500}
+                value={form.comingSoonMessage}
+                onChange={(e) =>
+                  updateField("comingSoonMessage", e.target.value)
+                }
+                placeholder="This product will be available soon."
+              />
             </label>
           )}
 
           {!form.downloadMode && (
             <div className="pm-inline-note">
-              Download Mode নির্বাচন করা হয়নি। এই Product-এর জন্য কোনো Download Button Configuration সংরক্ষণ হবে না।
+              Download Mode নির্বাচন করা হয়নি। এই Product-এর জন্য
+              কোনো Download Button Configuration সংরক্ষণ হবে না।
             </div>
           )}
         </section>
@@ -689,100 +983,181 @@ export default function ProductManager() {
             <div>
               <span className="pm-eyebrow">PUBLISHING CONTROL</span>
               <h3>Visibility & Display</h3>
-              <p>Product-এর প্রকাশনা, অবস্থান এবং Featured Status নিয়ন্ত্রণ করুন।</p>
+              <p>
+                Product-এর প্রকাশনা, অবস্থান এবং Featured Status
+                নিয়ন্ত্রণ করুন।
+              </p>
             </div>
           </div>
 
           <div className="pm-fields">
-            <label>Publishing Status
-              <select value={form.publishStatus}
-                onChange={(e) => updateField("publishStatus", e.target.value)}>
+            <label>
+              Publishing Status
+              <select
+                value={form.publishStatus}
+                onChange={(e) =>
+                  updateField("publishStatus", e.target.value)
+                }
+              >
                 {PUBLISH_STATUSES.map(([value, label]) => (
                   <option value={value} key={value}>{label}</option>
                 ))}
               </select>
             </label>
 
-            <label>Display Order
-              <input type="number" min="0" max="100000"
+            <label>
+              Display Order
+              <input
+                type="number"
+                min="0"
+                max="100000"
                 value={form.displayOrder}
-                onChange={(e) => updateField("displayOrder", e.target.value)} />
+                onChange={(e) =>
+                  updateField("displayOrder", e.target.value)
+                }
+              />
             </label>
 
-            <label>Priority
-              <input type="number" min="0" max="100000"
+            <label>
+              Priority
+              <input
+                type="number"
+                min="0"
+                max="100000"
                 value={form.priority}
-                onChange={(e) => updateField("priority", e.target.value)} />
+                onChange={(e) => updateField("priority", e.target.value)}
+              />
             </label>
           </div>
 
           <div className="pm-switch-list">
             <label className="pm-switch">
-              <input type="checkbox" checked={form.isFeatured}
-                onChange={(e) => updateField("isFeatured", e.target.checked)} />
+              <input
+                type="checkbox"
+                checked={form.isFeatured}
+                onChange={(e) =>
+                  updateField("isFeatured", e.target.checked)
+                }
+              />
               <span className="pm-switch-ui" />
-              <span><strong>Featured Product</strong><small>বিশেষ Product হিসেবে চিহ্নিত করুন।</small></span>
+              <span>
+                <strong>Featured Product</strong>
+                <small>বিশেষ Product হিসেবে চিহ্নিত করুন।</small>
+              </span>
             </label>
 
             <label className="pm-switch">
-              <input type="checkbox" checked={form.isVisible}
-                onChange={(e) => updateField("isVisible", e.target.checked)} />
+              <input
+                type="checkbox"
+                checked={form.isVisible}
+                onChange={(e) =>
+                  updateField("isVisible", e.target.checked)
+                }
+              />
               <span className="pm-switch-ui" />
-              <span><strong>Visible on Website</strong><small>Public Website-এ Product দেখানোর অনুমতি দিন।</small></span>
+              <span>
+                <strong>Visible on Website</strong>
+                <small>
+                  Public Website-এ Product দেখানোর অনুমতি দিন।
+                </small>
+              </span>
             </label>
           </div>
         </section>
 
         <section className="pm-section">
-          <button type="button" className="pm-seo-toggle"
+          <button
+            type="button"
+            className="pm-seo-toggle"
             onClick={() => setShowSeo((current) => !current)}
-            aria-expanded={showSeo}>
+            aria-expanded={showSeo}
+          >
             <span className="pm-section-number">06</span>
             <span className="pm-seo-title">
               <span className="pm-eyebrow">SEARCH ENGINE OPTIMIZATION</span>
               <strong>SEO Information</strong>
-              <small>Search Title, Description, Keywords ও Canonical URL</small>
+              <small>
+                Search Title, Description, Keywords ও Canonical URL
+              </small>
             </span>
-            <span className="pm-toggle-label">{showSeo ? "Hide SEO" : "Open SEO"}</span>
+            <span className="pm-toggle-label">
+              {showSeo ? "Hide SEO" : "Open SEO"}
+            </span>
           </button>
 
           {showSeo && (
             <div className="pm-fields pm-seo-fields">
-              <label className="pm-full">SEO Title
-                <input maxLength={70} value={form.seoTitle}
+              <label className="pm-full">
+                SEO Title
+                <input
+                  maxLength={70}
+                  value={form.seoTitle}
                   onChange={(e) => updateField("seoTitle", e.target.value)}
-                  placeholder="Search engine title" />
+                  placeholder="Search engine title"
+                />
               </label>
 
-              <label className="pm-full">SEO Description
-                <textarea rows={3} maxLength={320} value={form.seoDescription}
-                  onChange={(e) => updateField("seoDescription", e.target.value)}
-                  placeholder="Search engine description" />
+              <label className="pm-full">
+                SEO Description
+                <textarea
+                  rows={3}
+                  maxLength={320}
+                  value={form.seoDescription}
+                  onChange={(e) =>
+                    updateField("seoDescription", e.target.value)
+                  }
+                  placeholder="Search engine description"
+                />
               </label>
 
-              <label className="pm-full">SEO Keywords
-                <input maxLength={500} value={form.seoKeywords}
-                  onChange={(e) => updateField("seoKeywords", e.target.value)}
-                  placeholder="keyword one, keyword two" />
+              <label className="pm-full">
+                SEO Keywords
+                <input
+                  maxLength={500}
+                  value={form.seoKeywords}
+                  onChange={(e) =>
+                    updateField("seoKeywords", e.target.value)
+                  }
+                  placeholder="keyword one, keyword two"
+                />
               </label>
 
-              <label className="pm-full">Canonical URL
-                <input type="url" maxLength={500} value={form.canonicalUrl}
-                  onChange={(e) => updateField("canonicalUrl", e.target.value)}
-                  placeholder="https://example.com/product" />
+              <label className="pm-full">
+                Canonical URL
+                <input
+                  type="url"
+                  maxLength={500}
+                  value={form.canonicalUrl}
+                  onChange={(e) =>
+                    updateField("canonicalUrl", e.target.value)
+                  }
+                  placeholder="https://example.com/product"
+                />
               </label>
             </div>
           )}
         </section>
 
         <div className="pm-form-actions">
-          <button type="button" className="pm-secondary"
-            onClick={resetForm} disabled={saving}>
+          <button
+            type="button"
+            className="pm-secondary"
+            onClick={resetForm}
+            disabled={saving}
+          >
             {editingId ? "Cancel Editing" : "Clear Form"}
           </button>
 
-          <button type="submit" className="pm-submit" disabled={saving}>
-            {saving ? "Saving Product..." : editingId ? "Save Product Changes" : "Create Product"}
+          <button
+            type="submit"
+            className="pm-submit"
+            disabled={saving}
+          >
+            {saving
+              ? "Saving Product..."
+              : editingId
+                ? "Save Product Changes"
+                : "Create Product"}
           </button>
         </div>
       </form>
@@ -792,7 +1167,9 @@ export default function ProductManager() {
           <div>
             <span className="pm-eyebrow">PRODUCT DATABASE</span>
             <h3>Saved Products</h3>
-            <p>আপনার তৈরি করা Product-গুলোর তালিকা ও Management Control।</p>
+            <p>
+              আপনার তৈরি করা Product-গুলোর তালিকা ও Management Control।
+            </p>
           </div>
           <span className="pm-total">{products.length} PRODUCTS</span>
         </div>
@@ -800,13 +1177,20 @@ export default function ProductManager() {
         <div className="pm-filter-panel">
           <label className="pm-search">
             <span>Search Products</span>
-            <input value={search} onChange={(e) => setSearch(e.target.value)}
-              placeholder="Name, slug, description or category..." />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Name, slug, description or category..."
+            />
           </label>
 
           <div className="pm-filter-grid">
-            <label>Publishing Status
-              <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <label>
+              Publishing Status
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+              >
                 <option value="all">All Statuses</option>
                 {PUBLISH_STATUSES.map(([value, label]) => (
                   <option value={value} key={value}>{label}</option>
@@ -814,8 +1198,12 @@ export default function ProductManager() {
               </select>
             </label>
 
-            <label>Product Type
-              <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+            <label>
+              Product Type
+              <select
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+              >
                 <option value="all">All Product Types</option>
                 {PRODUCT_TYPES.map(([value, label]) => (
                   <option value={value} key={value}>{label}</option>
@@ -826,27 +1214,42 @@ export default function ProductManager() {
 
           <div className="pm-filter-footer">
             <span>{filteredProducts.length} matching products</span>
-            <button type="button" onClick={() => {
-              setSearch("");
-              setStatusFilter("all");
-              setTypeFilter("all");
-            }}>Reset Filters</button>
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                setStatusFilter("all");
+                setTypeFilter("all");
+              }}
+            >
+              Reset Filters
+            </button>
           </div>
         </div>
 
         {loading ? (
-          <div className="pm-empty"><span className="pm-loader" />Loading product records...</div>
+          <div className="pm-empty">
+            <span className="pm-loader" />
+            Loading product records...
+          </div>
         ) : filteredProducts.length === 0 ? (
           <div className="pm-empty">
             <span className="pm-empty-icon">P</span>
             <strong>No Products Found</strong>
-            <p>{products.length === 0 ? "এখনো কোনো Product তৈরি করা হয়নি।" : "আপনার Search বা Filter অনুযায়ী কোনো Product পাওয়া যায়নি।"}</p>
+            <p>
+              {products.length === 0
+                ? "এখনো কোনো Product তৈরি করা হয়নি।"
+                : "আপনার Search বা Filter অনুযায়ী কোনো Product পাওয়া যায়নি।"}
+            </p>
           </div>
         ) : (
           <div className="pm-product-list">
             {filteredProducts.map((product) => {
-              const status = product.publishStatus || product.status;
-              const productType = PRODUCT_TYPES.find(([value]) => value === product.type)?.[1] || "Digital Product";
+              const status =
+                product.publishStatus || product.status;
+              const productType =
+                PRODUCT_TYPES.find(([value]) => value === product.type)?.[1] ||
+                "Digital Product";
 
               return (
                 <article className="pm-product-card" key={product.id}>
@@ -854,8 +1257,11 @@ export default function ProductManager() {
                     <div className="pm-product-identity">
                       {product.logo?.fileUrl && (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img className="pm-product-logo" src={product.logo.fileUrl}
-                          alt={product.logo.altText || product.name} />
+                        <img
+                          className="pm-product-logo"
+                          src={product.logo.fileUrl}
+                          alt={product.logo.altText || product.name}
+                        />
                       )}
                       <span className="pm-product-type">{productType}</span>
                       <h4>{product.name}</h4>
@@ -868,37 +1274,70 @@ export default function ProductManager() {
                   </div>
 
                   {product.shortDescription && (
-                    <p className="pm-short-description">{product.shortDescription}</p>
+                    <p className="pm-short-description">
+                      {product.shortDescription}
+                    </p>
                   )}
 
                   <div className="pm-product-tags">
-                    {product.category?.name && <span>{product.category.name}</span>}
-                    {product.subcategory?.name && <span>{product.subcategory.name}</span>}
-                    {product.downloadConfig?.mode && <span>{product.downloadConfig.mode.replace("_", " ")}</span>}
-                    {product.mediaItems?.length > 0 && <span>{product.mediaItems.length} Gallery Images</span>}
-                    {product.isFeatured && <span className="pm-featured-tag">Featured</span>}
-                    <span className={product.isVisible ? "pm-visible-tag" : "pm-hidden-tag"}>
+                    {product.category?.name && (
+                      <span>{product.category.name}</span>
+                    )}
+                    {product.subcategory?.name && (
+                      <span>{product.subcategory.name}</span>
+                    )}
+                    {product.downloadConfig?.mode && (
+                      <span>
+                        {product.downloadConfig.mode.replace("_", " ")}
+                      </span>
+                    )}
+                    {product.mediaItems?.length > 0 && (
+                      <span>{product.mediaItems.length} Gallery Images</span>
+                    )}
+                    {product.isFeatured && (
+                      <span className="pm-featured-tag">Featured</span>
+                    )}
+                    <span
+                      className={
+                        product.isVisible
+                          ? "pm-visible-tag"
+                          : "pm-hidden-tag"
+                      }
+                    >
                       {product.isVisible ? "Visible" : "Hidden"}
                     </span>
                   </div>
 
                   <div className="pm-product-footer">
                     <div className="pm-order-info">
-                      <span>Display Order <strong>{product.displayOrder ?? 0}</strong></span>
-                      <span>Priority <strong>{product.priority ?? 0}</strong></span>
+                      <span>
+                        Display Order{" "}
+                        <strong>{product.displayOrder ?? 0}</strong>
+                      </span>
+                      <span>
+                        Priority <strong>{product.priority ?? 0}</strong>
+                      </span>
                     </div>
 
                     <div className="pm-product-actions">
-                      <button type="button" className="pm-edit-button"
+                      <button
+                        type="button"
+                        className="pm-edit-button"
                         onClick={() => startEditing(product)}
-                        disabled={Boolean(deletingId)}>
+                        disabled={Boolean(deletingId)}
+                      >
                         Edit Product
                       </button>
 
-                      <button type="button" className="pm-delete-button"
+                      <button
+                        type="button"
+                        className="pm-delete-button"
                         onClick={() => void deleteProduct(product)}
-                        disabled={Boolean(deletingId)}>
-                        {deletingId === product.id ? "Deleting..." : "Delete Product"}
+                        disabled={Boolean(deletingId)}
+                      >
+                        {deletingId === product.id
+                          ? "Deleting..."
+                          : "Delete Product"}
                       </button>
                     </div>
                   </div>
@@ -948,7 +1387,14 @@ export default function ProductManager() {
         .pm-section input:focus,.pm-section textarea:focus,.pm-section select:focus,.pm-filter-panel input:focus,.pm-filter-panel select:focus{border-color:#61d9dc;box-shadow:0 0 0 2px #61d9dc15}
         .pm-section textarea{resize:vertical;line-height:1.7}
         .pm-section label small{color:#819bb2;font-size:9px;font-weight:500;line-height:1.6}
-        .pm-full{grid-column:1/-1}
+        .pm-full{grid-column:1/-1;min-width:0}
+        .pm-description-label{display:grid;gap:5px;margin-bottom:10px}
+        .pm-description-label strong{color:#dceeff;font-size:11px}
+        .pm-description-label small{color:#91a8c2;font-size:9px;line-height:1.7}
+        .pm-description-block{display:grid;gap:6px;margin-top:10px;padding:12px;border:1px solid #87434c;border-radius:9px;background:#321c2a;color:#ffc1c8}
+        .pm-description-block strong{font-size:10px}
+        .pm-description-block p{margin:0;font-size:10px;line-height:1.6}
+        .pm-description-block small{color:#ffadb8;font-size:9px}
         .pm-inline-note{padding:12px;border:1px dashed #38566b;border-radius:10px;background:#0b2030;color:#9db7c9;font-size:10px;line-height:1.8}
         .pm-download-field{padding:13px;border:1px solid #31546b;border-radius:11px;background:#0b2030}
         .pm-switch-list{display:grid;gap:10px}
