@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -14,17 +15,14 @@ type WishlistResponse = {
   message?: string;
 };
 
-function getVisitorId() {
-  const storageKey = "dimension_nexus_visitor_id";
+const VISITOR_KEY = "dimension_nexus_visitor";
 
-  let visitorId = localStorage.getItem(storageKey);
+function getVisitorId(): string {
+  let visitorId = localStorage.getItem(VISITOR_KEY);
 
   if (!visitorId || !/^[a-zA-Z0-9_-]{8,100}$/.test(visitorId)) {
-    visitorId =
-      "visitor_" +
-      crypto.randomUUID().replace(/-/g, "");
-
-    localStorage.setItem(storageKey, visitorId);
+    visitorId = `dn_${crypto.randomUUID().replace(/-/g, "")}`;
+    localStorage.setItem(VISITOR_KEY, visitorId);
   }
 
   return visitorId;
@@ -42,7 +40,12 @@ export default function ProductWishlistButton({
   const [error, setError] = useState("");
 
   useEffect(() => {
-    setVisitorId(getVisitorId());
+    try {
+      setVisitorId(getVisitorId());
+    } catch {
+      setError("Browser storage is unavailable. Please enable site storage.");
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -58,41 +61,31 @@ export default function ProductWishlistButton({
         const response = await fetch(
           `/api/products/${encodeURIComponent(slug)}/wishlist?visitorId=${encodeURIComponent(visitorId)}`,
           {
-            method: "GET",
             cache: "no-store",
             signal: controller.signal,
           }
         );
 
-        const data =
-          (await response.json()) as WishlistResponse;
+        const data = (await response.json()) as WishlistResponse;
 
         if (!response.ok || !data.success) {
-          throw new Error(
-            data.message || "Could not load wishlist status."
-          );
+          throw new Error(data.message || "Could not load wishlist status.");
         }
 
         setIsWishlisted(Boolean(data.isWishlisted));
         setTotal(Number(data.total) || 0);
       } catch (err) {
-        if (err instanceof Error && err.name === "AbortError") {
-          return;
-        }
+        if (err instanceof Error && err.name === "AbortError") return;
 
         setError(
-          err instanceof Error
-            ? err.message
-            : "Something went wrong."
+          err instanceof Error ? err.message : "Something went wrong."
         );
       } finally {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
 
-    loadStatus();
+    void loadStatus();
 
     return () => controller.abort();
   }, [slug, visitorId]);
@@ -110,29 +103,22 @@ export default function ProductWishlistButton({
         `/api/products/${encodeURIComponent(slug)}/wishlist`,
         {
           method: nextState ? "POST" : "DELETE",
-          headers: {
-            "Content-Type": "application/json",
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ visitorId }),
         }
       );
 
-      const data =
-        (await response.json()) as WishlistResponse;
+      const data = (await response.json()) as WishlistResponse;
 
       if (!response.ok || !data.success) {
-        throw new Error(
-          data.message || "Wishlist update failed."
-        );
+        throw new Error(data.message || "Wishlist update failed.");
       }
 
       setIsWishlisted(Boolean(data.isWishlisted));
       setTotal(Number(data.total) || 0);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Could not update wishlist."
+        err instanceof Error ? err.message : "Could not update wishlist."
       );
     } finally {
       setSaving(false);
@@ -147,16 +133,8 @@ export default function ProductWishlistButton({
         onClick={toggleWishlist}
         disabled={loading || saving || !visitorId}
         aria-pressed={isWishlisted}
-        aria-label={
-          isWishlisted
-            ? "Remove from wishlist"
-            : "Add to wishlist"
-        }
-        title={
-          productName
-            ? `${productName} wishlist`
-            : "Product wishlist"
-        }
+        aria-label={isWishlisted ? "Remove from wishlist" : "Add to wishlist"}
+        title={productName ? `${productName} wishlist` : "Product wishlist"}
       >
         <span className="heart-icon" aria-hidden="true">
           {isWishlisted ? "♥" : "♡"}
@@ -172,9 +150,7 @@ export default function ProductWishlistButton({
                 : "Add to Wishlist"}
         </span>
 
-        <span className="wishlist-total">
-          {total}
-        </span>
+        <span className="wishlist-total">{total}</span>
       </button>
 
       {error && (
@@ -206,9 +182,7 @@ export default function ProductWishlistButton({
           font-size: 12px;
           font-weight: 750;
           cursor: pointer;
-          transition:
-            background 0.2s ease,
-            border-color 0.2s ease,
+          transition: background 0.2s ease, border-color 0.2s ease,
             transform 0.2s ease;
         }
 
