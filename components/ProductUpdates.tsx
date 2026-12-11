@@ -1,11 +1,7 @@
+
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-
-type ProductUpdatesProps = {
-  slug: string;
-  productType: string;
-};
 
 type ApiResponse = {
   success?: boolean;
@@ -13,6 +9,11 @@ type ApiResponse = {
   isWishlisted?: boolean;
   total?: number;
   isSubscribed?: boolean;
+  subscription?: {
+    email?: string | null;
+    isActive?: boolean;
+    createdAt?: string;
+  } | null;
   latestVersion?: {
     versionName: string;
     versionCode: number;
@@ -38,17 +39,20 @@ type ApiResponse = {
   }>;
 };
 
+type ProductUpdatesProps = {
+  slug: string;
+  productType: string;
+};
+
 const VISITOR_KEY = "dimension_nexus_visitor";
 
 function getVisitorId() {
   try {
     let visitorId = localStorage.getItem(VISITOR_KEY);
-
     if (!visitorId) {
       visitorId = `dn_${crypto.randomUUID().replace(/-/g, "")}`;
       localStorage.setItem(VISITOR_KEY, visitorId);
     }
-
     return visitorId;
   } catch {
     return null;
@@ -57,11 +61,8 @@ function getVisitorId() {
 
 function formatDate(value: string | null) {
   if (!value) return "Date unavailable";
-
   const date = new Date(value);
-
   if (Number.isNaN(date.getTime())) return "Date unavailable";
-
   return date.toLocaleDateString(undefined, {
     year: "numeric",
     month: "short",
@@ -71,12 +72,8 @@ function formatDate(value: string | null) {
 
 function formatFileSize(value: string | null) {
   if (!value) return "Size unavailable";
-
   const bytes = Number(value);
-
-  if (!Number.isFinite(bytes) || bytes <= 0) {
-    return "Size unavailable";
-  }
+  if (!Number.isFinite(bytes) || bytes <= 0) return "Size unavailable";
 
   const units = ["Bytes", "KB", "MB", "GB"];
   let size = bytes;
@@ -176,7 +173,6 @@ export default function ProductUpdates({
 
     async function initialize() {
       const id = getVisitorId();
-
       if (!active) return;
 
       setVisitorId(id);
@@ -187,11 +183,7 @@ export default function ProductUpdates({
         return;
       }
 
-      await Promise.all([
-        loadVisitorData(id),
-        loadVersions(),
-      ]);
-
+      await Promise.all([loadVisitorData(id), loadVersions()]);
       if (active) setLoading(false);
     }
 
@@ -234,17 +226,16 @@ export default function ProductUpdates({
             : "Product removed from your wishlist.")
       );
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Wishlist update failed."
-      );
+      setError(err instanceof Error ? err.message : "Wishlist update failed.");
     } finally {
       setBusy(false);
     }
   }
 
-  async function toggleSubscription(event: React.FormEvent<HTMLFormElement>) {
+  async function toggleSubscription(
+    event: React.FormEvent<HTMLFormElement>
+  ) {
     event.preventDefault();
-
     if (!visitorId || busy) return;
 
     setBusy(true);
@@ -302,13 +293,8 @@ export default function ProductUpdates({
           <div className="updates-card-icon" aria-hidden="true">
             {wishlisted ? "♥" : "♡"}
           </div>
-
           <h3>Your Wishlist</h3>
-
-          <p>
-            {wishlistTotal.toLocaleString()} people saved this product.
-          </p>
-
+          <p>{wishlistTotal.toLocaleString()} people saved this product.</p>
           <button
             type="button"
             className="updates-button"
@@ -320,15 +306,9 @@ export default function ProductUpdates({
         </article>
 
         <article className="updates-card subscription-card">
-          <div className="updates-card-icon" aria-hidden="true">
-            ♧
-          </div>
-
+          <div className="updates-card-icon" aria-hidden="true">♧</div>
           <h3>Product Updates</h3>
-
-          <p>
-            Follow this product to keep your update preference saved.
-          </p>
+          <p>Follow this product to keep your update preference saved.</p>
 
           <form onSubmit={toggleSubscription}>
             {!subscribed && (
@@ -361,17 +341,8 @@ export default function ProductUpdates({
         </article>
       </div>
 
-      {message && (
-        <p className="updates-message" role="status">
-          {message}
-        </p>
-      )}
-
-      {error && (
-        <p className="updates-error" role="alert">
-          {error}
-        </p>
-      )}
+      {message && <p className="updates-message" role="status">{message}</p>}
+      {error && <p className="updates-error" role="alert">{error}</p>}
 
       {isApk && (
         <section className="version-history">
@@ -380,10 +351,7 @@ export default function ProductUpdates({
               <span className="updates-eyebrow">ANDROID APPLICATION</span>
               <h2>Version History</h2>
             </div>
-
-            <span className="version-count">
-              {totalVersions} versions
-            </span>
+            <span className="version-count">{totalVersions} versions</span>
           </div>
 
           {latestVersion && (
@@ -391,14 +359,10 @@ export default function ProductUpdates({
               <span className="latest-label">LATEST VERSION</span>
               <h3>Version {latestVersion.versionName}</h3>
               <p>Version Code: {latestVersion.versionCode}</p>
-              <p>
-                Published: {formatDate(latestVersion.publishedAt)}
-              </p>
+              <p>Published: {formatDate(latestVersion.publishedAt)}</p>
 
               {latestVersion.forceUpdate && (
-                <span className="force-update-label">
-                  Update required
-                </span>
+                <span className="force-update-label">Update required</span>
               )}
 
               <a
@@ -416,7 +380,6 @@ export default function ProductUpdates({
                 <article className="version-item" key={version.id}>
                   <div className="version-item-top">
                     <h3>Version {version.versionName}</h3>
-
                     {version.isLatest && (
                       <span className="latest-label">LATEST</span>
                     )}
@@ -425,14 +388,10 @@ export default function ProductUpdates({
                   <p>Version Code: {version.versionCode}</p>
                   <p>Released: {formatDate(version.publishedAt)}</p>
                   <p>File Size: {formatFileSize(version.fileSize)}</p>
-                  <p>
-                    Downloads: {version.downloadCount.toLocaleString()}
-                  </p>
+                  <p>Downloads: {version.downloadCount.toLocaleString()}</p>
 
                   {version.forceUpdate && (
-                    <span className="force-update-label">
-                      Update required
-                    </span>
+                    <span className="force-update-label">Update required</span>
                   )}
 
                   {version.releaseNotes && (
@@ -472,24 +431,18 @@ export default function ProductUpdates({
           margin-top: 38px;
           color: #e8f5ff;
         }
-
-        .updates-heading {
-          margin-bottom: 20px;
-        }
-
+        .updates-heading { margin-bottom: 20px; }
         .updates-eyebrow {
           color: #35d5e9;
           font-size: 11px;
           font-weight: 800;
           letter-spacing: 1.8px;
         }
-
         .updates-heading h2,
         .version-heading h2 {
           margin: 8px 0;
           font-size: clamp(22px, 4vw, 29px);
         }
-
         .updates-heading p,
         .updates-card p,
         .version-item p,
@@ -497,13 +450,11 @@ export default function ProductUpdates({
           color: #9fb5c9;
           line-height: 1.6;
         }
-
         .updates-action-grid {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 15px;
         }
-
         .updates-card,
         .latest-version-card,
         .version-item {
@@ -513,18 +464,15 @@ export default function ProductUpdates({
           border-radius: 14px;
           background: #0b2035;
         }
-
         .updates-card-icon {
           color: #35d5e9;
           font-size: 29px;
         }
-
         .updates-card h3,
         .version-item h3,
         .latest-version-card h3 {
           margin: 8px 0;
         }
-
         .updates-button {
           display: inline-flex;
           justify-content: center;
@@ -540,12 +488,10 @@ export default function ProductUpdates({
           text-decoration: none;
           cursor: pointer;
         }
-
         .updates-button:disabled {
           opacity: 0.55;
           cursor: not-allowed;
         }
-
         .updates-email-label {
           display: grid;
           gap: 7px;
@@ -554,7 +500,6 @@ export default function ProductUpdates({
           font-size: 13px;
           font-weight: 700;
         }
-
         .updates-email-label input {
           width: 100%;
           min-width: 0;
@@ -565,42 +510,33 @@ export default function ProductUpdates({
           background: #07182a;
           font: inherit;
         }
-
         .subscription-card form {
           display: grid;
           gap: 10px;
         }
-
         .subscription-card small {
           display: block;
           margin-top: 12px;
           color: #829db3;
           line-height: 1.5;
         }
-
         .updates-message,
         .updates-error {
           margin-top: 15px;
           padding: 12px;
           border-radius: 8px;
         }
-
         .updates-message {
           color: #9af0c1;
           border: 1px solid #226c51;
           background: #0c3028;
         }
-
         .updates-error {
           color: #ffb4b4;
           border: 1px solid #824343;
           background: #351c25;
         }
-
-        .version-history {
-          margin-top: 38px;
-        }
-
+        .version-history { margin-top: 38px; }
         .version-heading {
           display: flex;
           flex-wrap: wrap;
@@ -609,18 +545,15 @@ export default function ProductUpdates({
           gap: 12px;
           margin-bottom: 17px;
         }
-
         .version-count {
           color: #9fb5c9;
           font-size: 13px;
         }
-
         .latest-version-card {
           margin-bottom: 16px;
           border-color: #24758a;
           background: #0b293d;
         }
-
         .latest-label {
           display: inline-block;
           padding: 5px 9px;
@@ -631,7 +564,6 @@ export default function ProductUpdates({
           font-weight: 900;
           letter-spacing: 1px;
         }
-
         .force-update-label {
           display: inline-block;
           margin: 7px 0;
@@ -642,18 +574,15 @@ export default function ProductUpdates({
           font-size: 12px;
           font-weight: 800;
         }
-
         .version-download {
           display: flex;
           width: fit-content;
           margin-top: 14px;
         }
-
         .version-list {
           display: grid;
           gap: 12px;
         }
-
         .version-item-top {
           display: flex;
           flex-wrap: wrap;
@@ -661,11 +590,7 @@ export default function ProductUpdates({
           justify-content: space-between;
           gap: 10px;
         }
-
-        .version-item h3 {
-          overflow-wrap: anywhere;
-        }
-
+        .version-item h3 { overflow-wrap: anywhere; }
         .release-notes {
           margin-top: 13px;
           padding: 12px;
@@ -673,13 +598,11 @@ export default function ProductUpdates({
           border-radius: 6px;
           background: #102d43;
         }
-
         .release-notes p {
           margin-bottom: 0;
           white-space: pre-wrap;
           overflow-wrap: anywhere;
         }
-
         .version-download-link {
           display: inline-block;
           margin-top: 12px;
@@ -687,7 +610,6 @@ export default function ProductUpdates({
           font-weight: 800;
           text-decoration: none;
         }
-
         .version-empty,
         .version-more {
           padding: 15px;
@@ -695,25 +617,15 @@ export default function ProductUpdates({
           border: 1px dashed #31536e;
           border-radius: 10px;
         }
-
         @media (max-width: 620px) {
-          .updates-action-grid {
-            grid-template-columns: 1fr;
-          }
-
+          .updates-action-grid { grid-template-columns: 1fr; }
           .updates-card,
           .latest-version-card,
-          .version-item {
-            padding: 15px;
-          }
-
+          .version-item { padding: 15px; }
           .updates-card .updates-button,
-          .subscription-card .updates-button {
-            width: 100%;
-          }
+          .subscription-card .updates-button { width: 100%; }
         }
       `}</style>
     </section>
   );
-    }
-                      
+}
