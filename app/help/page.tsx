@@ -1,28 +1,37 @@
+
+import Link from "next/link";
+
 const helpTopics = [
   {
     number: "01",
     title: "Exploring Products",
     description:
-      "Visit the Products page to explore available applications, digital tools and upcoming projects. Select a product to learn more about it."
+      "Visit the Products page to explore published applications, digital tools and services. Select any product to view its details and availability.",
   },
   {
     number: "02",
-    title: "Using Real Friend Finder",
+    title: "Using a Product",
     description:
-      "Open Real Friend Finder from its product page. Follow the instructions inside the application to create and share your quiz."
+      "Open a product from its details page. Follow the instructions and information provided by that product to get started.",
   },
   {
     number: "03",
-    title: "Coming Soon Products",
+    title: "Downloads and Availability",
     description:
-      "Some projects are still being developed. Their availability and release information will be announced on the What's New page."
+      "Product availability depends on its release status. Available download links and official destinations are displayed on the relevant product pages.",
   },
   {
     number: "04",
+    title: "Latest Announcements",
+    description:
+      "Visit the What's New page to read official announcements, product news and important platform updates.",
+  },
+  {
+    number: "05",
     title: "Website Navigation",
     description:
-      "Use the navigation menu to visit Products, What's New, About and other available website sections."
-  }
+      "Use the website navigation to access Products, Downloads, What's New, About and other available sections.",
+  },
 ];
 
 export default function HelpPage() {
@@ -154,26 +163,33 @@ export default function HelpPage() {
         }
       `}</style>
 
-      <a className="help-back" href="/">← Back to Home</a>
+      <Link className="help-back" href="/">
+        Back to Home
+      </Link>
 
       <header className="help-hero">
-        <span className="help-eyebrow">SUPPORT / HELP CENTER</span>
+        <span className="help-eyebrow">
+          SUPPORT / HELP CENTER
+        </span>
+
         <h1>
           How Can We
           <br />
           <span>Help You?</span>
         </h1>
+
         <p>
           Find useful information about DIMENSION NEXUS,
-          explore our products and learn how to navigate
-          the platform.
+          explore available products and learn how to
+          navigate the platform.
         </p>
       </header>
 
       <section className="help-list">
-        {helpTopics.map((topic) => (
+        {helpTopics.map(topic => (
           <article className="help-card" key={topic.number}>
             <span className="help-number">{topic.number}</span>
+
             <div>
               <h2>{topic.title}</h2>
               <p>{topic.description}</p>
@@ -186,17 +202,21 @@ export default function HelpPage() {
         <h2>
           Need More <span>Assistance?</span>
         </h2>
+
         <p>
           If you need further assistance, visit our Contact
           page to find the available support options.
         </p>
-        <a href="/contact">Visit Contact Page ↗</a>
+
+        <Link href="/contact">
+          Visit Contact Page
+        </Link>
       </section>
 
       <footer className="help-footer">
         <strong>DIMENSION NEXUS</strong>
         <span>Innovating Beyond Dimensions.</span>
-        <a href="/">Home ↗</a>
+        <Link href="/">Home</Link>
       </footer>
     </main>
   );
