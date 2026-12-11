@@ -1,8 +1,8 @@
-
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import ProductDetailFeatures from "@/components/ProductDetailFeatures";
+import ProductWishlistButton from "@/components/ProductWishlistButton";
 import RecentlyViewed from "@/components/RecentlyViewed";
 import AnalyticsTracker from "@/components/AnalyticsTracker";
 
@@ -531,6 +531,11 @@ export default async function ProductDetailsPage({
               </a>
             ) : null
           )}
+
+          <ProductWishlistButton
+            slug={product.slug}
+            productName={product.name}
+          />
 
           <Link className="product-see-more" href="/products">
             Back to Products
