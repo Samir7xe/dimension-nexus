@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -7,8 +6,8 @@ import AdminShell from "../admin-shell";
 const modules = [
   {
     number: "01",
-    title: "Product & Application Management",
-    description: "Create, edit, publish and manage Android apps, websites and other digital products.",
+    title: "Product Management",
+    description: "Create, edit, publish and manage all digital products.",
     category: "PRODUCTS",
     icon: "▣",
     href: "/creator-room-7f3c/information/products",
@@ -16,63 +15,87 @@ const modules = [
   {
     number: "02",
     title: "Categories & Subcategories",
-    description: "Organize products into structured categories and subcategories.",
+    description: "Organize products into categories and subcategories.",
     category: "ORGANIZATION",
     icon: "▤",
     href: "/creator-room-7f3c/information/categories",
   },
   {
     number: "03",
+    title: "APK & Version Manager",
+    description: "Manage APK releases, version history and update settings.",
+    category: "APPLICATION RELEASES",
+    icon: "⬇",
+    href: "/creator-room-7f3c/information/apk-manager",
+  },
+  {
+    number: "04",
+    title: "Product Relations",
+    description: "Manage related products, alternatives and product connections.",
+    category: "PRODUCT DISCOVERY",
+    icon: "⇄",
+    href: "/creator-room-7f3c/information/product-relations",
+  },
+  {
+    number: "05",
+    title: "Moderation Center",
+    description: "Review reports, moderate reviews and manage content issues.",
+    category: "MODERATION",
+    icon: "⚑",
+    href: "/creator-room-7f3c/moderation",
+  },
+  {
+    number: "06",
     title: "Page Builder",
-    description: "Create and manage website pages, sections and page layouts.",
+    description: "Create and manage website pages and layouts.",
     category: "WEBSITE STRUCTURE",
     icon: "▧",
     href: "/creator-room-7f3c/information/page-builder",
   },
   {
-    number: "04",
+    number: "07",
     title: "Media Library",
-    description: "Manage uploaded logos, images, videos and other media assets.",
+    description: "Manage uploaded logos, images, videos and media assets.",
     category: "MEDIA ASSETS",
     icon: "▦",
     href: "/creator-room-7f3c/information/media",
   },
   {
-    number: "05",
+    number: "08",
     title: "Website Appearance",
-    description: "Manage the visual presentation and appearance of your website.",
+    description: "Manage the visual presentation of your website.",
     category: "DESIGN",
     icon: "◈",
     href: "/creator-room-7f3c/information/appearance",
   },
   {
-    number: "06",
+    number: "09",
     title: "Navigation Management",
-    description: "Organize website menus, navigation links and their ordering.",
+    description: "Organize website menus, navigation links and ordering.",
     category: "NAVIGATION",
     icon: "☷",
     href: "/creator-room-7f3c/information/navigation",
   },
   {
-    number: "07",
+    number: "10",
     title: "Content Management",
-    description: "Manage website descriptions, page content and published information.",
+    description: "Manage website descriptions and published information.",
     category: "CONTENT",
     icon: "▤",
     href: "/creator-room-7f3c/information/content",
   },
   {
-    number: "08",
+    number: "11",
     title: "User Management",
-    description: "Review user accounts and manage permitted account operations.",
+    description: "Review user accounts and permitted account operations.",
     category: "USERS",
     icon: "♙",
     href: "/creator-room-7f3c/information/users",
   },
   {
-    number: "09",
+    number: "12",
     title: "Messages & Support",
-    description: "Review incoming support messages and manage user requests.",
+    description: "Review incoming support messages and user requests.",
     category: "COMMUNICATION",
     icon: "✉",
     href: "/creator-room-7f3c/information/support",
@@ -89,25 +112,37 @@ export default function InformationPage() {
       <main className="information-page">
         <section className="information-hero">
           <div className="hero-content">
-            <span className="eyebrow">DIMENSION NEXUS / INFORMATION</span>
+            <span className="eyebrow">
+              DIMENSION NEXUS / INFORMATION
+            </span>
+
             <h2>
               Website <span>Management</span>
             </h2>
+
             <p>
-              Everything related to your website content, products,
-              media and users is organized here. Select a dedicated
-              module to manage that area.
+              Manage products, application releases, content,
+              media, moderation and other website operations
+              from one centralized workspace.
             </p>
 
             <div className="hero-bottom">
               <div className="hero-stat">
-                <span className="stat-number">09</span>
-                <span className="stat-label">MANAGEMENT MODULES</span>
+                <span className="stat-number">
+                  {String(modules.length).padStart(2, "0")}
+                </span>
+                <span className="stat-label">
+                  MANAGEMENT MODULES
+                </span>
               </div>
+
               <div className="hero-divider" />
+
               <div className="hero-stat">
                 <span className="stat-number">01</span>
-                <span className="stat-label">INFORMATION CENTER</span>
+                <span className="stat-label">
+                  INFORMATION CENTER
+                </span>
               </div>
             </div>
           </div>
@@ -127,12 +162,12 @@ export default function InformationPage() {
               <span className="eyebrow">YOUR WORKSPACE</span>
               <h2>Information Modules</h2>
               <p>
-                Each section has its own dedicated management page.
+                Select a dedicated module to manage that area.
               </p>
             </div>
 
             <div className="module-count">
-              <strong>09</strong>
+              <strong>{String(modules.length).padStart(2, "0")}</strong>
               <span>MODULES</span>
             </div>
           </div>
@@ -148,6 +183,7 @@ export default function InformationPage() {
                   <div className="module-icon">
                     {module.icon}
                   </div>
+
                   <span className="module-number">
                     {module.number}
                   </span>
@@ -165,6 +201,7 @@ export default function InformationPage() {
 
                 <div className="card-bottom">
                   <span className="open-label">OPEN MODULE</span>
+
                   <span className="open-indicator">
                     <span />
                   </span>
@@ -176,12 +213,13 @@ export default function InformationPage() {
 
         <section className="information-note">
           <div className="note-icon">i</div>
+
           <div>
             <strong>Information Center</strong>
             <p>
-              This area is dedicated to website information and
-              content management. System configuration and security
-              controls are kept separately under Settings.
+              This workspace contains website content and product
+              management tools. System configuration and security
+              controls remain separately under Settings.
             </p>
           </div>
         </section>
