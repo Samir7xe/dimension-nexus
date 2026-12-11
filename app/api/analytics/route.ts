@@ -1,4 +1,6 @@
+
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -48,7 +50,9 @@ function validPath(value: string | null) {
   return value;
 }
 
-function cleanMetadata(value: unknown): Record<string, unknown> | null {
+function cleanMetadata(
+  value: unknown
+): Prisma.InputJsonObject | null {
   if (
     !value ||
     typeof value !== "object" ||
@@ -64,7 +68,7 @@ function cleanMetadata(value: unknown): Record<string, unknown> | null {
       return null;
     }
 
-    const parsed = JSON.parse(serialized);
+    const parsed: unknown = JSON.parse(serialized);
 
     if (
       !parsed ||
@@ -74,7 +78,7 @@ function cleanMetadata(value: unknown): Record<string, unknown> | null {
       return null;
     }
 
-    return parsed as Record<string, unknown>;
+    return parsed as Prisma.InputJsonObject;
   } catch {
     return null;
   }
@@ -130,7 +134,11 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (record.metadata !== undefined && record.metadata !== null && !metadata) {
+  if (
+    record.metadata !== undefined &&
+    record.metadata !== null &&
+    !metadata
+  ) {
     return NextResponse.json(
       { success: false, message: "Invalid or oversized event metadata." },
       { status: 400 }
