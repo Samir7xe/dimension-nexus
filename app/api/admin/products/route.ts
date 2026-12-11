@@ -370,11 +370,32 @@ async function validateSelections(data: ProductInput) {
 
     const media = await prisma.mediaAsset.findMany({
       where: { id: { in: selectedIds } },
-      select: { id: true },
+      select: {
+        id: true,
+        mediaType: true,
+      },
     });
 
     if (media.length !== selectedIds.length) {
       return "One or more selected media files were not found.";
+    }
+
+    const mediaById = new Map(media.map((item) => [item.id, item]));
+
+    if (data.logoMediaId) {
+      const logo = mediaById.get(data.logoMediaId);
+
+      if (!logo || logo.mediaType !== "IMAGE") {
+        return "Product logo must be an image file. Please select an image.";
+      }
+    }
+
+    for (const mediaId of data.mediaIds) {
+      const item = mediaById.get(mediaId);
+
+      if (!item || !["IMAGE", "VIDEO"].includes(item.mediaType)) {
+        return "Product gallery can contain only image and video files.";
+      }
     }
   }
 
