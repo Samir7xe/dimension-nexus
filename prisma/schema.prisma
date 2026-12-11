@@ -77,14 +77,39 @@ enum MediaType {
   OTHER
 }
 
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ProductReportStatus {
+  PENDING
+  REVIEWING
+  RESOLVED
+  DISMISSED
+}
+
+enum ProductReportReason {
+  BROKEN_LINK
+  INCORRECT_INFORMATION
+  SECURITY_CONCERN
+  COPYRIGHT
+  INAPPROPRIATE_CONTENT
+  OTHER
+}
+
 model User {
   id              String           @id @default(cuid())
   name            String?
   email           String           @unique
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
+
   downloadEvents  DownloadEvent[]
   supportMessages SupportMessage[]
+  reviews         ProductReview[]
+  wishlists       ProductWishlist[]
 }
 
 model Product {
@@ -98,31 +123,67 @@ model Product {
   publishStatus       PublishStatus          @default(draft)
   isFeatured          Boolean               @default(false)
   isVisible           Boolean               @default(true)
+  isVerified          Boolean               @default(false)
   displayOrder        Int                   @default(0)
   priority            Int                   @default(0)
+
   logoMediaId         String?
   categoryId          String?
   subcategoryId       String?
-  seoTitle            String?
-  seoDescription      String?               @db.Text
-  seoKeywords         String?               @db.Text
-  canonicalUrl        String?
-  publishedAt         DateTime?
-  createdAt           DateTime              @default(now())
-  updatedAt           DateTime              @updatedAt
 
-  logo                MediaAsset?           @relation("ProductLogo", fields: [logoMediaId], references: [id], onDelete: SetNull)
-  category            Category?             @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  subcategory         Subcategory?          @relation(fields: [subcategoryId], references: [id], onDelete: SetNull)
-  mediaItems          ProductMedia[]
-  downloadConfig      ProductDownloadConfig?
-  announcements       Announcement[]
-  downloadEvents      DownloadEvent[]
+  // Product type specific configuration
+  configuration       Json?
+  websiteUrl           String?
+  accessUrl            String?
+  packageName          String?
+  developerName        String?
+  developerUrl         String?
+  documentationUrl     String?
+  supportUrl           String?
+  platforms            String[]              @default([])
+  systemRequirements   Json?
+  pricingModel         String?
+  licenseType          String?
+
+  // SEO
+  seoTitle             String?
+  seoDescription       String?               @db.Text
+  seoKeywords          String?               @db.Text
+  canonicalUrl         String?
+
+  publishedAt          DateTime?
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+
+  logo                 MediaAsset?           @relation("ProductLogo", fields: [logoMediaId], references: [id], onDelete: SetNull)
+  category             Category?             @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  subcategory          Subcategory?          @relation(fields: [subcategoryId], references: [id], onDelete: SetNull)
+
+  mediaItems           ProductMedia[]
+  downloadConfig       ProductDownloadConfig?
+  announcements        Announcement[]
+  downloadEvents       DownloadEvent[]
+
+  // New product management relations
+  apkVersions          ProductApkVersion[]
+  tags                 ProductTagLink[]
+  reviews              ProductReview[]
+  reports              ProductReport[]
+  wishlists            ProductWishlist[]
+  views                ProductView[]
+  updateSubscriptions  ProductUpdateSubscription[]
+
+  alternativesFrom    ProductAlternative[]   @relation("AlternativeSource")
+  alternativesTo      ProductAlternative[]   @relation("AlternativeTarget")
 
   @@index([publishStatus, isVisible])
   @@index([categoryId])
   @@index([subcategoryId])
   @@index([displayOrder])
+  @@index([type, publishStatus])
+  @@index([isFeatured, publishStatus])
+  @@index([isVerified])
+  @@index([publishedAt])
 }
 
 model Category {
@@ -178,17 +239,18 @@ model MediaAsset {
 
   @@index([mediaType])
   @@index([folder])
+  @@index([createdAt])
 }
 
 model ProductMedia {
-  id          String     @id @default(cuid())
-  productId   String
-  mediaId     String
-  displayOrder Int       @default(0)
-  createdAt   DateTime   @default(now())
+  id           String     @id @default(cuid())
+  productId    String
+  mediaId      String
+  displayOrder Int        @default(0)
+  createdAt    DateTime   @default(now())
 
-  product     Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
-  media       MediaAsset @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  product      Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  media        MediaAsset @relation(fields: [mediaId], references: [id], onDelete: Cascade)
 
   @@unique([productId, mediaId])
   @@index([productId, displayOrder])
@@ -205,6 +267,171 @@ model ProductDownloadConfig {
   updatedAt           DateTime     @updatedAt
 
   product             Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+model ProductApkVersion {
+  id                    String        @id @default(cuid())
+  productId             String
+
+  versionName           String
+  versionCode           Int
+  packageName           String
+
+  fileName              String
+  storageKey            String
+  mimeType              String?
+  fileSize              BigInt?
+
+  releaseNotes          String?       @db.Text
+  minSupportedVersionCode Int?
+  isLatest              Boolean       @default(false)
+  forceUpdate           Boolean       @default(false)
+
+  status                PublishStatus @default(draft)
+  publishedAt           DateTime?
+  downloadCount         Int           @default(0)
+
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+
+  product               Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, versionCode])
+  @@index([productId, isLatest])
+  @@index([productId, status])
+  @@index([publishedAt])
+}
+
+model ProductTag {
+  id          String            @id @default(cuid())
+  name        String
+  slug        String            @unique
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  products    ProductTagLink[]
+}
+
+model ProductTagLink {
+  id          String      @id @default(cuid())
+  productId   String
+  tagId       String
+  createdAt   DateTime    @default(now())
+
+  product     Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  tag         ProductTag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, tagId])
+  @@index([tagId])
+}
+
+model ProductReview {
+  id              String        @id @default(cuid())
+  productId       String
+  userId          String?
+  visitorId       String?
+
+  reviewerName    String?
+  rating          Int
+  title           String?
+  comment         String?       @db.Text
+
+  status          ReviewStatus  @default(PENDING)
+  adminReply      String?       @db.Text
+  repliedAt       DateTime?
+
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  product         Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user            User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([productId, status, createdAt])
+  @@index([userId])
+  @@index([visitorId])
+}
+
+model ProductWishlist {
+  id          String    @id @default(cuid())
+  productId   String
+  userId      String?
+  visitorId   String
+  createdAt   DateTime  @default(now())
+
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user        User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, visitorId])
+  @@index([userId, createdAt])
+  @@index([visitorId, createdAt])
+}
+
+model ProductReport {
+  id              String                @id @default(cuid())
+  productId       String
+  visitorId       String?
+  reporterName    String?
+  reporterEmail   String?
+  reason          ProductReportReason
+  message         String?               @db.Text
+  status          ProductReportStatus   @default(PENDING)
+  adminNotes      String?               @db.Text
+  resolvedAt      DateTime?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  product         Product               @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, status, createdAt])
+  @@index([status, createdAt])
+}
+
+model ProductAlternative {
+  id                String   @id @default(cuid())
+  sourceProductId   String
+  targetProductId   String
+  displayOrder      Int      @default(0)
+  createdAt         DateTime @default(now())
+
+  sourceProduct     Product  @relation("AlternativeSource", fields: [sourceProductId], references: [id], onDelete: Cascade)
+  targetProduct     Product  @relation("AlternativeTarget", fields: [targetProductId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceProductId, targetProductId])
+  @@index([sourceProductId, displayOrder])
+  @@index([targetProductId])
+}
+
+model ProductView {
+  id          String    @id @default(cuid())
+  productId   String
+  visitorId   String?
+  sessionId   String?
+  referrer    String?
+  deviceType  String?
+  country     String?
+  createdAt   DateTime  @default(now())
+
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, createdAt])
+  @@index([visitorId, createdAt])
+  @@index([sessionId])
+}
+
+model ProductUpdateSubscription {
+  id          String    @id @default(cuid())
+  productId   String
+  visitorId   String
+  email       String?
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, visitorId])
+  @@index([productId, isActive])
+  @@index([email])
 }
 
 model Announcement {
@@ -235,7 +462,7 @@ model ContentPage {
   slug            String          @unique
   content         String          @db.Text
   excerpt         String?         @db.Text
-  status          PublishStatus  @default(draft)
+  status          PublishStatus   @default(draft)
   seoTitle        String?
   seoDescription  String?         @db.Text
   seoKeywords     String?         @db.Text
@@ -262,20 +489,20 @@ model NavigationMenu {
 }
 
 model NavigationItem {
-  id          String           @id @default(cuid())
-  menuId      String
-  parentId    String?
-  label       String
-  url         String?
-  target      String?
-  displayOrder Int             @default(0)
-  isVisible   Boolean          @default(true)
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  id           String           @id @default(cuid())
+  menuId       String
+  parentId     String?
+  label        String
+  url          String?
+  target       String?
+  displayOrder Int              @default(0)
+  isVisible    Boolean          @default(true)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
 
-  menu        NavigationMenu   @relation(fields: [menuId], references: [id], onDelete: Cascade)
-  parent      NavigationItem?  @relation("NavigationTree", fields: [parentId], references: [id], onDelete: Cascade)
-  children    NavigationItem[] @relation("NavigationTree")
+  menu         NavigationMenu   @relation(fields: [menuId], references: [id], onDelete: Cascade)
+  parent       NavigationItem?  @relation("NavigationTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children     NavigationItem[] @relation("NavigationTree")
 
   @@index([menuId, displayOrder])
   @@index([parentId])
