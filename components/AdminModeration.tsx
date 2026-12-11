@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -430,7 +431,10 @@ export default function AdminModeration() {
 
               <div className="reviewer">
                 <strong>{review.reviewerName}</strong>
-                <span>{"★".repeat(Math.max(0, Math.min(5, review.rating)))}{"☆".repeat(Math.max(0, 5 - Math.min(5, review.rating)))}</span>
+                <span>
+                  {"★".repeat(Math.max(0, Math.min(5, review.rating)))}
+                  {"☆".repeat(Math.max(0, 5 - Math.min(5, review.rating)))}
+                </span>
               </div>
 
               <p className="record-message">{review.comment}</p>
@@ -768,4 +772,210 @@ export default function AdminModeration() {
         .tabs button {
           padding: 12px 15px;
           border: 0;
-          border-bottom:
+          border-bottom: 2px solid transparent;
+          background: transparent;
+          color: #91a8c0;
+          font-size: 11px;
+          font-weight: 800;
+        }
+
+        .tabs button.active {
+          border-bottom-color: #22d3ee;
+          color: #a8f2f5;
+        }
+
+        .toolbar {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) 180px;
+          gap: 10px;
+        }
+
+        .toolbar input,
+        .toolbar select,
+        .records textarea {
+          width: 100%;
+          padding: 11px 12px;
+          border: 1px solid #31506a;
+          border-radius: 9px;
+          outline: none;
+          background: #0c1b2e;
+          color: #eaf4ff;
+          font-size: 12px;
+        }
+
+        .toolbar input:focus,
+        .toolbar select:focus,
+        .records textarea:focus {
+          border-color: #22d3ee;
+        }
+
+        .message {
+          padding: 12px 14px;
+          border-radius: 9px;
+          font-size: 12px;
+        }
+
+        .message.error {
+          color: #ffabb1;
+          background: #3a1d2a;
+        }
+
+        .message.success {
+          color: #8fe2c3;
+          background: #12372f;
+        }
+
+        .records {
+          display: grid;
+          gap: 13px;
+        }
+
+        .record {
+          display: grid;
+          gap: 12px;
+          padding: 17px;
+          border: 1px solid #29445d;
+          border-radius: 13px;
+          background: #0d1d30;
+          overflow-wrap: anywhere;
+        }
+
+        .record-top,
+        .product-line,
+        .reviewer,
+        .reporter {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 10px;
+          flex-wrap: wrap;
+        }
+
+        .record h3 {
+          margin: 6px 0 0;
+          font-size: 15px;
+        }
+
+        .status {
+          padding: 5px 9px;
+          border-radius: 20px;
+          background: #24384d;
+          color: #c4d5e5;
+          font-size: 9px;
+          font-weight: 800;
+        }
+
+        .status.approved,
+        .status.resolved {
+          color: #8fe2c3;
+          background: #12372f;
+        }
+
+        .status.rejected,
+        .status.dismissed {
+          color: #ffabb1;
+          background: #3a1d2a;
+        }
+
+        .record-message {
+          margin: 0;
+          color: #c1d1e0;
+          font-size: 12px;
+          line-height: 1.8;
+          white-space: pre-wrap;
+        }
+
+        .product-line,
+        .reviewer,
+        .reporter {
+          color: #9db2c9;
+          font-size: 11px;
+        }
+
+        .field-label {
+          color: #bcd0e3;
+          font-size: 11px;
+          font-weight: 700;
+        }
+
+        .records textarea {
+          resize: vertical;
+          min-height: 75px;
+          line-height: 1.6;
+        }
+
+        .actions {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+
+        .actions button {
+          padding: 9px 12px;
+          border: 1px solid #31536b;
+          border-radius: 8px;
+          background: #122b41;
+          color: #c6e5f0;
+          font-size: 10px;
+          font-weight: 800;
+        }
+
+        .actions .primary {
+          border-color: #23758a;
+          background: #123c50;
+          color: #a8f2f5;
+        }
+
+        .actions .danger {
+          border-color: #8b3b4a;
+          background: #3b1c2a;
+          color: #ffabb1;
+        }
+
+        .empty {
+          display: grid;
+          justify-items: center;
+          gap: 9px;
+          padding: 35px 15px;
+          border: 1px dashed #31506a;
+          border-radius: 13px;
+          color: #9db2c9;
+          text-align: center;
+          font-size: 12px;
+        }
+
+        .empty p {
+          margin: 0;
+        }
+
+        .pagination {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 14px;
+          color: #9db2c9;
+          font-size: 11px;
+        }
+
+        @media (max-width: 600px) {
+          .stats {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+
+          .toolbar {
+            grid-template-columns: 1fr;
+          }
+
+          .hero {
+            flex-direction: column;
+            padding: 17px;
+          }
+
+          .record {
+            padding: 13px;
+          }
+        }
+      `}</style>
+    </main>
+  );
+}
