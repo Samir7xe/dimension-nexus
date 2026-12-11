@@ -17,6 +17,7 @@ const PRODUCT_TYPES = [
 
 const PUBLISH_STATUSES = ["draft", "published", "archived"] as const;
 const DOWNLOAD_MODES = ["APK", "PLAY_STORE", "COMING_SOON"] as const;
+const DESCRIPTION_FORMAT = "dimension-nexus-description-v1";
 
 type ProductType = (typeof PRODUCT_TYPES)[number];
 type PublishStatus = (typeof PUBLISH_STATUSES)[number];
@@ -64,6 +65,105 @@ function validHttpUrl(value: string) {
   } catch {
     return false;
   }
+}
+
+/**
+ * Checks the structured Product Description on the server.
+ * Legacy plain-text descriptions remain supported.
+ * JavaScript is parsed for syntax only; it is never executed here.
+ */
+function validateProductDescription(value: string): string | null {
+  if (!value.trim()) return null;
+
+  let document: unknown;
+
+  try {
+    document = JSON.parse(value);
+  } catch {
+    // Existing plain-text descriptions are valid.
+    return null;
+  }
+
+  if (
+    !document ||
+    typeof document !== "object" ||
+    Array.isArray(document) ||
+    (document as Record<string, unknown>).format !== DESCRIPTION_FORMAT
+  ) {
+    // Other existing description formats remain untouched.
+    return null;
+  }
+
+  const record = document as Record<string, unknown>;
+
+  if (
+    (record.html !== undefined && typeof record.html !== "string") ||
+    (record.css !== undefined && typeof record.css !== "string") ||
+    (record.javascript !== undefined &&
+      typeof record.javascript !== "string")
+  ) {
+    return "Description-এর HTML, CSS অথবা JavaScript data format সঠিক নয়।";
+  }
+
+  const html = typeof record.html === "string" ? record.html : "";
+  const css = typeof record.css === "string" ? record.css : "";
+  const javascript =
+    typeof record.javascript === "string" ? record.javascript : "";
+
+  const errors: string[] = [];
+
+  if (/<\s*script\b/i.test(html)) {
+    errors.push(
+      "HTML অংশে script tag ব্যবহার করবেন না। JavaScript আলাদা tab-এ লিখুন।"
+    );
+  }
+
+  if (/\son[a-z]+\s*=/i.test(html)) {
+    errors.push(
+      "HTML-এর inline event handler সরিয়ে দিন। Event logic JavaScript tab-এ লিখুন।"
+    );
+  }
+
+  if (/javascript\s*:/i.test(html)) {
+    errors.push("HTML-এ javascript: URL ব্যবহার করা যাবে না।");
+  }
+
+  if (/@import\b/i.test(css)) {
+    errors.push("CSS @import ব্যবহার করা যাবে না।");
+  }
+
+  let braceCount = 0;
+
+  for (const character of css) {
+    if (character === "{") braceCount++;
+    if (character === "}") braceCount--;
+
+    if (braceCount < 0) {
+      errors.push("CSS-এ অতিরিক্ত closing brace পাওয়া গেছে।");
+      break;
+    }
+  }
+
+  if (braceCount > 0) {
+    errors.push("CSS-এর সব opening brace বন্ধ করা হয়নি।");
+  }
+
+  if (javascript.trim()) {
+    try {
+      // Syntax parsing only. The JavaScript is not executed.
+      new Function(javascript);
+    } catch (error) {
+      errors.push(
+        `JavaScript Syntax Error: ${
+          error instanceof Error ? error.message : "Invalid JavaScript"
+        }`
+      );
+    }
+  }
+
+  return errors.length > 0
+    ? `Description Code Error: ${errors.join(" ")}`
+    : null;
 }
 
 function parseProductInput(
@@ -131,6 +231,12 @@ function parseProductInput(
     !validLength(shortDescription, 2000)
   ) {
     return { success: false, message: "Product description is too long." };
+  }
+
+  const descriptionError = validateProductDescription(description);
+
+  if (descriptionError) {
+    return { success: false, message: descriptionError };
   }
 
   if (!PRODUCT_TYPES.includes(type as ProductType)) {
