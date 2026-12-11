@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -475,7 +476,11 @@ export default function AdminApkManager() {
               </select>
 
               <button type="submit" disabled={busy}>
-                {busy ? "Please wait..." : status === "published" ? "Upload & Publish" : "Upload as Draft"}
+                {busy
+                  ? "Please wait..."
+                  : status === "published"
+                    ? "Upload & Publish"
+                    : "Upload as Draft"}
               </button>
             </form>
 
@@ -616,4 +621,22 @@ export default function AdminApkManager() {
         .apk-version-top strong { font-size: 16px; }
         .apk-version-top > div:first-child { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
         .apk-version-top span, .apk-version p { color: #9db2c9; font-size: 11px; }
-        .apk-badges, .ap
+        .apk-badges, .apk-version-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+        .apk-badges span { padding: 5px 8px; border: 1px solid #34516b; border-radius: 20px; font-size: 9px; font-weight: 800; }
+        .apk-badges .latest { color: #071426; background: #22d3ee; border-color: #22d3ee; }
+        .apk-badges .published { color: #8fe2c3; border-color: #27785e; }
+        .apk-badges .draft { color: #f0c36c; border-color: #8b6930; }
+        .apk-version-actions .apk-delete { color: #ff9da5; border-color: #8b3b4a; background: #3b1c2a; }
+        .apk-version a { color: #5edbdc; font-size: 12px; overflow-wrap: anywhere; }
+        .apk-error { color: #ff9da5; font-size: 12px; }
+        .apk-success { color: #8fe2c3; font-size: 12px; }
+        .apk-empty, .apk-loading { padding: 15px; color: #9db2c9; font-size: 12px; line-height: 1.7; }
+        @media (max-width: 600px) {
+          .apk-panel { padding: 13px; }
+          .apk-form { padding: 13px; }
+          .apk-heading h2 { font-size: 20px; }
+        }
+      `}</style>
+    </section>
+  );
+}
