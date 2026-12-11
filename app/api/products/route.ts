@@ -7,6 +7,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+const STORAGE_BUCKET = "product-media";
+
 const PRODUCT_TYPES = [
   "ANDROID_APK",
   "PLAY_STORE_APP",
@@ -24,6 +26,96 @@ function getParam(params: URLSearchParams, key: string) {
 
 function getBoolean(value: string) {
   return value === "true" || value === "1";
+}
+
+function isValidStorageKey(value: string) {
+  return /^(image|video)\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.[a-z0-9]{1,10}$/i.test(value);
+}
+
+function isSafeHttpUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+async function createSignedReadUrl(storageKey: string) {
+  const baseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, "");
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!baseUrl || !serviceKey || !isValidStorageKey(storageKey)) {
+    return null;
+  }
+
+  try {
+    const encodedPath = storageKey
+      .split("/")
+      .map((part) => encodeURIComponent(part))
+      .join("/");
+
+    const response = await fetch(
+      `${baseUrl}/storage/v1/object/sign/${STORAGE_BUCKET}/${encodedPath}`,
+      {
+        method: "POST",
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ expiresIn: 3600 }),
+        cache: "no-store",
+      }
+    );
+
+    if (!response.ok) {
+      console.error("Product logo signing failed:", response.status);
+      return null;
+    }
+
+    const result = await response.json();
+
+    const signedPath =
+      typeof result.signedURL === "string"
+        ? result.signedURL
+        : typeof result.signedUrl === "string"
+          ? result.signedUrl
+          : "";
+
+    if (!signedPath) return null;
+
+    if (isSafeHttpUrl(signedPath)) return signedPath;
+
+    if (signedPath.startsWith("/storage/v1/")) {
+      return `${baseUrl}${signedPath}`;
+    }
+
+    if (signedPath.startsWith("/")) {
+      return `${baseUrl}/storage/v1${signedPath}`;
+    }
+
+    return null;
+  } catch (error) {
+    console.error("Product logo signing error:", error);
+    return null;
+  }
+}
+
+async function getLogoUrl(
+  logo: {
+    fileUrl: string;
+    storageKey: string | null;
+    folder: string | null;
+  } | null
+) {
+  if (!logo) return null;
+
+  if (logo.folder === STORAGE_BUCKET && logo.storageKey) {
+    return await createSignedReadUrl(logo.storageKey);
+  }
+
+  return isSafeHttpUrl(logo.fileUrl) ? logo.fileUrl : null;
 }
 
 export async function GET(request: NextRequest) {
@@ -84,7 +176,7 @@ export async function GET(request: NextRequest) {
       where.subcategory = { slug: subcategory };
     }
 
-    if (type && PRODUCT_TYPES.includes(type as (typeof PRODUCT_TYPES)[number])) {
+    if (PRODUCT_TYPES.includes(type as (typeof PRODUCT_TYPES)[number])) {
       where.type = type as ProductType;
     }
 
@@ -96,7 +188,6 @@ export async function GET(request: NextRequest) {
       where.pricingModel = { in: FREE_VALUES };
     } else if (pricing === "paid") {
       where.AND = [
-        ...(Array.isArray(where.AND) ? where.AND : []),
         {
           pricingModel: {
             notIn: FREE_VALUES,
@@ -211,6 +302,7 @@ export async function GET(request: NextRequest) {
               mediaType: true,
               altText: true,
               storageKey: true,
+              folder: true,
             },
           },
 
@@ -265,12 +357,8 @@ export async function GET(request: NextRequest) {
               productId: { in: productIds },
               status: "APPROVED",
             },
-            _avg: {
-              rating: true,
-            },
-            _count: {
-              rating: true,
-            },
+            _avg: { rating: true },
+            _count: { rating: true },
           })
         : [];
 
@@ -286,14 +374,23 @@ export async function GET(request: NextRequest) {
       ])
     );
 
-    const formattedProducts = products.map((product) => ({
-      ...product,
-      tags: product.tags.map((item) => item.tag),
-      rating: ratingMap.get(product.id) || {
-        average: 0,
-        count: 0,
-      },
-    }));
+    const formattedProducts = await Promise.all(
+      products.map(async (product) => ({
+        ...product,
+        logo: product.logo
+          ? {
+              ...product.logo,
+              fileUrl:
+                (await getLogoUrl(product.logo)) || "",
+            }
+          : null,
+        tags: product.tags.map((item) => item.tag),
+        rating: ratingMap.get(product.id) || {
+          average: 0,
+          count: 0,
+        },
+      }))
+    );
 
     return NextResponse.json(
       {
