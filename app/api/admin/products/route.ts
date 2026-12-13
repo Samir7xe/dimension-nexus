@@ -42,6 +42,8 @@ type ProductInput = {
   seoDescription: string;
   seoKeywords: string;
   canonicalUrl: string;
+  websiteUrl: string;
+  accessUrl: string;
   downloadMode: DownloadMode | "";
   apkUrl: string;
   playStoreUrl: string;
@@ -67,11 +69,6 @@ function validHttpUrl(value: string) {
   }
 }
 
-/**
- * Checks the structured Product Description on the server.
- * Legacy plain-text descriptions remain supported.
- * JavaScript is parsed for syntax only; it is never executed here.
- */
 function validateProductDescription(value: string): string | null {
   if (!value.trim()) return null;
 
@@ -80,7 +77,6 @@ function validateProductDescription(value: string): string | null {
   try {
     document = JSON.parse(value);
   } catch {
-    // Existing plain-text descriptions are valid.
     return null;
   }
 
@@ -90,7 +86,6 @@ function validateProductDescription(value: string): string | null {
     Array.isArray(document) ||
     (document as Record<string, unknown>).format !== DESCRIPTION_FORMAT
   ) {
-    // Other existing description formats remain untouched.
     return null;
   }
 
@@ -150,7 +145,7 @@ function validateProductDescription(value: string): string | null {
 
   if (javascript.trim()) {
     try {
-      // Syntax parsing only. The JavaScript is not executed.
+      // Syntax parsing only. The JavaScript is not executed here.
       new Function(javascript);
     } catch (error) {
       errors.push(
@@ -190,6 +185,8 @@ function parseProductInput(
   const seoDescription = text(value.seoDescription);
   const seoKeywords = text(value.seoKeywords);
   const canonicalUrl = text(value.canonicalUrl);
+  const websiteUrl = text(value.websiteUrl);
+  const accessUrl = text(value.accessUrl);
   const downloadMode = text(value.downloadMode);
   const apkUrl = text(value.apkUrl);
   const playStoreUrl = text(value.playStoreUrl);
@@ -275,6 +272,37 @@ function parseProductInput(
   }
 
   if (
+    !validLength(websiteUrl, 2000) ||
+    !validLength(accessUrl, 2000)
+  ) {
+    return { success: false, message: "Product URL is too long." };
+  }
+
+  if (!validHttpUrl(websiteUrl) || !validHttpUrl(accessUrl)) {
+    return {
+      success: false,
+      message: "Product links must be valid HTTP or HTTPS URLs.",
+    };
+  }
+
+  if (type === "WEBSITE" && !websiteUrl) {
+    return {
+      success: false,
+      message: "Website URL দিন।",
+    };
+  }
+
+  if (
+    ["WEB_APP", "ONLINE_TOOL", "DIGITAL_PRODUCT"].includes(type) &&
+    !accessUrl
+  ) {
+    return {
+      success: false,
+      message: "Product Access URL দিন।",
+    };
+  }
+
+  if (
     downloadMode &&
     !DOWNLOAD_MODES.includes(downloadMode as DownloadMode)
   ) {
@@ -320,6 +348,8 @@ function parseProductInput(
       seoDescription,
       seoKeywords,
       canonicalUrl,
+      websiteUrl,
+      accessUrl,
       downloadMode: downloadMode as DownloadMode | "",
       apkUrl,
       playStoreUrl,
@@ -438,6 +468,8 @@ function productData(data: ProductInput) {
     seoDescription: data.seoDescription || null,
     seoKeywords: data.seoKeywords || null,
     canonicalUrl: data.canonicalUrl || null,
+    websiteUrl: data.websiteUrl || null,
+    accessUrl: data.accessUrl || null,
   };
 }
 
