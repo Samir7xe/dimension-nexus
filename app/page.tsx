@@ -1,9 +1,11 @@
+
 "use client";
 
 import { useEffect, useRef, useState } from "react";
 import IntroAnimation from "@/components/IntroAnimation";
 import BrandLogo from "@/components/BrandLogo";
 import BrandWordmark from "@/components/BrandWordmark";
+import FashionEntryCard from "@/components/FashionEntryCard";
 
 type Language = "EN" | "বাংলা" | "हिन्दी" | "ES" | "FR" | "AR" | "中文";
 
@@ -137,7 +139,7 @@ const translations: Record<Language, Record<string, string>> = {
     updatesText: "नई घोषणाएँ और अपडेट यहाँ प्रकाशित किए जाएँगे।",
     footer: "आयामों से आगे नवाचार।",
     menu: "DIMENSION NEXUS देखें",
-    close: "मेनू बंद करें",
+    close: "मेनु बंद करें",
     loading: "उत्पाद लोड हो रहे हैं...",
     empty: "अभी तक कोई उत्पाद प्रकाशित नहीं हुआ है।",
     emptyDescription: "प्रकाशित उत्पाद यहाँ दिखाई देंगे।",
@@ -739,6 +741,8 @@ export default function Home() {
           </div>
         )}
       </section>
+
+      <FashionEntryCard />
 
       <section className="about-section" id="about">
         <div className="about-emblem">
