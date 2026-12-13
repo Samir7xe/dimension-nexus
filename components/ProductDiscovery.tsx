@@ -30,6 +30,7 @@ type Product = {
 };
 
 type Category = {
+  id?: string;
   name: string;
   slug: string;
 };
@@ -53,12 +54,13 @@ const SORT_OPTIONS = [
 
 export default function ProductDiscovery({
   initialProducts = [],
-  categories = [],
+  categories: initialCategories = [],
 }: {
   initialProducts?: Product[];
   categories?: Category[];
 }) {
   const [products, setProducts] = useState<Product[]>(initialProducts);
+  const [categories, setCategories] = useState<Category[]>(initialCategories);
   const [search, setSearch] = useState("");
   const [type, setType] = useState("");
   const [category, setCategory] = useState("");
@@ -80,18 +82,9 @@ export default function ProductDiscovery({
     });
   }, [products, type, category]);
 
-  const availableCategories = useMemo(() => {
-    const productCategorySlugs = new Set(
-      products
-        .filter((item) => !type || item.type === type)
-        .map((item) => item.category?.slug)
-        .filter(Boolean)
-    );
-
-    return categories.filter((item) =>
-      productCategorySlugs.has(item.slug)
-    );
-  }, [categories, products, type]);
+  const displayedProducts = availableProducts.filter(
+    (item) => !productSlug || item.slug === productSlug
+  );
 
   const loadProducts = useCallback(
     async (nextPage = 1, append = false) => {
@@ -131,6 +124,13 @@ export default function ProductDiscovery({
             ? [...current, ...(data.products || [])]
             : data.products || []
         );
+
+        const categoryFacets =
+          data.facets?.categoriesByType?.[type || "all"] ||
+          data.facets?.categories ||
+          [];
+
+        setCategories(categoryFacets);
 
         setTotal(data.total || 0);
         setPage(data.page || nextPage);
@@ -182,10 +182,6 @@ export default function ProductDiscovery({
       ? `${value.slice(0, 150)}…`
       : value;
   }
-
-  const displayedProducts = availableProducts.filter(
-    (item) => !productSlug || item.slug === productSlug
-  );
 
   return (
     <section className="pd-root">
@@ -450,7 +446,11 @@ export default function ProductDiscovery({
           <select
             className="pd-select"
             value={type}
-            onChange={(event) => setType(event.target.value)}
+            onChange={(event) => {
+              setType(event.target.value);
+              setCategory("");
+              setProductSlug("");
+            }}
             aria-label="Select product type"
           >
             {PRODUCT_TYPES.map((item) => (
@@ -467,7 +467,7 @@ export default function ProductDiscovery({
             aria-label="Select category"
           >
             <option value="">All Categories</option>
-            {availableCategories.map((item) => (
+            {categories.map((item) => (
               <option key={item.slug} value={item.slug}>
                 {item.name}
               </option>
