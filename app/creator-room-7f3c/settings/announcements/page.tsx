@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
-import AdminShell from "../../admin-shell";
+import { AdminShell } from "@/app/creator-room-7f3c/admin-shell";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
+
+export const dynamic = "force-dynamic";
 
 const PAGE_PATH = "/creator-room-7f3c/settings/announcements";
 
@@ -147,7 +149,9 @@ async function deleteAnnouncement(formData: FormData) {
   if (!id) redirect(`${PAGE_PATH}?error=invalid`);
 
   try {
-    await prisma.announcement.delete({ where: { id } });
+    await prisma.announcement.delete({
+      where: { id },
+    });
   } catch {
     redirect(`${PAGE_PATH}?error=delete-failed`);
   }
@@ -178,13 +182,20 @@ export default async function AnnouncementsPage({
       orderBy: { createdAt: "desc" },
       include: {
         product: {
-          select: { name: true, slug: true },
+          select: {
+            name: true,
+            slug: true,
+          },
         },
       },
     }),
+
     prisma.product.findMany({
       orderBy: { name: "asc" },
-      select: { id: true, name: true },
+      select: {
+        id: true,
+        name: true,
+      },
     }),
   ]);
 
@@ -207,7 +218,10 @@ export default async function AnnouncementsPage({
 
     const matchesStatus =
       !selectedStatus ||
-      (selectedStatus === "ACTIVE" && item.isActive && !expired && !scheduled) ||
+      (selectedStatus === "ACTIVE" &&
+        item.isActive &&
+        !expired &&
+        !scheduled) ||
       (selectedStatus === "INACTIVE" && !item.isActive) ||
       (selectedStatus === "SCHEDULED" && scheduled) ||
       (selectedStatus === "EXPIRED" && expired);
@@ -221,10 +235,6 @@ export default async function AnnouncementsPage({
 
   const scheduledCount = announcements.filter(
     (item) => item.startsAt && item.startsAt > now
-  ).length;
-
-  const globalCount = announcements.filter(
-    (item) => item.isGlobal
   ).length;
 
   const visibleCount = announcements.filter(
@@ -257,13 +267,16 @@ export default async function AnnouncementsPage({
         <section className="hero">
           <div className="hero-top">
             <div>
-              <span className="eyebrow">DIMENSION NEXUS / COMMUNICATION</span>
+              <span className="eyebrow">
+                DIMENSION NEXUS / COMMUNICATION
+              </span>
               <h2>Announcement Center</h2>
               <p>
                 Platform অথবা নির্দিষ্ট Product-এর জন্য গুরুত্বপূর্ণ
                 Announcement তৈরি ও নিয়ন্ত্রণ করুন।
               </p>
             </div>
+
             <div className="hero-icon">✦</div>
           </div>
 
@@ -299,19 +312,21 @@ export default async function AnnouncementsPage({
           </div>
         )}
 
-        <section className="panel create-panel">
+        <section className="panel">
           <div className="section-heading">
             <div>
               <span className="eyebrow">CREATE NEW</span>
               <h2>New Announcement</h2>
-              <p>নতুন Announcement তৈরি করার তথ্য পূরণ করুন।</p>
+              <p>নতুন Announcement তৈরির তথ্য পূরণ করুন।</p>
             </div>
             <span className="heading-icon">＋</span>
           </div>
 
           <form action={createAnnouncement} className="create-form">
             <div className="field">
-              <label htmlFor="announcement-title">Announcement Title</label>
+              <label htmlFor="announcement-title">
+                Announcement Title
+              </label>
               <input
                 id="announcement-title"
                 name="title"
@@ -323,7 +338,9 @@ export default async function AnnouncementsPage({
             </div>
 
             <div className="field">
-              <label htmlFor="announcement-description">Description</label>
+              <label htmlFor="announcement-description">
+                Description
+              </label>
               <textarea
                 id="announcement-description"
                 name="description"
@@ -337,7 +354,9 @@ export default async function AnnouncementsPage({
 
             <div className="two">
               <div className="field">
-                <label htmlFor="announcement-type">Announcement Type</label>
+                <label htmlFor="announcement-type">
+                  Announcement Type
+                </label>
                 <select
                   id="announcement-type"
                   name="type"
@@ -351,7 +370,9 @@ export default async function AnnouncementsPage({
               </div>
 
               <div className="field">
-                <label htmlFor="announcement-scope">Announcement Scope</label>
+                <label htmlFor="announcement-scope">
+                  Announcement Scope
+                </label>
                 <select
                   id="announcement-scope"
                   name="scope"
@@ -364,7 +385,9 @@ export default async function AnnouncementsPage({
             </div>
 
             <div className="field">
-              <label htmlFor="announcement-product">Product</label>
+              <label htmlFor="announcement-product">
+                Product
+              </label>
               <select
                 id="announcement-product"
                 name="productId"
@@ -378,14 +401,16 @@ export default async function AnnouncementsPage({
                 ))}
               </select>
               <small>
-                Specific Product নির্বাচন করলে সংশ্লিষ্ট Product ID দিতে হবে।
+                Specific Product নির্বাচন করলে Product নির্বাচন করুন।
                 Global Announcement-এর ক্ষেত্রে Product ফাঁকা রাখুন।
               </small>
             </div>
 
             <div className="two">
               <div className="field">
-                <label htmlFor="announcement-start">Start Date &amp; Time</label>
+                <label htmlFor="announcement-start">
+                  Start Date &amp; Time
+                </label>
                 <input
                   id="announcement-start"
                   name="startsAt"
@@ -394,7 +419,9 @@ export default async function AnnouncementsPage({
               </div>
 
               <div className="field">
-                <label htmlFor="announcement-end">End Date &amp; Time</label>
+                <label htmlFor="announcement-end">
+                  End Date &amp; Time
+                </label>
                 <input
                   id="announcement-end"
                   name="endsAt"
@@ -404,7 +431,7 @@ export default async function AnnouncementsPage({
             </div>
 
             <div className="form-note">
-              তারিখ ফাঁকা রাখলে সেই সময়সীমা নির্ধারিত হবে না।
+              তারিখ ফাঁকা রাখলে সময়সীমা নির্ধারিত হবে না।
               End Date অবশ্যই Start Date-এর পরে হতে হবে।
             </div>
 
@@ -421,7 +448,10 @@ export default async function AnnouncementsPage({
               <h2>All Announcements</h2>
               <p>তৈরি করা Announcement খুঁজুন ও পরিচালনা করুন।</p>
             </div>
-            <span className="record-count">{filtered.length} Records</span>
+
+            <span className="record-count">
+              {filtered.length} Records
+            </span>
           </div>
 
           <form method="GET" className="filter-form">
@@ -438,7 +468,9 @@ export default async function AnnouncementsPage({
 
             <div className="two">
               <div className="field">
-                <label htmlFor="announcement-filter-scope">Scope</label>
+                <label htmlFor="announcement-filter-scope">
+                  Scope
+                </label>
                 <select
                   id="announcement-filter-scope"
                   name="scope"
@@ -451,7 +483,9 @@ export default async function AnnouncementsPage({
               </div>
 
               <div className="field">
-                <label htmlFor="announcement-filter-status">Status</label>
+                <label htmlFor="announcement-filter-status">
+                  Status
+                </label>
                 <select
                   id="announcement-filter-status"
                   name="status"
@@ -480,13 +514,20 @@ export default async function AnnouncementsPage({
             <div className="empty">
               <span>✦</span>
               <strong>No Announcements Found</strong>
-              <p>এই Filter-এর সঙ্গে মেলে এমন Announcement পাওয়া যায়নি।</p>
+              <p>
+                এই Filter-এর সঙ্গে মেলে এমন Announcement পাওয়া যায়নি।
+              </p>
             </div>
           ) : (
             <div className="announcement-list">
               {filtered.map((item) => {
-                const expired = Boolean(item.endsAt && item.endsAt < now);
-                const scheduled = Boolean(item.startsAt && item.startsAt > now);
+                const expired = Boolean(
+                  item.endsAt && item.endsAt < now
+                );
+
+                const scheduled = Boolean(
+                  item.startsAt && item.startsAt > now
+                );
 
                 const status = expired
                   ? "EXPIRED"
@@ -497,22 +538,32 @@ export default async function AnnouncementsPage({
                       : "INACTIVE";
 
                 return (
-                  <article className="announcement-card" key={item.id}>
+                  <article
+                    className="announcement-card"
+                    key={item.id}
+                  >
                     <div className="item-top">
                       <div className="badges">
-                        <span className={`type-badge ${item.type.toLowerCase()}`}>
+                        <span
+                          className={`type-badge ${item.type.toLowerCase()}`}
+                        >
                           {item.type}
                         </span>
+
                         <span className="scope-badge">
                           {item.isGlobal ? "GLOBAL" : "PRODUCT"}
                         </span>
                       </div>
-                      <span className={`status-badge ${status.toLowerCase()}`}>
+
+                      <span
+                        className={`status-badge ${status.toLowerCase()}`}
+                      >
                         {status}
                       </span>
                     </div>
 
                     <h3>{item.title}</h3>
+
                     <p className="announcement-description">
                       {item.description}
                     </p>
@@ -522,17 +573,22 @@ export default async function AnnouncementsPage({
                         <span>Target</span>
                         <strong>
                           {item.product?.name ||
-                            (item.isGlobal ? "All Visitors" : "Not Assigned")}
+                            (item.isGlobal
+                              ? "All Visitors"
+                              : "Not Assigned")}
                         </strong>
                       </div>
+
                       <div>
                         <span>Start Date</span>
                         <strong>{dateLabel(item.startsAt)}</strong>
                       </div>
+
                       <div>
                         <span>End Date</span>
                         <strong>{dateLabel(item.endsAt)}</strong>
                       </div>
+
                       <div>
                         <span>Created</span>
                         <strong>{dateLabel(item.createdAt)}</strong>
@@ -540,48 +596,90 @@ export default async function AnnouncementsPage({
                     </div>
 
                     <div className="visibility-row">
-                      <span className={item.isVisible ? "visible" : "hidden"}>
+                      <span
+                        className={item.isVisible ? "visible" : "hidden"}
+                      >
                         {item.isVisible ? "VISIBLE" : "HIDDEN"}
                       </span>
-                      <span className={item.isActive ? "active" : "inactive"}>
-                        {item.isActive ? "ACTIVE CONTROL ON" : "ACTIVE CONTROL OFF"}
+
+                      <span
+                        className={item.isActive ? "active" : "inactive"}
+                      >
+                        {item.isActive
+                          ? "ACTIVE CONTROL ON"
+                          : "ACTIVE CONTROL OFF"}
                       </span>
                     </div>
 
                     <div className="actions">
                       <form action={updateAnnouncementState}>
-                        <input type="hidden" name="id" value={item.id} />
-                        <input type="hidden" name="field" value="active" />
+                        <input
+                          type="hidden"
+                          name="id"
+                          value={item.id}
+                        />
+                        <input
+                          type="hidden"
+                          name="field"
+                          value="active"
+                        />
                         <input
                           type="hidden"
                           name="value"
                           value={String(!item.isActive)}
                         />
-                        <button type="submit" className="secondary-button">
+
+                        <button
+                          type="submit"
+                          className="secondary-button"
+                        >
                           {item.isActive ? "Deactivate" : "Activate"}
                         </button>
                       </form>
 
                       <form action={updateAnnouncementState}>
-                        <input type="hidden" name="id" value={item.id} />
-                        <input type="hidden" name="field" value="visible" />
+                        <input
+                          type="hidden"
+                          name="id"
+                          value={item.id}
+                        />
+                        <input
+                          type="hidden"
+                          name="field"
+                          value="visible"
+                        />
                         <input
                           type="hidden"
                           name="value"
                           value={String(!item.isVisible)}
                         />
-                        <button type="submit" className="secondary-button">
+
+                        <button
+                          type="submit"
+                          className="secondary-button"
+                        >
                           {item.isVisible ? "Hide" : "Show"}
                         </button>
                       </form>
 
                       <details className="delete-control">
                         <summary>Delete</summary>
+
                         <div className="delete-confirm">
-                          <p>এই Announcement স্থায়ীভাবে মুছে ফেলবেন?</p>
+                          <p>
+                            এই Announcement স্থায়ীভাবে মুছে ফেলবেন?
+                          </p>
+
                           <form action={deleteAnnouncement}>
-                            <input type="hidden" name="id" value={item.id} />
-                            <button type="submit" className="danger-button">
+                            <input
+                              type="hidden"
+                              name="id"
+                              value={item.id}
+                            />
+                            <button
+                              type="submit"
+                              className="danger-button"
+                            >
                               Confirm Delete
                             </button>
                           </form>
@@ -599,9 +697,9 @@ export default async function AnnouncementsPage({
           <strong>Publishing Integration Notice</strong>
           <p>
             এই মডিউলে Announcement তৈরি, Schedule, Active এবং Visibility
-            পরিচালনা করা যায়। Public Website, Product Details এবং Notification
-            UI-তে দেখানোর জন্য সংশ্লিষ্ট Frontend Integration প্রয়োজন।
-            Public API-তে Start ও End Date যাচাই করাও জরুরি।
+            পরিচালনা করা যায়। Public Website ও Product Details-এ
+            দেখানোর জন্য সংশ্লিষ্ট Frontend Integration প্রয়োজন।
+            Public API-তেও Start ও End Date যাচাই করা জরুরি।
           </p>
         </section>
       </main>
@@ -756,7 +854,9 @@ export default async function AnnouncementsPage({
           line-height: 1.6;
         }
 
-        .field input:focus, .field textarea:focus, .field select:focus {
+        .field input:focus,
+        .field textarea:focus,
+        .field select:focus {
           border-color: #22d3ee;
         }
 
@@ -890,7 +990,8 @@ export default async function AnnouncementsPage({
           color: #8af0c9;
         }
 
-        .status-badge.inactive, .status-badge.expired {
+        .status-badge.inactive,
+        .status-badge.expired {
           background: #39252a;
           color: #ffabb9;
         }
