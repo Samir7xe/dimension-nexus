@@ -1,0 +1,336 @@
+
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getAdminSession } from "@/lib/admin-auth";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const SELLER_ACTIONS = [
+  "SUSPEND",
+  "ACTIVATE",
+  "VERIFY",
+  "UNVERIFY",
+] as const;
+
+type SellerAction = (typeof SELLER_ACTIONS)[number];
+
+function json(data: Record<string, unknown>, status = 200) {
+  return NextResponse.json(data, {
+    status,
+    headers: { "Cache-Control": "no-store, max-age=0" },
+  });
+}
+
+function cleanText(value: unknown, maxLength = 100): string {
+  return typeof value === "string"
+    ? value.trim().slice(0, maxLength)
+    : "";
+}
+
+function isSellerAction(value: string): value is SellerAction {
+  return SELLER_ACTIONS.includes(value as SellerAction);
+}
+
+function unauthorized() {
+  return json(
+    { success: false, message: "Admin authentication required." },
+    401
+  );
+}
+
+export async function GET(request: NextRequest) {
+  const session = await getAdminSession();
+
+  if (!session) return unauthorized();
+
+  const params = request.nextUrl.searchParams;
+  const search = cleanText(params.get("search"), 100);
+  const requestedStatus = cleanText(params.get("status"), 30).toUpperCase();
+
+  const pageValue = Number(params.get("page") || 1);
+  const limitValue = Number(params.get("limit") || 20);
+
+  const page =
+    Number.isInteger(pageValue) && pageValue > 0
+      ? Math.min(pageValue, 100000)
+      : 1;
+
+  const limit =
+    Number.isInteger(limitValue) && limitValue > 0
+      ? Math.min(limitValue, 100)
+      : 20;
+
+  const allowedStatuses = [
+    "PENDING",
+    "APPROVED",
+    "REJECTED",
+    "SUSPENDED",
+  ] as const;
+
+  if (
+    requestedStatus &&
+    !allowedStatuses.includes(
+      requestedStatus as (typeof allowedStatuses)[number]
+    )
+  ) {
+    return json(
+      { success: false, message: "Invalid seller status." },
+      400
+    );
+  }
+
+  const status = requestedStatus
+    ? (requestedStatus as (typeof allowedStatuses)[number])
+    : undefined;
+
+  const where = {
+    ...(status ? { status } : {}),
+    ...(search
+      ? {
+          OR: [
+            {
+              sellerName: {
+                contains: search,
+                mode: "insensitive" as const,
+              },
+            },
+            {
+              businessName: {
+                contains: search,
+                mode: "insensitive" as const,
+              },
+            },
+            {
+              email: {
+                contains: search,
+                mode: "insensitive" as const,
+              },
+            },
+            { phone: { contains: search } },
+          ],
+        }
+      : {}),
+  };
+
+  try {
+    const [
+      sellers,
+      total,
+      pending,
+      approved,
+      rejected,
+      suspended,
+    ] = await Promise.all([
+      prisma.sellerProfile.findMany({
+        where,
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              createdAt: true,
+            },
+          },
+          application: {
+            select: {
+              id: true,
+              submittedAt: true,
+              reviewedAt: true,
+            },
+          },
+          _count: {
+            select: {
+              products: true,
+            },
+          },
+        },
+        orderBy: [
+          { createdAt: "desc" },
+          { id: "desc" },
+        ],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.sellerProfile.count({ where }),
+      prisma.sellerProfile.count({ where: { status: "PENDING" } }),
+      prisma.sellerProfile.count({ where: { status: "APPROVED" } }),
+      prisma.sellerProfile.count({ where: { status: "REJECTED" } }),
+      prisma.sellerProfile.count({ where: { status: "SUSPENDED" } }),
+    ]);
+
+    return json({
+      success: true,
+      sellers,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+      stats: {
+        total: pending + approved + rejected + suspended,
+        pending,
+        approved,
+        rejected,
+        suspended,
+      },
+    });
+  } catch (error) {
+    console.error("Admin seller list failed:", error);
+
+    return json(
+      {
+        success: false,
+        message: "Could not load seller accounts.",
+      },
+      500
+    );
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  const session = await getAdminSession();
+
+  if (!session) return unauthorized();
+
+  let body: unknown;
+
+  try {
+    body = await request.json();
+  } catch {
+    return json(
+      { success: false, message: "Invalid JSON request." },
+      400
+    );
+  }
+
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json(
+      { success: false, message: "Invalid seller data." },
+      400
+    );
+  }
+
+  const record = body as Record<string, unknown>;
+  const sellerId = cleanText(record.sellerId, 100);
+  const requestedAction = cleanText(record.action, 30).toUpperCase();
+
+  if (!sellerId) {
+    return json(
+      { success: false, message: "Seller ID is required." },
+      400
+    );
+  }
+
+  if (!isSellerAction(requestedAction)) {
+    return json(
+      { success: false, message: "Invalid seller action." },
+      400
+    );
+  }
+
+  const action: SellerAction = requestedAction;
+
+  try {
+    const seller = await prisma.sellerProfile.findUnique({
+      where: { id: sellerId },
+      select: {
+        id: true,
+        status: true,
+        isActive: true,
+        isVerified: true,
+      },
+    });
+
+    if (!seller) {
+      return json(
+        { success: false, message: "Seller account not found." },
+        404
+      );
+    }
+
+    if (action === "SUSPEND" && seller.status !== "APPROVED") {
+      return json(
+        {
+          success: false,
+          message: "Only approved sellers can be suspended.",
+        },
+        409
+      );
+    }
+
+    if (
+      action === "ACTIVATE" &&
+      seller.status !== "SUSPENDED"
+    ) {
+      return json(
+        {
+          success: false,
+          message: "Only suspended sellers can be activated.",
+        },
+        409
+      );
+    }
+
+    const data =
+      action === "SUSPEND"
+        ? {
+            status: "SUSPENDED" as const,
+            isActive: false,
+            suspendedAt: new Date(),
+          }
+        : action === "ACTIVATE"
+          ? {
+              status: "APPROVED" as const,
+              isActive: true,
+              suspendedAt: null,
+            }
+          : action === "VERIFY"
+            ? { isVerified: true }
+            : { isVerified: false };
+
+    const updatedSeller = await prisma.sellerProfile.update({
+      where: { id: sellerId },
+      data,
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+        _count: {
+          select: {
+            products: true,
+          },
+        },
+      },
+    });
+
+    return json({
+      success: true,
+      message:
+        action === "SUSPEND"
+          ? "Seller account suspended."
+          : action === "ACTIVATE"
+            ? "Seller account activated."
+            : action === "VERIFY"
+              ? "Seller verified successfully."
+              : "Seller verification removed.",
+      seller: updatedSeller,
+    });
+  } catch (error) {
+    console.error("Admin seller update failed:", error);
+
+    return json(
+      {
+        success: false,
+        message: "Could not update seller account.",
+      },
+      500
+    );
+  }
+}
