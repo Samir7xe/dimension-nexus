@@ -1,6 +1,7 @@
+
 import { redirect } from "next/navigation";
 import { getAdminSession } from "@/lib/admin-auth";
-import AdminShell from "../../admin-shell";
+import { AdminShell } from "../../admin-shell";
 import ProductManager from "../../product-manager";
 
 const PRODUCT_TYPES = [
@@ -53,9 +54,7 @@ export default async function ProductManagementPage() {
         <section className="product-intro">
           <div className="intro-content">
             <span className="eyebrow">INFORMATION CENTER / PRODUCTS</span>
-
             <h2>Product & Application Management</h2>
-
             <p>
               Manage every digital product from one workspace. Create new
               products, update existing information, control publishing
@@ -65,7 +64,6 @@ export default async function ProductManagementPage() {
 
           <div className="intro-footer">
             <div className="intro-icon">✦</div>
-
             <div>
               <strong>Centralized Product Workspace</strong>
               <span>
@@ -81,7 +79,6 @@ export default async function ProductManagementPage() {
               <span className="eyebrow">SUPPORTED FORMATS</span>
               <h3>Product Types</h3>
             </div>
-
             <span className="type-count">06 TYPES</span>
           </div>
 
@@ -89,7 +86,6 @@ export default async function ProductManagementPage() {
             {PRODUCT_TYPES.map((item) => (
               <article className="type-card" key={item.title}>
                 <span className="type-icon">{item.icon}</span>
-
                 <div>
                   <strong>{item.title}</strong>
                   <small>{item.description}</small>
@@ -109,7 +105,6 @@ export default async function ProductManagementPage() {
                 database.
               </p>
             </div>
-
             <span className="manager-status">
               <span className="status-dot" />
               ADMIN WORKSPACE
@@ -135,11 +130,7 @@ export default async function ProductManagementPage() {
           border: 1px solid #24445d;
           border-radius: 20px;
           background:
-            radial-gradient(
-              circle at 90% 10%,
-              rgba(34, 211, 238, 0.12),
-              transparent 35%
-            ),
+            radial-gradient(circle at 90% 10%, rgba(34, 211, 238, 0.12), transparent 35%),
             linear-gradient(125deg, #10243e, #0b182b);
           overflow: hidden;
         }
