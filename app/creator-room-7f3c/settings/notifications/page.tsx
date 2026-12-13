@@ -1,9 +1,11 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import AdminShell from "../../admin-shell";
+import { AdminShell } from "@/app/creator-room-7f3c/admin-shell";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
+
+export const dynamic = "force-dynamic";
 
 const PAGE_PATH = "/creator-room-7f3c/settings/notifications";
 const TYPES = ["INFO", "SUCCESS", "WARNING", "IMPORTANT"] as const;
@@ -47,16 +49,20 @@ async function createNotification(formData: FormData) {
     redirect(`${PAGE_PATH}?error=expiry`);
   }
 
-  await prisma.notification.create({
-    data: {
-      title,
-      message,
-      type: type as (typeof TYPES)[number],
-      isActive: true,
-      isRead: false,
-      expiresAt,
-    },
-  });
+  try {
+    await prisma.notification.create({
+      data: {
+        title,
+        message,
+        type: type as (typeof TYPES)[number],
+        isActive: true,
+        isRead: false,
+        expiresAt,
+      },
+    });
+  } catch {
+    redirect(`${PAGE_PATH}?error=save-failed`);
+  }
 
   revalidatePath(PAGE_PATH);
   redirect(`${PAGE_PATH}?success=created`);
@@ -79,20 +85,24 @@ async function updateNotification(formData: FormData) {
     redirect(`${PAGE_PATH}?error=invalid`);
   }
 
-  const existing = await prisma.notification.findUnique({
-    where: { id },
-    select: { id: true },
-  });
+  try {
+    const existing = await prisma.notification.findUnique({
+      where: { id },
+      select: { id: true },
+    });
 
-  if (!existing) redirect(`${PAGE_PATH}?error=notfound`);
+    if (!existing) redirect(`${PAGE_PATH}?error=notfound`);
 
-  await prisma.notification.update({
-    where: { id },
-    data:
-      field === "read"
-        ? { isRead: value === "true" }
-        : { isActive: value === "true" },
-  });
+    await prisma.notification.update({
+      where: { id },
+      data:
+        field === "read"
+          ? { isRead: value === "true" }
+          : { isActive: value === "true" },
+    });
+  } catch {
+    redirect(`${PAGE_PATH}?error=update-failed`);
+  }
 
   revalidatePath(PAGE_PATH);
   redirect(`${PAGE_PATH}?success=updated`);
@@ -110,14 +120,18 @@ async function deleteNotification(formData: FormData) {
     redirect(`${PAGE_PATH}?error=confirmation`);
   }
 
-  const existing = await prisma.notification.findUnique({
-    where: { id },
-    select: { id: true },
-  });
+  try {
+    const existing = await prisma.notification.findUnique({
+      where: { id },
+      select: { id: true },
+    });
 
-  if (!existing) redirect(`${PAGE_PATH}?error=notfound`);
+    if (!existing) redirect(`${PAGE_PATH}?error=notfound`);
 
-  await prisma.notification.delete({ where: { id } });
+    await prisma.notification.delete({ where: { id } });
+  } catch {
+    redirect(`${PAGE_PATH}?error=delete-failed`);
+  }
 
   revalidatePath(PAGE_PATH);
   redirect(`${PAGE_PATH}?success=deleted`);
@@ -163,6 +177,9 @@ export default async function NotificationsPage({
     expiry: "Expiry Date অবশ্যই ভবিষ্যতের হতে হবে।",
     notfound: "Notification-টি পাওয়া যায়নি।",
     confirmation: "মুছে ফেলার নিশ্চিতকরণ সঠিক নয়।",
+    "save-failed": "Notification তৈরি করা যায়নি।",
+    "update-failed": "Notification আপডেট করা যায়নি।",
+    "delete-failed": "Notification মুছে ফেলা যায়নি।",
   };
 
   const successes: Record<string, string> = {
@@ -298,8 +315,18 @@ export default async function NotificationsPage({
                     </div>
 
                     <div className="status-row">
-                      <span className={expired ? "expired" : item.isActive ? "active" : "inactive"}>
-                        {expired ? "EXPIRED" : item.isActive ? "ACTIVE" : "INACTIVE"}
+                      <span className={
+                        expired
+                          ? "expired"
+                          : item.isActive
+                            ? "active"
+                            : "inactive"
+                      }>
+                        {expired
+                          ? "EXPIRED"
+                          : item.isActive
+                            ? "ACTIVE"
+                            : "INACTIVE"}
                       </span>
                     </div>
 
@@ -374,60 +401,60 @@ export default async function NotificationsPage({
       </main>
 
       <style>{`
-        .notification-page { max-width: 1000px; margin: 0 auto; color: #eaf4ff; }
-        .hero,.panel,.integration-note { padding: 20px; border: 1px solid #243951; border-radius: 17px; background: #0d1c30; }
-        .hero { background: linear-gradient(125deg,#10243e,#0b182b); }
-        .eyebrow { color: #22d3ee; font-size: 10px; font-weight: 800; letter-spacing: 1.4px; }
-        h2 { margin: 9px 0; font-size: 20px; }
-        .hero p,.heading p { color: #91a8c2; font-size: 12px; line-height: 1.7; }
-        .stats { display: grid; grid-template-columns: repeat(4,1fr); gap: 8px; margin-top: 18px; }
-        .stats div { display: grid; gap: 5px; padding: 12px 8px; background: #09182a; border: 1px solid #29445d; border-radius: 10px; }
-        .stats strong { color: #22d3ee; font-size: 20px; }
-        .stats span { color: #91a8c2; font-size: 10px; }
-        .panel { margin-top: 18px; }
-        .heading { margin-bottom: 16px; }
-        .heading p { margin: 5px 0 0; }
-        .create-form,.delete-form { display: grid; gap: 14px; }
-        label { display: grid; gap: 7px; color: #c8d8e9; font-size: 11px; font-weight: 700; }
-        input,textarea,select { width: 100%; box-sizing: border-box; padding: 12px; border: 1px solid #304963; border-radius: 9px; background: #081729; color: #eaf4ff; font: inherit; font-size: 12px; }
-        textarea { resize: vertical; line-height: 1.6; }
-        input:focus,textarea:focus,select:focus { outline: 1px solid #22d3ee; border-color: #22d3ee; }
-        .hint { margin: -4px 0 0; color: #8ca4bd; font-size: 10px; line-height: 1.6; }
-        button { border: 0; border-radius: 9px; padding: 11px; font-size: 11px; font-weight: 800; cursor: pointer; }
-        .primary { min-height: 43px; background: linear-gradient(110deg,#70e8dc,#75a8ff); color: #061526; }
-        .notification-list { display: grid; gap: 12px; }
-        .notification-card { padding: 15px; border: 1px solid #29445d; border-radius: 12px; background: #09182a; }
-        .top-row,.status-row,.actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-        .type,.read,.unread,.active,.inactive,.expired { padding: 5px 8px; border-radius: 6px; font-size: 9px; font-weight: 800; }
-        .type { background: #17344d; color: #8bdcff; }
-        .type.success { background: #12382f; color: #8af0c9; }
-        .type.warning { background: #3a2e19; color: #f7ce7e; }
-        .type.important { background: #42232b; color: #ffabb9; }
-        .read,.active { background: #12382f; color: #8af0c9; }
-        .unread { background: #17344d; color: #8bdcff; }
-        .inactive,.expired { background: #39252a; color: #ffabb9; }
-        h3 { margin: 13px 0 7px; font-size: 15px; overflow-wrap: anywhere; }
-        .message { color: #a8bad0; font-size: 11px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
-        .details { display: grid; gap: 6px; margin-top: 12px; color: #819ab4; font-size: 10px; }
-        .status-row { margin-top: 12px; }
-        .actions { margin-top: 13px; }
-        .actions form { flex: 1; min-width: 110px; }
-        .actions button { width: 100%; padding: 10px 7px; }
-        .secondary { background: #183852; color: #bdeaff; border: 1px solid #315b78; }
-        .delete-panel { margin-top: 12px; border: 1px solid #793744; border-radius: 10px; background: #211923; overflow: hidden; }
-        .delete-panel summary { padding: 13px; color: #ffb3bf; font-size: 11px; font-weight: 800; cursor: pointer; }
-        .delete-content { padding: 13px; border-top: 1px solid #793744; }
-        .delete-content strong { color: #ffb6bd; font-size: 11px; }
-        .delete-content p { color: #c6a6ad; font-size: 10px; }
-        .danger { background: #542632; border: 1px solid #a34c58; color: #ffe2e5; }
-        .empty { padding: 20px; border: 1px dashed #38516a; border-radius: 12px; color: #91a8c2; text-align: center; font-size: 12px; }
-        .notice { margin-top: 14px; padding: 13px; border-radius: 10px; font-size: 12px; line-height: 1.7; }
-        .error { border: 1px solid #87434c; background: #321c2a; color: #ffb9c2; }
-        .success { border: 1px solid #286b61; background: #102e30; color: #8ce8d7; }
-        .integration-note { margin-top: 18px; border-color: #6b5230; background: #292317; }
-        .integration-note strong { color: #f5c875; font-size: 11px; }
-        .integration-note p { color: #d2c2a5; font-size: 11px; line-height: 1.8; }
-        @media(max-width:480px) { .hero,.panel,.integration-note { padding: 15px; } .stats { grid-template-columns: repeat(2,1fr); } .actions { display: grid; grid-template-columns: 1fr 1fr; } }
+        .notification-page{max-width:1000px;margin:0 auto;color:#eaf4ff}
+        .hero,.panel,.integration-note{padding:20px;border:1px solid #243951;border-radius:17px;background:#0d1c30}
+        .hero{background:linear-gradient(125deg,#10243e,#0b182b)}
+        .eyebrow{color:#22d3ee;font-size:10px;font-weight:800;letter-spacing:1.4px}
+        h2{margin:9px 0;font-size:20px}
+        .hero p,.heading p{color:#91a8c2;font-size:12px;line-height:1.7}
+        .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:18px}
+        .stats div{display:grid;gap:5px;padding:12px 8px;background:#09182a;border:1px solid #29445d;border-radius:10px}
+        .stats strong{color:#22d3ee;font-size:20px}
+        .stats span{color:#91a8c2;font-size:10px}
+        .panel{margin-top:18px}
+        .heading{margin-bottom:16px}
+        .heading p{margin:5px 0 0}
+        .create-form,.delete-form{display:grid;gap:14px}
+        label{display:grid;gap:7px;color:#c8d8e9;font-size:11px;font-weight:700}
+        input,textarea,select{width:100%;box-sizing:border-box;padding:12px;border:1px solid #304963;border-radius:9px;background:#081729;color:#eaf4ff;font:inherit;font-size:12px}
+        textarea{resize:vertical;line-height:1.6}
+        input:focus,textarea:focus,select:focus{outline:1px solid #22d3ee;border-color:#22d3ee}
+        .hint{margin:-4px 0 0;color:#8ca4bd;font-size:10px;line-height:1.6}
+        button{border:0;border-radius:9px;padding:11px;font-size:11px;font-weight:800;cursor:pointer}
+        .primary{min-height:43px;background:linear-gradient(110deg,#70e8dc,#75a8ff);color:#061526}
+        .notification-list{display:grid;gap:12px}
+        .notification-card{padding:15px;border:1px solid #29445d;border-radius:12px;background:#09182a}
+        .top-row,.status-row,.actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+        .type,.read,.unread,.active,.inactive,.expired{padding:5px 8px;border-radius:6px;font-size:9px;font-weight:800}
+        .type{background:#17344d;color:#8bdcff}
+        .type.success{background:#12382f;color:#8af0c9}
+        .type.warning{background:#3a2e19;color:#f7ce7e}
+        .type.important{background:#42232b;color:#ffabb9}
+        .read,.active{background:#12382f;color:#8af0c9}
+        .unread{background:#17344d;color:#8bdcff}
+        .inactive,.expired{background:#39252a;color:#ffabb9}
+        h3{margin:13px 0 7px;font-size:15px;overflow-wrap:anywhere}
+        .message{color:#a8bad0;font-size:11px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere}
+        .details{display:grid;gap:6px;margin-top:12px;color:#819ab4;font-size:10px}
+        .status-row{margin-top:12px}
+        .actions{margin-top:13px}
+        .actions form{flex:1;min-width:110px}
+        .actions button{width:100%;padding:10px 7px}
+        .secondary{background:#183852;color:#bdeaff;border:1px solid #315b78}
+        .delete-panel{margin-top:12px;border:1px solid #793744;border-radius:10px;background:#211923;overflow:hidden}
+        .delete-panel summary{padding:13px;color:#ffb3bf;font-size:11px;font-weight:800;cursor:pointer}
+        .delete-content{padding:13px;border-top:1px solid #793744}
+        .delete-content strong{color:#ffb6bd;font-size:11px}
+        .delete-content p{color:#c6a6ad;font-size:10px}
+        .danger{background:#542632;border:1px solid #a34c58;color:#ffe2e5}
+        .empty{padding:20px;border:1px dashed #38516a;border-radius:12px;color:#91a8c2;text-align:center;font-size:12px}
+        .notice{margin-top:14px;padding:13px;border-radius:10px;font-size:12px;line-height:1.7}
+        .error{border:1px solid #87434c;background:#321c2a;color:#ffb9c2}
+        .success{border:1px solid #286b61;background:#102e30;color:#8ce8d7}
+        .integration-note{margin-top:18px;border-color:#6b5230;background:#292317}
+        .integration-note strong{color:#f5c875;font-size:11px}
+        .integration-note p{color:#d2c2a5;font-size:11px;line-height:1.8}
+        @media(max-width:480px){.hero,.panel,.integration-note{padding:15px}.stats{grid-template-columns:repeat(2,1fr)}.actions{display:grid;grid-template-columns:1fr 1fr}}
       `}</style>
     </AdminShell>
   );
