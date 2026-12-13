@@ -121,6 +121,69 @@ async function getLogoUrl(
   return isSafeHttpUrl(logo.fileUrl) ? logo.fileUrl : null;
 }
 
+async function getCategoryFacets() {
+  const publishedProductFilter: Prisma.ProductWhereInput = {
+    publishStatus: "published",
+    isVisible: true,
+  };
+
+  const categorySelect = {
+    id: true,
+    name: true,
+    slug: true,
+  } satisfies Prisma.CategorySelect;
+
+  const categoryOrder = [
+    { displayOrder: "asc" },
+    { name: "asc" },
+  ] satisfies Prisma.CategoryOrderByWithRelationInput[];
+
+  const [allCategories, ...typeCategories] = await Promise.all([
+    prisma.category.findMany({
+      where: {
+        isVisible: true,
+        products: {
+          some: publishedProductFilter,
+        },
+      },
+      select: categorySelect,
+      orderBy: categoryOrder,
+    }),
+
+    ...PRODUCT_TYPES.map((type) =>
+      prisma.category.findMany({
+        where: {
+          isVisible: true,
+          products: {
+            some: {
+              ...publishedProductFilter,
+              type: type as ProductType,
+            },
+          },
+        },
+        select: categorySelect,
+        orderBy: categoryOrder,
+      })
+    ),
+  ]);
+
+  const categoriesByType: Record<
+    string,
+    { id: string; name: string; slug: string }[]
+  > = {
+    all: allCategories,
+  };
+
+  PRODUCT_TYPES.forEach((type, index) => {
+    categoriesByType[type] = typeCategories[index];
+  });
+
+  return {
+    categories: allCategories,
+    categoriesByType,
+  };
+}
+
 export async function GET(request: NextRequest) {
   try {
     const params = request.nextUrl.searchParams;
@@ -147,6 +210,10 @@ export async function GET(request: NextRequest) {
       Number.isFinite(requestedLimit) && requestedLimit > 0
         ? Math.min(Math.floor(requestedLimit), 100)
         : 24;
+
+    const validType = PRODUCT_TYPES.includes(
+      type as (typeof PRODUCT_TYPES)[number]
+    );
 
     const where: Prisma.ProductWhereInput = {
       publishStatus: "published",
@@ -179,7 +246,7 @@ export async function GET(request: NextRequest) {
       where.subcategory = { slug: subcategory };
     }
 
-    if (PRODUCT_TYPES.includes(type as (typeof PRODUCT_TYPES)[number])) {
+    if (validType) {
       where.type = type as ProductType;
     }
 
@@ -200,11 +267,11 @@ export async function GET(request: NextRequest) {
       ];
     }
 
-    if (featured) {
+    if (featured === "true" || featured === "1" || featured === "false" || featured === "0") {
       where.isFeatured = getBoolean(featured);
     }
 
-    if (verified) {
+    if (verified === "true" || verified === "1" || verified === "false" || verified === "0") {
       where.isVerified = getBoolean(verified);
     }
 
@@ -254,7 +321,7 @@ export async function GET(request: NextRequest) {
 
     const skip = (page - 1) * limit;
 
-    const [products, total] = await Promise.all([
+    const [products, total, facets] = await Promise.all([
       prisma.product.findMany({
         where,
         select: {
@@ -348,6 +415,8 @@ export async function GET(request: NextRequest) {
       }),
 
       prisma.product.count({ where }),
+
+      getCategoryFacets(),
     ]);
 
     const productIds = products.map((product) => product.id);
@@ -383,8 +452,7 @@ export async function GET(request: NextRequest) {
         logo: product.logo
           ? {
               ...product.logo,
-              fileUrl:
-                (await getLogoUrl(product.logo)) || "",
+              fileUrl: (await getLogoUrl(product.logo)) || "",
             }
           : null,
         tags: product.tags.map((item) => item.tag),
@@ -404,15 +472,19 @@ export async function GET(request: NextRequest) {
         limit,
         totalPages: Math.ceil(total / limit),
         hasMore: page * limit < total,
+
         filters: {
           q: search || null,
           category: category || null,
           subcategory: subcategory || null,
-          type: type || null,
+          type: validType ? type : null,
           platform: platform || null,
           pricing: pricing || null,
           sort: sort || "default",
         },
+
+        facets,
+
         products: formattedProducts,
       },
       {
