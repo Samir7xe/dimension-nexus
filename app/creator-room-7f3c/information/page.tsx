@@ -39,6 +39,14 @@ const modules = [
   },
   {
     number: "05",
+    title: "Fashion Seller Management",
+    description: "Review fashion seller applications and manage seller approvals.",
+    category: "FASHION MARKETPLACE",
+    icon: "♧",
+    href: "/creator-room-7f3c/information/sellers",
+  },
+  {
+    number: "06",
     title: "Moderation Center",
     description: "Review reports, moderate reviews and manage content issues.",
     category: "MODERATION",
@@ -46,7 +54,7 @@ const modules = [
     href: "/creator-room-7f3c/moderation",
   },
   {
-    number: "06",
+    number: "07",
     title: "Page Builder",
     description: "Create and manage website pages and layouts.",
     category: "WEBSITE STRUCTURE",
@@ -54,7 +62,7 @@ const modules = [
     href: "/creator-room-7f3c/information/page-builder",
   },
   {
-    number: "07",
+    number: "08",
     title: "Media Library",
     description: "Manage uploaded logos, images, videos and media assets.",
     category: "MEDIA ASSETS",
@@ -62,7 +70,7 @@ const modules = [
     href: "/creator-room-7f3c/information/media",
   },
   {
-    number: "08",
+    number: "09",
     title: "Website Appearance",
     description: "Manage the visual presentation of your website.",
     category: "DESIGN",
@@ -70,7 +78,7 @@ const modules = [
     href: "/creator-room-7f3c/information/appearance",
   },
   {
-    number: "09",
+    number: "10",
     title: "Navigation Management",
     description: "Organize website menus, navigation links and ordering.",
     category: "NAVIGATION",
@@ -78,7 +86,7 @@ const modules = [
     href: "/creator-room-7f3c/information/navigation",
   },
   {
-    number: "10",
+    number: "11",
     title: "Content Management",
     description: "Manage website descriptions and published information.",
     category: "CONTENT",
@@ -86,7 +94,7 @@ const modules = [
     href: "/creator-room-7f3c/information/content",
   },
   {
-    number: "11",
+    number: "12",
     title: "User Management",
     description: "Review user accounts and permitted account operations.",
     category: "USERS",
@@ -94,7 +102,7 @@ const modules = [
     href: "/creator-room-7f3c/information/users",
   },
   {
-    number: "12",
+    number: "13",
     title: "Messages & Support",
     description: "Review incoming support messages and user requests.",
     category: "COMMUNICATION",
@@ -118,9 +126,9 @@ export default function InformationPage() {
               Website <span>Management</span>
             </h2>
             <p>
-              Manage products, application releases, content, media,
-              moderation and other website operations from one
-              centralized workspace.
+              Manage products, application releases, fashion sellers,
+              content, media, moderation and other website operations
+              from one centralized workspace.
             </p>
 
             <div className="hero-bottom">
@@ -194,9 +202,9 @@ export default function InformationPage() {
           <div>
             <strong>Information Center</strong>
             <p>
-              This workspace contains website content and product
-              management tools. System configuration and security
-              controls remain separately under Settings.
+              This workspace contains website content, product and
+              fashion seller management tools. System configuration
+              and security controls remain separately under Settings.
             </p>
           </div>
         </section>
