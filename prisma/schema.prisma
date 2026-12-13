@@ -1,3 +1,4 @@
+
 generator client {
   provider = "prisma-client-js"
   output   = "../app/generated/prisma"
@@ -113,18 +114,18 @@ enum SellerApplicationStatus {
 }
 
 model User {
-  id              String           @id @default(cuid())
-  name            String?
-  email           String           @unique
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  id                 String              @id @default(cuid())
+  name               String?
+  email              String              @unique
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
 
-  downloadEvents  DownloadEvent[]
-  supportMessages SupportMessage[]
-  reviews         ProductReview[]
-  wishlists       ProductWishlist[]
+  downloadEvents     DownloadEvent[]
+  supportMessages    SupportMessage[]
+  reviews            ProductReview[]
+  wishlists          ProductWishlist[]
 
-  sellerProfile   SellerProfile?
+  sellerProfile      SellerProfile?
   sellerApplications SellerApplication[]
 }
 
@@ -154,6 +155,9 @@ model SellerApplication {
 
   user            User?                   @relation(fields: [userId], references: [id], onDelete: SetNull)
   reviewedBy      AdminAccount?           @relation("SellerApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  // Opposite side of SellerProfile.application
+  sellerProfile   SellerProfile?
 
   @@index([status, submittedAt])
   @@index([email])
@@ -199,9 +203,9 @@ model Product {
   slug                String                @unique
   description         String?               @db.Text
   shortDescription    String?               @db.Text
-  type                ProductType            @default(DIGITAL_PRODUCT)
+  type                ProductType           @default(DIGITAL_PRODUCT)
   status              String                @default("draft")
-  publishStatus       PublishStatus          @default(draft)
+  publishStatus       PublishStatus         @default(draft)
   isFeatured          Boolean               @default(false)
   isVisible           Boolean               @default(true)
   isVerified          Boolean               @default(false)
@@ -214,46 +218,46 @@ model Product {
   sellerId            String?
 
   configuration       Json?
-  websiteUrl           String?
-  accessUrl            String?
-  packageName          String?
-  developerName        String?
-  developerUrl         String?
-  documentationUrl     String?
-  supportUrl           String?
-  platforms            String[]              @default([])
-  systemRequirements   Json?
-  pricingModel         String?
-  licenseType          String?
+  websiteUrl          String?
+  accessUrl           String?
+  packageName         String?
+  developerName       String?
+  developerUrl        String?
+  documentationUrl    String?
+  supportUrl          String?
+  platforms           String[]              @default([])
+  systemRequirements  Json?
+  pricingModel        String?
+  licenseType         String?
 
-  seoTitle             String?
-  seoDescription       String?               @db.Text
-  seoKeywords          String?               @db.Text
-  canonicalUrl         String?
+  seoTitle            String?
+  seoDescription      String?               @db.Text
+  seoKeywords         String?               @db.Text
+  canonicalUrl        String?
 
-  publishedAt          DateTime?
-  createdAt            DateTime              @default(now())
-  updatedAt            DateTime              @updatedAt
+  publishedAt         DateTime?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
 
-  logo                 MediaAsset?           @relation("ProductLogo", fields: [logoMediaId], references: [id], onDelete: SetNull)
-  category             Category?             @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  subcategory          Subcategory?          @relation(fields: [subcategoryId], references: [id], onDelete: SetNull)
-  seller               SellerProfile?        @relation(fields: [sellerId], references: [id], onDelete: SetNull)
+  logo                MediaAsset?           @relation("ProductLogo", fields: [logoMediaId], references: [id], onDelete: SetNull)
+  category            Category?             @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  subcategory         Subcategory?          @relation(fields: [subcategoryId], references: [id], onDelete: SetNull)
+  seller              SellerProfile?        @relation(fields: [sellerId], references: [id], onDelete: SetNull)
 
-  mediaItems           ProductMedia[]
-  downloadConfig       ProductDownloadConfig?
-  announcements        Announcement[]
-  downloadEvents       DownloadEvent[]
-  apkVersions          ProductApkVersion[]
-  tags                 ProductTagLink[]
-  reviews              ProductReview[]
-  reports              ProductReport[]
-  wishlists            ProductWishlist[]
-  views                ProductView[]
-  updateSubscriptions  ProductUpdateSubscription[]
+  mediaItems          ProductMedia[]
+  downloadConfig      ProductDownloadConfig?
+  announcements       Announcement[]
+  downloadEvents      DownloadEvent[]
+  apkVersions         ProductApkVersion[]
+  tags                ProductTagLink[]
+  reviews             ProductReview[]
+  reports             ProductReport[]
+  wishlists           ProductWishlist[]
+  views               ProductView[]
+  updateSubscriptions ProductUpdateSubscription[]
 
-  alternativesFrom    ProductAlternative[]   @relation("AlternativeSource")
-  alternativesTo      ProductAlternative[]   @relation("AlternativeTarget")
+  alternativesFrom    ProductAlternative[]  @relation("AlternativeSource")
+  alternativesTo      ProductAlternative[]  @relation("AlternativeTarget")
 
   @@index([publishStatus, isVisible])
   @@index([categoryId])
@@ -350,26 +354,26 @@ model ProductDownloadConfig {
 }
 
 model ProductApkVersion {
-  id                    String        @id @default(cuid())
-  productId             String
-  versionName           String
-  versionCode           Int
-  packageName           String
-  fileName              String
-  storageKey            String
-  mimeType              String?
-  fileSize              BigInt?
-  releaseNotes          String?       @db.Text
+  id                      String        @id @default(cuid())
+  productId               String
+  versionName             String
+  versionCode             Int
+  packageName             String
+  fileName                String
+  storageKey              String
+  mimeType                String?
+  fileSize                BigInt?
+  releaseNotes            String?       @db.Text
   minSupportedVersionCode Int?
-  isLatest              Boolean       @default(false)
-  forceUpdate           Boolean       @default(false)
-  status                PublishStatus @default(draft)
-  publishedAt           DateTime?
-  downloadCount         Int           @default(0)
-  createdAt             DateTime      @default(now())
-  updatedAt             DateTime      @updatedAt
+  isLatest                Boolean       @default(false)
+  forceUpdate             Boolean       @default(false)
+  status                  PublishStatus @default(draft)
+  publishedAt             DateTime?
+  downloadCount           Int           @default(0)
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
 
-  product               Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  product                 Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@unique([productId, versionCode])
   @@index([productId, isLatest])
@@ -590,26 +594,26 @@ model SiteSetting {
 }
 
 model AdminAccount {
-  id                String          @id @default(cuid())
-  name              String?
-  email             String          @unique
-  passwordHash      String
-  role              AdminRole       @default(ADMIN)
-  isActive          Boolean         @default(true)
-  emailVerifiedAt   DateTime?
-  lastLoginAt       DateTime?
-  createdAt         DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt
+  id                          String          @id @default(cuid())
+  name                        String?
+  email                       String          @unique
+  passwordHash                String
+  role                        AdminRole       @default(ADMIN)
+  isActive                    Boolean         @default(true)
+  emailVerifiedAt             DateTime?
+  lastLoginAt                 DateTime?
+  createdAt                   DateTime        @default(now())
+  updatedAt                   DateTime        @updatedAt
 
-  activityLogs      ActivityLog[]
-  securityEvents    SecurityEvent[]
-  uploadedMedia     MediaAsset[]
-  announcements     Announcement[]
-  contentPages      ContentPage[]
-  notifications     Notification[]
-  assignedMessages  SupportMessage[]
+  activityLogs                ActivityLog[]
+  securityEvents              SecurityEvent[]
+  uploadedMedia               MediaAsset[]
+  announcements               Announcement[]
+  contentPages                ContentPage[]
+  notifications               Notification[]
+  assignedMessages            SupportMessage[]
 
-  reviewedSellerApplications SellerApplication[] @relation("SellerApplicationReviewer")
+  reviewedSellerApplications  SellerApplication[] @relation("SellerApplicationReviewer")
 }
 
 model ActivityLog {
