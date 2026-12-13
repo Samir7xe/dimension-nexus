@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "../../../../lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
-import AdminShell from "../../admin-shell";
+import { AdminShell } from "../../admin-shell";
 
 const PAGE_PATH = "/creator-room-7f3c/information/appearance";
 
