@@ -1,15 +1,32 @@
-
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import AdminShell from "../../admin-shell";
+import { AdminShell } from "@/app/creator-room-7f3c/admin-shell";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
 
+export const dynamic = "force-dynamic";
+
 const PAGE_PATH = "/creator-room-7f3c/settings/seo";
+
+type SearchParams = {
+  error?: string;
+  success?: string;
+  q?: string;
+};
+
+type SeoFields = {
+  seoTitle: string | null;
+  seoDescription: string | null;
+  seoKeywords: string | null;
+  canonicalUrl: string | null;
+};
 
 async function requireAdmin() {
   const session = await getAdminSession();
-  if (!session) redirect("/creator-room-7f3c");
+
+  if (!session) {
+    redirect("/creator-room-7f3c");
+  }
 }
 
 function cleanText(value: FormDataEntryValue | null) {
@@ -21,6 +38,7 @@ function validCanonicalUrl(value: string) {
 
   try {
     const url = new URL(value);
+
     return (
       ["https:", "http:"].includes(url.protocol) &&
       Boolean(url.hostname) &&
@@ -81,15 +99,11 @@ async function saveSeo(formData: FormData) {
 
   revalidatePath(PAGE_PATH);
   revalidatePath("/products");
+
   redirect(`${PAGE_PATH}?success=saved`);
 }
 
-function getSeoStatus(item: {
-  seoTitle: string | null;
-  seoDescription: string | null;
-  seoKeywords: string | null;
-  canonicalUrl: string | null;
-}) {
+function getSeoStatus(item: SeoFields) {
   const checks = [
     Boolean(item.seoTitle),
     Boolean(item.seoDescription),
@@ -101,14 +115,13 @@ function getSeoStatus(item: {
 
   return {
     completed,
-    total: checks.length,
-    ready: completed === checks.length,
+    ready: completed === 4,
     configured: completed > 0,
-    percentage: Math.round((completed / checks.length) * 100),
+    percentage: Math.round((completed / 4) * 100),
   };
 }
 
-function SeoRecordCard({
+function SeoEditor({
   item,
   type,
 }: {
@@ -116,23 +129,19 @@ function SeoRecordCard({
     id: string;
     name: string;
     slug: string;
-    seoTitle: string | null;
-    seoDescription: string | null;
-    seoKeywords: string | null;
-    canonicalUrl: string | null;
     statusLabel: string;
-  };
+  } & SeoFields;
   type: "product" | "page";
 }) {
   const status = getSeoStatus(item);
 
   return (
-    <article className="record-card">
-      <div className="record-top">
+    <article className="seo-record">
+      <div className="record-header">
         <div className="record-info">
-          <div className={`record-symbol ${type}`}>
+          <span className={`record-icon ${type}`}>
             {type === "product" ? "P" : "W"}
-          </div>
+          </span>
 
           <div className="record-name">
             <h3>{item.name}</h3>
@@ -140,11 +149,19 @@ function SeoRecordCard({
               {type === "product" ? "/products/" : "/"}
               {item.slug}
             </p>
-            <span className="publish-label">{item.statusLabel}</span>
+            <small>{item.statusLabel}</small>
           </div>
         </div>
 
-        <span className={`seo-status ${status.ready ? "ready" : status.configured ? "partial" : "missing"}`}>
+        <span
+          className={`status ${
+            status.ready
+              ? "complete"
+              : status.configured
+                ? "partial"
+                : "missing"
+          }`}
+        >
           {status.ready
             ? "Complete"
             : status.configured
@@ -154,42 +171,49 @@ function SeoRecordCard({
       </div>
 
       <div className="progress-area">
-        <div className="progress-label">
-          <span>SEO completion</span>
+        <div className="progress-heading">
+          <span>SEO Completion</span>
           <strong>{status.percentage}%</strong>
         </div>
+
         <div className="progress-track">
           <div
-            className="progress-value"
+            className="progress-fill"
             style={{ width: `${status.percentage}%` }}
           />
         </div>
-        <div className="check-list">
-          <span className={item.seoTitle ? "checked" : ""}>Title</span>
-          <span className={item.seoDescription ? "checked" : ""}>Description</span>
-          <span className={item.seoKeywords ? "checked" : ""}>Keywords</span>
-          <span className={item.canonicalUrl ? "checked" : ""}>Canonical</span>
+
+        <div className="field-status">
+          <span className={item.seoTitle ? "done" : ""}>Title</span>
+          <span className={item.seoDescription ? "done" : ""}>
+            Description
+          </span>
+          <span className={item.seoKeywords ? "done" : ""}>
+            Keywords
+          </span>
+          <span className={item.canonicalUrl ? "done" : ""}>
+            Canonical
+          </span>
         </div>
       </div>
 
-      <details className="editor">
+      <details className="seo-editor">
         <summary>
-          <span className="edit-icon">✎</span>
-          <span>Edit SEO metadata</span>
-          <span className="summary-status">
-            {status.completed}/4 fields
-          </span>
+          <span>✎</span>
+          Edit SEO Metadata
+          <small>{status.completed}/4 fields</small>
         </summary>
 
         <form action={saveSeo} className="seo-form">
           <input type="hidden" name="type" value={type} />
           <input type="hidden" name="id" value={item.id} />
 
-          <div className="field">
-            <div className="field-heading">
-              <label htmlFor={`title-${type}-${item.id}`}>SEO Title</label>
-              <span>Maximum 70 characters</span>
-            </div>
+          <div className="form-field">
+            <label htmlFor={`title-${type}-${item.id}`}>
+              SEO Title
+              <small>Maximum 70 characters</small>
+            </label>
+
             <input
               id={`title-${type}-${item.id}`}
               name="seoTitle"
@@ -199,30 +223,28 @@ function SeoRecordCard({
             />
           </div>
 
-          <div className="field">
-            <div className="field-heading">
-              <label htmlFor={`description-${type}-${item.id}`}>
-                Meta Description
-              </label>
-              <span>Maximum 320 characters</span>
-            </div>
+          <div className="form-field">
+            <label htmlFor={`description-${type}-${item.id}`}>
+              Meta Description
+              <small>Maximum 320 characters</small>
+            </label>
+
             <textarea
               id={`description-${type}-${item.id}`}
               name="seoDescription"
               defaultValue={item.seoDescription || ""}
               maxLength={320}
               rows={4}
-              placeholder="Describe this content clearly for search visitors..."
+              placeholder="Describe this content for search visitors..."
             />
           </div>
 
-          <div className="field">
-            <div className="field-heading">
-              <label htmlFor={`keywords-${type}-${item.id}`}>
-                SEO Keywords
-              </label>
-              <span>Maximum 500 characters</span>
-            </div>
+          <div className="form-field">
+            <label htmlFor={`keywords-${type}-${item.id}`}>
+              SEO Keywords
+              <small>Maximum 500 characters</small>
+            </label>
+
             <input
               id={`keywords-${type}-${item.id}`}
               name="seoKeywords"
@@ -232,20 +254,19 @@ function SeoRecordCard({
             />
           </div>
 
-          <div className="field">
-            <div className="field-heading">
-              <label htmlFor={`canonical-${type}-${item.id}`}>
-                Canonical URL
-              </label>
-              <span>Optional</span>
-            </div>
+          <div className="form-field">
+            <label htmlFor={`canonical-${type}-${item.id}`}>
+              Canonical URL
+              <small>Optional · HTTP or HTTPS</small>
+            </label>
+
             <input
               id={`canonical-${type}-${item.id}`}
               type="url"
               name="canonicalUrl"
               defaultValue={item.canonicalUrl || ""}
               maxLength={500}
-              placeholder="https://yourdomain.com/your-page"
+              placeholder="https://dimension-nexus.vercel.app/page"
             />
           </div>
 
@@ -262,11 +283,7 @@ function SeoRecordCard({
 export default async function SeoManagementPage({
   searchParams,
 }: {
-  searchParams: Promise<{
-    error?: string;
-    success?: string;
-    q?: string;
-  }>;
+  searchParams: Promise<SearchParams>;
 }) {
   await requireAdmin();
 
@@ -287,6 +304,7 @@ export default async function SeoManagementPage({
       },
       orderBy: { updatedAt: "desc" },
     }),
+
     prisma.contentPage.findMany({
       select: {
         id: true,
@@ -317,9 +335,11 @@ export default async function SeoManagementPage({
   const complete = statuses.filter((item) => item.ready).length;
   const configured = statuses.filter((item) => item.configured).length;
   const attention = total - complete;
+
   const overallScore = total
     ? Math.round(
-        statuses.reduce((sum, item) => sum + item.percentage, 0) / total
+        statuses.reduce((sum, item) => sum + item.percentage, 0) /
+          total
       )
     : 0;
 
@@ -331,154 +351,101 @@ export default async function SeoManagementPage({
     >
       <main className="seo-page">
         <section className="hero">
-          <div className="hero-content">
-            <div className="eyebrow">
-              <span className="eyebrow-dot" />
-              WEBSITE OPTIMIZATION
-            </div>
+          <div>
+            <span className="eyebrow">WEBSITE OPTIMIZATION</span>
             <h1>SEO Management</h1>
             <p>
-              আপনার Website-এর Products এবং Content Pages-এর
-              Search Engine Metadata একটি জায়গা থেকে পরিচালনা করুন।
+              Products এবং Content Pages-এর Search Engine Metadata
+              একটি জায়গা থেকে পরিচালনা করুন।
             </p>
           </div>
 
-          <div className="hero-score">
-            <div className="score-ring">
-              <strong>{overallScore}%</strong>
-              <span>SEO SCORE</span>
-            </div>
+          <div className="score">
+            <strong>{overallScore}%</strong>
+            <span>SEO SCORE</span>
           </div>
         </section>
 
-        <section className="overview-grid">
-          <div className="overview-card">
-            <span className="overview-icon cyan">▤</span>
-            <div>
-              <span>Total Records</span>
-              <strong>{total}</strong>
-            </div>
+        <section className="overview">
+          <div>
+            <span>Total Records</span>
+            <strong>{total}</strong>
           </div>
 
-          <div className="overview-card">
-            <span className="overview-icon blue">✎</span>
-            <div>
-              <span>Configured</span>
-              <strong>{configured}</strong>
-            </div>
+          <div>
+            <span>Configured</span>
+            <strong>{configured}</strong>
           </div>
 
-          <div className="overview-card">
-            <span className="overview-icon green">✓</span>
-            <div>
-              <span>Fully Complete</span>
-              <strong>{complete}</strong>
-            </div>
+          <div>
+            <span>Complete</span>
+            <strong>{complete}</strong>
           </div>
 
-          <div className="overview-card">
-            <span className="overview-icon orange">!</span>
-            <div>
-              <span>Needs Attention</span>
-              <strong>{attention}</strong>
-            </div>
+          <div>
+            <span>Needs Attention</span>
+            <strong>{attention}</strong>
           </div>
         </section>
 
         {params.error && (
-          <div className="notice error" role="alert">
-            <strong>Could not save SEO settings</strong>
-            <p>
-              {params.error === "invalid"
-                ? "তথ্য, Character Limit অথবা Canonical URL পরীক্ষা করে আবার চেষ্টা করুন।"
-                : "রেকর্ডটি পাওয়া যায়নি অথবা সংরক্ষণে সমস্যা হয়েছে।"}
-            </p>
+          <div className="message error" role="alert">
+            {params.error === "invalid"
+              ? "তথ্য, Character Limit অথবা Canonical URL পরীক্ষা করুন।"
+              : "রেকর্ডটি পাওয়া যায়নি অথবা সংরক্ষণে সমস্যা হয়েছে।"}
           </div>
         )}
 
         {params.success && (
-          <div className="notice success" role="status">
-            <strong>SEO settings saved successfully</strong>
-            <p>আপনার পরিবর্তন ডেটাবেসে সংরক্ষণ করা হয়েছে।</p>
+          <div className="message success" role="status">
+            SEO Settings সফলভাবে সংরক্ষণ করা হয়েছে।
           </div>
         )}
 
         <section className="search-panel">
-          <div className="search-copy">
-            <span className="section-kicker">FIND YOUR CONTENT</span>
+          <div>
+            <span className="eyebrow">FIND YOUR CONTENT</span>
             <h2>Search SEO Records</h2>
             <p>Product অথবা Page-এর নাম কিংবা slug দিয়ে খুঁজুন।</p>
           </div>
 
           <form method="GET" className="search-form">
-            <div className="search-input-wrap">
-              <span>⌕</span>
-              <input
-                type="search"
-                name="q"
-                defaultValue={params.q || ""}
-                placeholder="Search products and pages..."
-              />
-            </div>
+            <input
+              type="search"
+              name="q"
+              defaultValue={params.q || ""}
+              placeholder="Search products and pages..."
+            />
+
             <button type="submit">Search</button>
+
             {query && (
-              <a href={PAGE_PATH} className="clear-button">
-                Clear
-              </a>
+              <a href={PAGE_PATH}>Clear</a>
             )}
           </form>
-        </section>
-
-        <section className="guidelines">
-          <div className="guidelines-heading">
-            <div>
-              <span className="section-kicker">SEO REFERENCE</span>
-              <h2>Metadata Guidelines</h2>
-              <p>SEO তথ্য সম্পাদনার সময় এই সীমাগুলো অনুসরণ করুন।</p>
-            </div>
-            <span className="guidelines-mark">i</span>
-          </div>
-
-          <div className="guideline-grid">
-            <div>
-              <strong>70</strong>
-              <span>Title characters</span>
-            </div>
-            <div>
-              <strong>320</strong>
-              <span>Description characters</span>
-            </div>
-            <div>
-              <strong>500</strong>
-              <span>Keywords characters</span>
-            </div>
-            <div>
-              <strong>HTTP/S</strong>
-              <span>Canonical URL protocol</span>
-            </div>
-          </div>
         </section>
 
         <section className="records-section">
           <div className="section-heading">
             <div>
-              <span className="section-kicker">PRODUCT MANAGEMENT</span>
+              <span className="eyebrow">PRODUCT MANAGEMENT</span>
               <h2>Product SEO</h2>
-              <p>আপনার প্রতিটি Product-এর Search Metadata পরিচালনা করুন।</p>
+              <p>প্রতিটি Product-এর Search Metadata পরিচালনা করুন।</p>
             </div>
-            <span className="record-count">{filteredProducts.length} Products</span>
+
+            <span className="count">
+              {filteredProducts.length} Products
+            </span>
           </div>
 
           {filteredProducts.length === 0 ? (
-            <div className="empty-state">
-              <span className="empty-symbol">P</span>
-              <strong>No Products Found</strong>
-              <p>আপনার অনুসন্ধানের সঙ্গে মেলে এমন Product পাওয়া যায়নি।</p>
+            <div className="empty">
+              কোনো Product পাওয়া যায়নি।
             </div>
           ) : (
             <div className="record-list">
               {filteredProducts.map((product) => (
-                <SeoRecordCard
+                <SeoEditor
                   key={product.id}
                   type="product"
                   item={{
@@ -495,23 +462,24 @@ export default async function SeoManagementPage({
         <section className="records-section">
           <div className="section-heading">
             <div>
-              <span className="section-kicker">CONTENT MANAGEMENT</span>
+              <span className="eyebrow">CONTENT MANAGEMENT</span>
               <h2>Website Page SEO</h2>
-              <p>Website-এর Content Pages-এর Search Metadata পরিচালনা করুন।</p>
+              <p>Content Pages-এর Search Metadata পরিচালনা করুন।</p>
             </div>
-            <span className="record-count">{filteredPages.length} Pages</span>
+
+            <span className="count">
+              {filteredPages.length} Pages
+            </span>
           </div>
 
           {filteredPages.length === 0 ? (
-            <div className="empty-state">
-              <span className="empty-symbol page-symbol">W</span>
-              <strong>No Pages Found</strong>
-              <p>আপনার অনুসন্ধানের সঙ্গে মেলে এমন Page পাওয়া যায়নি।</p>
+            <div className="empty">
+              কোনো Content Page পাওয়া যায়নি।
             </div>
           ) : (
             <div className="record-list">
               {filteredPages.map((page) => (
-                <SeoRecordCard
+                <SeoEditor
                   key={page.id}
                   type="page"
                   item={{
@@ -530,18 +498,14 @@ export default async function SeoManagementPage({
           )}
         </section>
 
-        <section className="integration-note">
-          <div className="integration-icon">!</div>
-          <div>
-            <strong>SEO Metadata এবং Google Indexing</strong>
-            <p>
-              এই বিভাগে SEO metadata ডেটাবেসে সংরক্ষণ করা হয়।
-              Google Search-এ তথ্য দেখানোর জন্য Public Page Metadata,
-              Sitemap এবং Robots Configuration-এও সঠিক Integration
-              প্রয়োজন। Metadata সংরক্ষণ করলেই Google Ranking বা
-              Indexing নিশ্চিত হয় না।
-            </p>
-          </div>
+        <section className="note">
+          <strong>SEO Metadata এবং Google Indexing</strong>
+          <p>
+            এখানে SEO metadata ডেটাবেসে সংরক্ষণ করা হয়।
+            Google Search-এ সঠিকভাবে দেখানোর জন্য Public Page Metadata,
+            Sitemap এবং Robots Configuration-এও Integration প্রয়োজন।
+            Metadata সংরক্ষণ করলেই Google Ranking বা Indexing নিশ্চিত হয় না।
+          </p>
         </section>
       </main>
 
@@ -550,16 +514,16 @@ export default async function SeoManagementPage({
           width: 100%;
           max-width: 1080px;
           margin: 0 auto;
-          color: #eaf3ff;
           padding-bottom: 30px;
+          color: #eaf3ff;
         }
 
         .hero {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 24px;
-          padding: 27px;
+          gap: 20px;
+          padding: 25px;
           border: 1px solid #28506b;
           border-radius: 20px;
           background:
@@ -567,191 +531,119 @@ export default async function SeoManagementPage({
             linear-gradient(125deg, #142d49, #0a192c 75%);
         }
 
-        .hero-content {
-          max-width: 650px;
-        }
-
-        .eyebrow,
-        .section-kicker {
-          display: flex;
-          align-items: center;
-          gap: 8px;
+        .eyebrow {
           color: #36d8e9;
           font-size: 10px;
           font-weight: 800;
-          letter-spacing: 1.5px;
-        }
-
-        .eyebrow-dot {
-          width: 7px;
-          height: 7px;
-          border-radius: 50%;
-          background: #32d7e8;
-          box-shadow: 0 0 12px #32d7e8;
+          letter-spacing: 1.4px;
         }
 
         .hero h1 {
-          margin: 13px 0 9px;
-          font-size: clamp(23px, 4vw, 31px);
-          letter-spacing: -.8px;
+          margin: 12px 0 8px;
+          font-size: clamp(24px, 4vw, 32px);
         }
 
         .hero p {
-          max-width: 570px;
+          max-width: 580px;
           margin: 0;
           color: #9bb1c9;
           font-size: 12px;
           line-height: 1.8;
         }
 
-        .hero-score {
+        .score {
           display: grid;
           place-items: center;
-          width: 118px;
-          height: 118px;
+          align-content: center;
+          gap: 5px;
+          width: 112px;
+          height: 112px;
           flex-shrink: 0;
           border: 1px solid #2a647b;
           border-radius: 50%;
           background: #0c263b;
         }
 
-        .score-ring {
-          display: grid;
-          justify-items: center;
-          gap: 5px;
-        }
-
-        .score-ring strong {
+        .score strong {
           color: #45dce9;
-          font-size: 28px;
+          font-size: 27px;
         }
 
-        .score-ring span {
+        .score span {
           color: #91a9c1;
           font-size: 8px;
           font-weight: 800;
           letter-spacing: 1px;
         }
 
-        .overview-grid {
+        .overview {
           display: grid;
           grid-template-columns: repeat(4, minmax(0, 1fr));
-          gap: 12px;
-          margin-top: 17px;
+          gap: 11px;
+          margin-top: 16px;
         }
 
-        .overview-card {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          min-width: 0;
-          padding: 16px 13px;
+        .overview > div {
+          display: grid;
+          gap: 8px;
+          padding: 15px;
           border: 1px solid #263e57;
-          border-radius: 14px;
+          border-radius: 13px;
           background: #0d1c30;
         }
 
-        .overview-icon {
-          display: grid;
-          place-items: center;
-          width: 39px;
-          height: 39px;
-          flex-shrink: 0;
-          border-radius: 11px;
-          font-size: 17px;
-          font-weight: 800;
-        }
-
-        .overview-icon.cyan {
-          color: #36d8e9;
-          background: #123847;
-        }
-
-        .overview-icon.blue {
-          color: #9abaff;
-          background: #1a2d4b;
-        }
-
-        .overview-icon.green {
-          color: #7ee5b9;
-          background: #15382f;
-        }
-
-        .overview-icon.orange {
-          color: #f1c47c;
-          background: #3b2c1c;
-        }
-
-        .overview-card div {
-          display: grid;
-          gap: 5px;
-          min-width: 0;
-        }
-
-        .overview-card div span {
+        .overview span {
           color: #91a8c2;
           font-size: 10px;
         }
 
-        .overview-card div strong {
-          color: #edf6ff;
+        .overview strong {
+          color: #36d8e9;
           font-size: 23px;
         }
 
-        .notice {
+        .message {
           margin-top: 15px;
-          padding: 14px 16px;
-          border-radius: 12px;
-        }
-
-        .notice strong {
+          padding: 13px 15px;
+          border-radius: 11px;
           font-size: 12px;
-        }
-
-        .notice p {
-          margin: 5px 0 0;
-          font-size: 11px;
           line-height: 1.7;
         }
 
-        .notice.error {
+        .message.error {
           border: 1px solid #824352;
           background: #351d2a;
           color: #ffb8c2;
         }
 
-        .notice.success {
+        .message.success {
           border: 1px solid #286b5b;
           background: #10372f;
           color: #8af0c9;
         }
 
-        .search-panel,
-        .guidelines {
-          margin-top: 17px;
+        .search-panel {
+          display: grid;
+          grid-template-columns: 1fr 1.2fr;
+          align-items: center;
+          gap: 18px;
+          margin-top: 18px;
           padding: 19px;
           border: 1px solid #263e57;
-          border-radius: 16px;
+          border-radius: 15px;
           background: #0d1c30;
         }
 
-        .search-panel {
-          display: grid;
-          grid-template-columns: 1fr 1.25fr;
-          align-items: center;
-          gap: 20px;
-        }
-
-        .search-copy h2,
-        .guidelines-heading h2 {
+        .search-panel h2,
+        .section-heading h2 {
           margin: 7px 0 5px;
-          font-size: 16px;
+          font-size: 18px;
         }
 
-        .search-copy p,
-        .guidelines-heading p {
+        .search-panel p,
+        .section-heading p {
           margin: 0;
-          color: #8fa7c0;
+          color: #91a8c2;
           font-size: 11px;
           line-height: 1.7;
         }
@@ -762,40 +654,25 @@ export default async function SeoManagementPage({
           gap: 8px;
         }
 
-        .search-input-wrap {
-          display: flex;
-          align-items: center;
+        .search-form input {
           flex: 1;
           min-width: 130px;
-          min-height: 44px;
+          min-height: 43px;
           padding: 0 12px;
           border: 1px solid #304761;
-          border-radius: 10px;
-          background: #081629;
-        }
-
-        .search-input-wrap span {
-          color: #39d5e6;
-          font-size: 22px;
-        }
-
-        .search-input-wrap input {
-          width: 100%;
-          min-width: 0;
-          padding: 0 8px;
-          border: 0;
+          border-radius: 9px;
           outline: none;
-          background: transparent;
+          background: #081629;
           color: #edf5ff;
           font-size: 11px;
         }
 
         .search-form button,
         .save-area button {
-          min-height: 44px;
+          min-height: 43px;
           padding: 0 17px;
           border: 0;
-          border-radius: 10px;
+          border-radius: 9px;
           background: linear-gradient(110deg, #72e5db, #76a9ff);
           color: #061526;
           font-size: 11px;
@@ -803,7 +680,7 @@ export default async function SeoManagementPage({
           cursor: pointer;
         }
 
-        .clear-button {
+        .search-form a {
           display: inline-flex;
           align-items: center;
           padding: 0 8px;
@@ -812,58 +689,8 @@ export default async function SeoManagementPage({
           text-decoration: none;
         }
 
-        .guidelines {
-          background: linear-gradient(120deg, #102638, #0d1c30);
-          border-color: #285064;
-        }
-
-        .guidelines-heading {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 12px;
-        }
-
-        .guidelines-mark {
-          display: grid;
-          place-items: center;
-          width: 34px;
-          height: 34px;
-          border: 1px solid #286078;
-          border-radius: 11px;
-          color: #36d8e9;
-          background: #102e43;
-          font-weight: 800;
-        }
-
-        .guideline-grid {
-          display: grid;
-          grid-template-columns: repeat(4, minmax(0, 1fr));
-          gap: 10px;
-          margin-top: 17px;
-        }
-
-        .guideline-grid > div {
-          display: grid;
-          gap: 6px;
-          padding: 12px;
-          border: 1px solid #29445a;
-          border-radius: 11px;
-          background: #0a192b;
-        }
-
-        .guideline-grid strong {
-          color: #36d8e9;
-          font-size: 17px;
-        }
-
-        .guideline-grid span {
-          color: #91a8c2;
-          font-size: 10px;
-        }
-
         .records-section {
-          margin-top: 29px;
+          margin-top: 27px;
         }
 
         .section-heading {
@@ -871,24 +698,12 @@ export default async function SeoManagementPage({
           align-items: center;
           justify-content: space-between;
           gap: 12px;
-          margin-bottom: 15px;
+          margin-bottom: 14px;
         }
 
-        .section-heading h2 {
-          margin: 7px 0 5px;
-          font-size: 20px;
-        }
-
-        .section-heading p {
-          margin: 0;
-          color: #91a8c2;
-          font-size: 11px;
-          line-height: 1.7;
-        }
-
-        .record-count {
+        .count {
           flex-shrink: 0;
-          padding: 7px 11px;
+          padding: 7px 10px;
           border: 1px solid #285064;
           border-radius: 20px;
           background: #0b2030;
@@ -902,29 +717,29 @@ export default async function SeoManagementPage({
           gap: 13px;
         }
 
-        .record-card {
+        .seo-record {
           overflow: hidden;
           border: 1px solid #263e57;
           border-radius: 15px;
           background: #0d1c30;
         }
 
-        .record-top {
+        .record-header {
           display: flex;
           align-items: center;
           justify-content: space-between;
           gap: 12px;
-          padding: 17px;
+          padding: 16px;
         }
 
         .record-info {
           display: flex;
           align-items: center;
-          gap: 12px;
+          gap: 11px;
           min-width: 0;
         }
 
-        .record-symbol {
+        .record-icon {
           display: grid;
           place-items: center;
           width: 42px;
@@ -934,11 +749,10 @@ export default async function SeoManagementPage({
           border-radius: 12px;
           background: #102b40;
           color: #36d8e9;
-          font-size: 14px;
           font-weight: 900;
         }
 
-        .record-symbol.page {
+        .record-icon.page {
           border-color: #3a4c75;
           background: #1c2844;
           color: #a9c2ff;
@@ -949,25 +763,25 @@ export default async function SeoManagementPage({
         }
 
         .record-name h3 {
-          overflow-wrap: anywhere;
           margin: 0 0 5px;
+          overflow-wrap: anywhere;
           color: #eaf4ff;
           font-size: 13px;
         }
 
         .record-name p {
-          overflow-wrap: anywhere;
           margin: 0 0 5px;
+          overflow-wrap: anywhere;
           color: #8fa7c0;
           font-size: 10px;
         }
 
-        .publish-label {
+        .record-name small {
           color: #6f8ba7;
           font-size: 9px;
         }
 
-        .seo-status {
+        .status {
           flex-shrink: 0;
           padding: 6px 9px;
           border-radius: 20px;
@@ -975,29 +789,29 @@ export default async function SeoManagementPage({
           font-weight: 800;
         }
 
-        .seo-status.ready {
+        .status.complete {
           border: 1px solid #286b5b;
           background: #10372f;
           color: #8af0c9;
         }
 
-        .seo-status.partial {
+        .status.partial {
           border: 1px solid #795c34;
           background: #342817;
           color: #f3ca82;
         }
 
-        .seo-status.missing {
+        .status.missing {
           border: 1px solid #70404a;
           background: #351f2a;
           color: #f3a7b3;
         }
 
         .progress-area {
-          padding: 0 17px 16px;
+          padding: 0 16px 15px;
         }
 
-        .progress-label {
+        .progress-heading {
           display: flex;
           justify-content: space-between;
           margin-bottom: 8px;
@@ -1005,7 +819,7 @@ export default async function SeoManagementPage({
           font-size: 10px;
         }
 
-        .progress-label strong {
+        .progress-heading strong {
           color: #36d8e9;
         }
 
@@ -1016,44 +830,44 @@ export default async function SeoManagementPage({
           background: #20344a;
         }
 
-        .progress-value {
+        .progress-fill {
           height: 100%;
           border-radius: 10px;
           background: linear-gradient(90deg, #35d8e7, #70e6c9);
         }
 
-        .check-list {
+        .field-status {
           display: flex;
           flex-wrap: wrap;
           gap: 7px;
           margin-top: 11px;
         }
 
-        .check-list span {
+        .field-status span {
           padding: 5px 8px;
           border: 1px solid #3a4350;
           border-radius: 7px;
-          color: #8297ad;
           background: #101e30;
+          color: #8297ad;
           font-size: 9px;
         }
 
-        .check-list span.checked {
+        .field-status span.done {
           border-color: #286b5b;
-          color: #8af0c9;
           background: #10372f;
+          color: #8af0c9;
         }
 
-        .editor {
+        .seo-editor {
           border-top: 1px solid #263e57;
         }
 
-        .editor summary {
+        .seo-editor summary {
           display: flex;
           align-items: center;
           gap: 9px;
           min-height: 48px;
-          padding: 0 17px;
+          padding: 0 16px;
           color: #b8cce0;
           font-size: 11px;
           font-weight: 800;
@@ -1061,26 +875,15 @@ export default async function SeoManagementPage({
           list-style: none;
         }
 
-        .editor summary::-webkit-details-marker {
+        .seo-editor summary::-webkit-details-marker {
           display: none;
         }
 
-        .editor summary:hover {
-          background: #11243a;
-        }
-
-        .edit-icon {
-          display: grid;
-          place-items: center;
-          width: 25px;
-          height: 25px;
-          border-radius: 7px;
-          background: #12374a;
+        .seo-editor summary > span {
           color: #36d8e9;
-          font-size: 14px;
         }
 
-        .summary-status {
+        .seo-editor summary small {
           margin-left: auto;
           color: #7994ae;
           font-size: 9px;
@@ -1094,150 +897,98 @@ export default async function SeoManagementPage({
           background: #0a192b;
         }
 
-        .field {
+        .form-field {
           display: grid;
           gap: 8px;
         }
 
-        .field-heading {
+        .form-field label {
           display: flex;
-          align-items: center;
-          justify-content: space-between;
           flex-wrap: wrap;
+          justify-content: space-between;
           gap: 7px;
-        }
-
-        .field label {
-          color: #c3d3e5;
+          color: #dceaff;
           font-size: 11px;
-          font-weight: 800;
+          font-weight: 700;
         }
 
-        .field-heading span {
-          color: #718ba6;
+        .form-field label small {
+          color: #7f98b1;
           font-size: 9px;
+          font-weight: 500;
         }
 
-        .field input,
-        .field textarea {
-          box-sizing: border-box;
+        .form-field input,
+        .form-field textarea {
           width: 100%;
+          min-width: 0;
           padding: 12px;
           border: 1px solid #304761;
           border-radius: 9px;
           outline: none;
-          background: #071527;
+          background: #081629;
           color: #edf5ff;
-          font: inherit;
+          font-family: inherit;
           font-size: 11px;
         }
 
-        .field textarea {
+        .form-field input:focus,
+        .form-field textarea:focus,
+        .search-form input:focus {
+          border-color: #36d8e9;
+        }
+
+        .form-field textarea {
           resize: vertical;
           line-height: 1.7;
         }
 
-        .field input:focus,
-        .field textarea:focus {
-          border-color: #36d8e9;
-          box-shadow: 0 0 0 2px #36d8e91a;
-        }
-
         .save-area {
           display: flex;
+          flex-wrap: wrap;
           align-items: center;
           justify-content: space-between;
-          flex-wrap: wrap;
           gap: 12px;
-          padding-top: 13px;
-          border-top: 1px solid #263e57;
+          padding-top: 5px;
         }
 
         .save-area p {
           margin: 0;
-          color: #8199b2;
+          color: #91a8c2;
           font-size: 10px;
         }
 
-        .save-area button {
-          min-width: 150px;
-        }
-
-        .empty-state {
-          display: grid;
-          justify-items: center;
-          gap: 9px;
-          padding: 32px 15px;
+        .empty {
+          padding: 22px;
           border: 1px dashed #38516a;
-          border-radius: 14px;
-          background: #0d1c30;
+          border-radius: 12px;
+          color: #91a8c2;
+          font-size: 12px;
           text-align: center;
         }
 
-        .empty-symbol {
-          display: grid;
-          place-items: center;
-          width: 42px;
-          height: 42px;
-          border-radius: 12px;
-          background: #123847;
-          color: #36d8e9;
-          font-weight: 900;
-        }
-
-        .empty-symbol.page-symbol {
-          background: #1c2844;
-          color: #a9c2ff;
-        }
-
-        .empty-state strong {
-          color: #dceafa;
-          font-size: 13px;
-        }
-
-        .empty-state p {
-          margin: 0;
-          color: #91a8c2;
-          font-size: 11px;
-        }
-
-        .integration-note {
-          display: flex;
-          align-items: flex-start;
-          gap: 12px;
-          margin-top: 24px;
-          padding: 17px;
+        .note {
+          margin-top: 25px;
+          padding: 16px;
           border: 1px solid #6b5230;
-          border-radius: 14px;
+          border-radius: 13px;
           background: #292317;
         }
 
-        .integration-icon {
-          display: grid;
-          place-items: center;
-          width: 29px;
-          height: 29px;
-          flex-shrink: 0;
-          border-radius: 9px;
-          background: #49361e;
-          color: #f5c875;
-          font-weight: 900;
-        }
-
-        .integration-note strong {
+        .note strong {
           color: #f5c875;
           font-size: 11px;
         }
 
-        .integration-note p {
-          margin: 7px 0 0;
+        .note p {
+          margin: 8px 0 0;
           color: #d2c2a5;
-          font-size: 10px;
+          font-size: 11px;
           line-height: 1.8;
         }
 
-        @media (max-width: 760px) {
-          .overview-grid {
+        @media (max-width: 650px) {
+          .overview {
             grid-template-columns: repeat(2, minmax(0, 1fr));
           }
 
@@ -1246,80 +997,39 @@ export default async function SeoManagementPage({
           }
         }
 
-        @media (max-width: 520px) {
+        @media (max-width: 430px) {
           .hero {
             padding: 19px;
           }
 
-          .hero-score {
-            width: 83px;
-            height: 83px;
+          .score {
+            width: 82px;
+            height: 82px;
           }
 
-          .score-ring strong {
+          .score strong {
             font-size: 21px;
           }
 
-          .score-ring span {
+          .score span {
             font-size: 7px;
           }
 
-          .overview-card {
-            padding: 12px 10px;
-            gap: 9px;
-          }
-
-          .overview-icon {
-            width: 33px;
-            height: 33px;
-          }
-
-          .overview-card div span {
-            font-size: 9px;
-          }
-
-          .overview-card div strong {
-            font-size: 20px;
-          }
-
-          .guideline-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-          }
-
-          .record-top {
+          .record-header {
             align-items: flex-start;
-            padding: 14px;
           }
 
-          .seo-status {
+          .status {
             font-size: 8px;
-          }
-
-          .section-heading h2 {
-            font-size: 17px;
           }
 
           .save-area {
             align-items: stretch;
+            flex-direction: column;
           }
 
           .save-area button {
             width: 100%;
-          }
-        }
-
-        @media (max-width: 360px) {
-          .hero-score {
-            width: 70px;
-            height: 70px;
-          }
-
-          .hero-score strong {
-            font-size: 18px;
-          }
-
-          .record-top {
-            flex-direction: column;
           }
         }
       `}</style>
