@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -7,7 +8,7 @@ type GalleryItem = {
   name: string;
   altText: string | null;
   mediaType: string;
-  mimeType: string;
+  mimeType: string | null;
   url: string | null;
 };
 
