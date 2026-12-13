@@ -1,7 +1,8 @@
+
 "use client";
 
 import Link from "next/link";
-import AdminShell from "../admin-shell";
+import { AdminShell } from "../admin-shell";
 
 const modules = [
   {
@@ -112,18 +113,14 @@ export default function InformationPage() {
       <main className="information-page">
         <section className="information-hero">
           <div className="hero-content">
-            <span className="eyebrow">
-              DIMENSION NEXUS / INFORMATION
-            </span>
-
+            <span className="eyebrow">DIMENSION NEXUS / INFORMATION</span>
             <h2>
               Website <span>Management</span>
             </h2>
-
             <p>
-              Manage products, application releases, content,
-              media, moderation and other website operations
-              from one centralized workspace.
+              Manage products, application releases, content, media,
+              moderation and other website operations from one
+              centralized workspace.
             </p>
 
             <div className="hero-bottom">
@@ -131,18 +128,12 @@ export default function InformationPage() {
                 <span className="stat-number">
                   {String(modules.length).padStart(2, "0")}
                 </span>
-                <span className="stat-label">
-                  MANAGEMENT MODULES
-                </span>
+                <span className="stat-label">MANAGEMENT MODULES</span>
               </div>
-
               <div className="hero-divider" />
-
               <div className="hero-stat">
                 <span className="stat-number">01</span>
-                <span className="stat-label">
-                  INFORMATION CENTER
-                </span>
+                <span className="stat-label">INFORMATION CENTER</span>
               </div>
             </div>
           </div>
@@ -161,11 +152,8 @@ export default function InformationPage() {
             <div>
               <span className="eyebrow">YOUR WORKSPACE</span>
               <h2>Information Modules</h2>
-              <p>
-                Select a dedicated module to manage that area.
-              </p>
+              <p>Select a dedicated module to manage that area.</p>
             </div>
-
             <div className="module-count">
               <strong>{String(modules.length).padStart(2, "0")}</strong>
               <span>MODULES</span>
@@ -180,28 +168,18 @@ export default function InformationPage() {
                 key={module.number}
               >
                 <div className="card-top">
-                  <div className="module-icon">
-                    {module.icon}
-                  </div>
-
-                  <span className="module-number">
-                    {module.number}
-                  </span>
+                  <div className="module-icon">{module.icon}</div>
+                  <span className="module-number">{module.number}</span>
                 </div>
 
                 <div className="card-content">
-                  <span className="module-category">
-                    {module.category}
-                  </span>
-
+                  <span className="module-category">{module.category}</span>
                   <h3>{module.title}</h3>
-
                   <p>{module.description}</p>
                 </div>
 
                 <div className="card-bottom">
                   <span className="open-label">OPEN MODULE</span>
-
                   <span className="open-indicator">
                     <span />
                   </span>
@@ -213,7 +191,6 @@ export default function InformationPage() {
 
         <section className="information-note">
           <div className="note-icon">i</div>
-
           <div>
             <strong>Information Center</strong>
             <p>
@@ -245,11 +222,7 @@ export default function InformationPage() {
           border: 1px solid rgba(60, 202, 211, 0.22);
           border-radius: 22px;
           background:
-            radial-gradient(
-              circle at 85% 45%,
-              rgba(34, 190, 199, 0.15),
-              transparent 30%
-            ),
+            radial-gradient(circle at 85% 45%, rgba(34, 190, 199, 0.15), transparent 30%),
             linear-gradient(125deg, #112c47, #0b192d 75%);
         }
 
@@ -447,11 +420,8 @@ export default function InformationPage() {
           background: linear-gradient(145deg, #102239, #0b192b);
           color: #edf5ff;
           text-decoration: none;
-          transition:
-            border-color 0.2s ease,
-            background 0.2s ease,
-            transform 0.2s ease,
-            box-shadow 0.2s ease;
+          transition: border-color 0.2s ease, background 0.2s ease,
+            transform 0.2s ease, box-shadow 0.2s ease;
         }
 
         .module-card::before {
@@ -461,12 +431,7 @@ export default function InformationPage() {
           right: 18px;
           height: 2px;
           border-radius: 0 0 5px 5px;
-          background: linear-gradient(
-            90deg,
-            transparent,
-            rgba(89, 218, 214, 0.7),
-            transparent
-          );
+          background: linear-gradient(90deg, transparent, rgba(89, 218, 214, 0.7), transparent);
           content: "";
           opacity: 0;
           transition: opacity 0.2s ease;
