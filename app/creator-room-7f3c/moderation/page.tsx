@@ -1,3 +1,4 @@
+
 import { redirect } from "next/navigation";
 import AdminShell from "../admin-shell";
 import AdminModeration from "@/components/AdminModeration";
@@ -14,7 +15,7 @@ export default async function ModerationPage() {
 
   return (
     <AdminShell
-      activeGroup="settings"
+      activeGroup="information"
       title="Moderation Center"
       description="Review product feedback, manage reports and moderate community activity."
     >
