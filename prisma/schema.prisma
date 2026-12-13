@@ -1,4 +1,3 @@
-
 generator client {
   provider = "prisma-client-js"
   output   = "../app/generated/prisma"
@@ -99,6 +98,20 @@ enum ProductReportReason {
   OTHER
 }
 
+enum SellerStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum SellerApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
 model User {
   id              String           @id @default(cuid())
   name            String?
@@ -110,6 +123,74 @@ model User {
   supportMessages SupportMessage[]
   reviews         ProductReview[]
   wishlists       ProductWishlist[]
+
+  sellerProfile   SellerProfile?
+  sellerApplications SellerApplication[]
+}
+
+model SellerApplication {
+  id              String                  @id @default(cuid())
+  userId          String?
+  applicantName   String
+  email           String
+  phone           String
+  businessName    String
+  businessType    String?
+  websiteUrl      String?
+  socialLinks     Json?
+  description     String                  @db.Text
+  address         String?
+  city            String?
+  state           String?
+  country         String                  @default("India")
+  identityNote    String?                 @db.Text
+
+  status          SellerApplicationStatus @default(PENDING)
+  adminNote       String?                 @db.Text
+  reviewedById    String?
+  reviewedAt      DateTime?
+  submittedAt     DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  user            User?                   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  reviewedBy      AdminAccount?           @relation("SellerApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([status, submittedAt])
+  @@index([email])
+  @@index([userId])
+  @@index([reviewedById])
+}
+
+model SellerProfile {
+  id              String       @id @default(cuid())
+  userId          String       @unique
+  applicationId   String?      @unique
+
+  sellerName      String
+  businessName    String
+  email           String
+  phone           String
+  description     String?      @db.Text
+  logoUrl         String?
+  websiteUrl      String?
+  socialLinks     Json?
+
+  status          SellerStatus @default(PENDING)
+  isActive        Boolean      @default(true)
+  isVerified      Boolean      @default(false)
+
+  adminNote       String?      @db.Text
+  approvedAt      DateTime?
+  suspendedAt     DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  application     SellerApplication? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+  products        Product[]
+
+  @@index([status, isActive])
+  @@index([createdAt])
 }
 
 model Product {
@@ -130,8 +211,8 @@ model Product {
   logoMediaId         String?
   categoryId          String?
   subcategoryId       String?
+  sellerId            String?
 
-  // Product type specific configuration
   configuration       Json?
   websiteUrl           String?
   accessUrl            String?
@@ -145,7 +226,6 @@ model Product {
   pricingModel         String?
   licenseType          String?
 
-  // SEO
   seoTitle             String?
   seoDescription       String?               @db.Text
   seoKeywords          String?               @db.Text
@@ -158,13 +238,12 @@ model Product {
   logo                 MediaAsset?           @relation("ProductLogo", fields: [logoMediaId], references: [id], onDelete: SetNull)
   category             Category?             @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   subcategory          Subcategory?          @relation(fields: [subcategoryId], references: [id], onDelete: SetNull)
+  seller               SellerProfile?        @relation(fields: [sellerId], references: [id], onDelete: SetNull)
 
   mediaItems           ProductMedia[]
   downloadConfig       ProductDownloadConfig?
   announcements        Announcement[]
   downloadEvents       DownloadEvent[]
-
-  // New product management relations
   apkVersions          ProductApkVersion[]
   tags                 ProductTagLink[]
   reviews              ProductReview[]
@@ -184,6 +263,7 @@ model Product {
   @@index([isFeatured, publishStatus])
   @@index([isVerified])
   @@index([publishedAt])
+  @@index([sellerId])
 }
 
 model Category {
@@ -272,25 +352,20 @@ model ProductDownloadConfig {
 model ProductApkVersion {
   id                    String        @id @default(cuid())
   productId             String
-
   versionName           String
   versionCode           Int
   packageName           String
-
   fileName              String
   storageKey            String
   mimeType              String?
   fileSize              BigInt?
-
   releaseNotes          String?       @db.Text
   minSupportedVersionCode Int?
   isLatest              Boolean       @default(false)
   forceUpdate           Boolean       @default(false)
-
   status                PublishStatus @default(draft)
   publishedAt           DateTime?
   downloadCount         Int           @default(0)
-
   createdAt             DateTime      @default(now())
   updatedAt             DateTime      @updatedAt
 
@@ -330,16 +405,13 @@ model ProductReview {
   productId       String
   userId          String?
   visitorId       String?
-
   reviewerName    String?
   rating          Int
   title           String?
   comment         String?       @db.Text
-
   status          ReviewStatus  @default(PENDING)
   adminReply      String?       @db.Text
   repliedAt       DateTime?
-
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
@@ -536,6 +608,8 @@ model AdminAccount {
   contentPages      ContentPage[]
   notifications     Notification[]
   assignedMessages  SupportMessage[]
+
+  reviewedSellerApplications SellerApplication[] @relation("SellerApplicationReviewer")
 }
 
 model ActivityLog {
