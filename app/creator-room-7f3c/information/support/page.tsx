@@ -1,7 +1,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import AdminShell from "../../admin-shell";
+import { AdminShell } from "../../admin-shell";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
 
@@ -99,13 +99,18 @@ export default async function SupportPage({
   await requireAdmin();
 
   const params = await searchParams;
-  const query = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
-  const statusFilter = typeof params.status === "string" && safeStatus(params.status)
-    ? params.status
-    : "";
+  const query =
+    typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
+
+  const statusFilter =
+    typeof params.status === "string" && safeStatus(params.status)
+      ? params.status
+      : "";
 
   const where = {
-    ...(statusFilter ? { status: statusFilter as (typeof VALID_STATUSES)[number] } : {}),
+    ...(statusFilter
+      ? { status: statusFilter as (typeof VALID_STATUSES)[number] }
+      : {}),
     ...(query
       ? {
           OR: [
@@ -166,7 +171,9 @@ export default async function SupportPage({
         <section className="hero">
           <span className="eyebrow">CUSTOMER SUPPORT</span>
           <h2>Support Inbox</h2>
-          <p>ইউজারদের পাঠানো মেসেজ দেখুন, উত্তর দিন এবং Support Status পরিচালনা করুন।</p>
+          <p>
+            ইউজারদের পাঠানো মেসেজ দেখুন, উত্তর দিন এবং Support Status পরিচালনা করুন।
+          </p>
 
           <div className="stats">
             <div><strong>{total}</strong><span>Total</span></div>
@@ -178,15 +185,21 @@ export default async function SupportPage({
         </section>
 
         {params.error && errors[params.error] && (
-          <div className="notice error" role="alert">{errors[params.error]}</div>
+          <div className="notice error" role="alert">
+            {errors[params.error]}
+          </div>
         )}
+
         {params.success && successes[params.success] && (
-          <div className="notice success" role="status">{successes[params.success]}</div>
+          <div className="notice success" role="status">
+            {successes[params.success]}
+          </div>
         )}
 
         <section className="filter-panel">
           <span className="eyebrow">MESSAGE FILTERS</span>
           <h2>Find a Message</h2>
+
           <form method="GET" className="filter-form">
             <input
               name="q"
@@ -195,6 +208,7 @@ export default async function SupportPage({
               maxLength={100}
               placeholder="Search name, email, subject or message..."
             />
+
             <select name="status" defaultValue={statusFilter}>
               <option value="">All Statuses</option>
               <option value="OPEN">Open</option>
@@ -202,10 +216,14 @@ export default async function SupportPage({
               <option value="RESOLVED">Resolved</option>
               <option value="CLOSED">Closed</option>
             </select>
+
             <button type="submit">Apply Filters</button>
             {(query || statusFilter) && <a href={SUPPORT_PATH}>Clear</a>}
           </form>
-          <p className="result-count">{matching.toLocaleString("en-IN")} matching messages</p>
+
+          <p className="result-count">
+            {matching.toLocaleString("en-IN")} matching messages
+          </p>
         </section>
 
         <section className="inbox">
@@ -215,7 +233,9 @@ export default async function SupportPage({
           </div>
 
           {messages.length === 0 ? (
-            <div className="empty">এই ফিল্টারে কোনো Support Message পাওয়া যায়নি।</div>
+            <div className="empty">
+              এই ফিল্টারে কোনো Support Message পাওয়া যায়নি।
+            </div>
           ) : (
             <div className="message-list">
               {messages.map((item) => (
@@ -224,8 +244,11 @@ export default async function SupportPage({
                     <div className="sender">
                       <h3>{item.subject}</h3>
                       <strong>{item.name || "Unknown Sender"}</strong>
-                      <a href={`mailto:${encodeURIComponent(item.email)}`}>{item.email}</a>
+                      <a href={`mailto:${encodeURIComponent(item.email)}`}>
+                        {item.email}
+                      </a>
                     </div>
+
                     <span className={`status status-${item.status.toLowerCase()}`}>
                       {item.status.replace("_", " ")}
                     </span>
@@ -245,12 +268,15 @@ export default async function SupportPage({
                     <div className="saved-reply">
                       <span className="eyebrow">SAVED ADMIN REPLY</span>
                       <p>{item.adminReply}</p>
-                      {item.repliedAt && <small>Replied: {dateLabel(item.repliedAt)}</small>}
+                      {item.repliedAt && (
+                        <small>Replied: {dateLabel(item.repliedAt)}</small>
+                      )}
                     </div>
                   )}
 
                   <details className="manage-panel">
                     <summary>Manage Message & Reply</summary>
+
                     <form action={updateSupportMessage} className="manage-form">
                       <input type="hidden" name="id" value={item.id} />
 
@@ -285,16 +311,27 @@ export default async function SupportPage({
 
                   <details className="delete-panel">
                     <summary>Delete Support Message</summary>
+
                     <div className="delete-content">
                       <strong>এই মেসেজটি স্থায়ীভাবে মুছে যাবে।</strong>
                       <p>এই কাজটি ফিরিয়ে নেওয়া যাবে না।</p>
+
                       <form action={deleteSupportMessage} className="delete-form">
                         <input type="hidden" name="id" value={item.id} />
+
                         <label>
                           নিশ্চিত করতে DELETE লিখুন
-                          <input name="confirmation" required pattern="DELETE" autoComplete="off" />
+                          <input
+                            name="confirmation"
+                            required
+                            pattern="DELETE"
+                            autoComplete="off"
+                          />
                         </label>
-                        <button type="submit" className="delete-button">Permanently Delete Message</button>
+
+                        <button type="submit" className="delete-button">
+                          Permanently Delete Message
+                        </button>
                       </form>
                     </div>
                   </details>
@@ -304,7 +341,9 @@ export default async function SupportPage({
           )}
 
           {matching > 100 && (
-            <p className="limit-note">সর্বোচ্চ ১০০টি মেসেজ দেখানো হচ্ছে। নির্দিষ্ট মেসেজ খুঁজতে Search ব্যবহার করুন।</p>
+            <p className="limit-note">
+              সর্বোচ্চ ১০০টি মেসেজ দেখানো হচ্ছে। নির্দিষ্ট মেসেজ খুঁজতে Search ব্যবহার করুন।
+            </p>
           )}
         </section>
 
