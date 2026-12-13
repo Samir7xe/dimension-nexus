@@ -1,9 +1,9 @@
-
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import ProductDetailFeatures from "@/components/ProductDetailFeatures";
 import ProductWishlistButton from "@/components/ProductWishlistButton";
+import ProductGalleryViewer from "@/components/ProductGalleryViewer";
 import RecentlyViewed from "@/components/RecentlyViewed";
 import AnalyticsTracker from "@/components/AnalyticsTracker";
 
@@ -307,7 +307,6 @@ export default async function ProductDetailsPage({
   let actionLabel = "";
   let comingSoon = false;
 
-  // Android APK
   if (product.type === "ANDROID_APK" && downloadEnabled && config) {
     if (config.mode === "APK") {
       actionUrl = getSafeUrl(config.apkUrl);
@@ -318,10 +317,7 @@ export default async function ProductDetailsPage({
       comingSoon = true;
       actionLabel = config.comingSoonMessage || "Coming Soon";
     }
-  }
-
-  // Play Store application
-  else if (
+  } else if (
     product.type === "PLAY_STORE_APP" &&
     downloadEnabled &&
     config
@@ -335,10 +331,7 @@ export default async function ProductDetailsPage({
       comingSoon = true;
       actionLabel = config.comingSoonMessage || "Coming Soon";
     }
-  }
-
-  // Website, Web App, Online Tool and Digital Product
-  else {
+  } else {
     actionUrl =
       getSafeUrl(product.websiteUrl) ||
       getSafeUrl(product.accessUrl);
@@ -389,6 +382,14 @@ export default async function ProductDetailsPage({
       }))
     ),
   ]);
+
+  const imageGalleryItems = galleryItems.filter(
+    (item) => item.mediaType === "IMAGE" && item.url
+  );
+
+  const videoGalleryItems = galleryItems.filter(
+    (item) => item.mediaType === "VIDEO" && item.url
+  );
 
   const descriptionPreview = createSandboxDocument(description);
 
@@ -457,43 +458,37 @@ export default async function ProductDetailsPage({
           </>
         )}
 
-        {galleryItems.some((item) => item.url) && (
+        {imageGalleryItems.length > 0 && (
           <>
             <h2>Product Gallery</h2>
 
-            <div className="product-gallery">
-              {galleryItems.map((item) => {
-                if (!item.url) return null;
+            <ProductGalleryViewer
+              items={imageGalleryItems}
+              productName={product.name}
+            />
+          </>
+        )}
 
-                return (
-                  <div className="product-gallery-item" key={item.id}>
-                    {item.mediaType === "IMAGE" ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={item.url}
-                        alt={
-                          item.altText ||
-                          item.name ||
-                          product.name
-                        }
-                        loading="lazy"
-                      />
-                    ) : item.mediaType === "VIDEO" ? (
-                      <video
-                        src={item.url}
-                        controls
-                        playsInline
-                        preload="metadata"
-                        aria-label={
-                          item.altText ||
-                          item.name ||
-                          `${product.name} video`
-                        }
-                      />
-                    ) : null}
-                  </div>
-                );
-              })}
+        {videoGalleryItems.length > 0 && (
+          <>
+            <h2>Product Videos</h2>
+
+            <div className="product-video-gallery">
+              {videoGalleryItems.map((item) => (
+                <div className="product-video-item" key={item.id}>
+                  <video
+                    src={item.url!}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    aria-label={
+                      item.altText ||
+                      item.name ||
+                      `${product.name} video`
+                    }
+                  />
+                </div>
+              ))}
             </div>
           </>
         )}
@@ -582,14 +577,14 @@ export default async function ProductDetailsPage({
           background: #ffffff;
         }
 
-        .product-gallery {
+        .product-video-gallery {
           display: grid;
           grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
           gap: 16px;
           width: 100%;
         }
 
-        .product-gallery-item {
+        .product-video-item {
           min-width: 0;
           overflow: hidden;
           border: 1px solid #29465d;
@@ -597,8 +592,7 @@ export default async function ProductDetailsPage({
           background: #091a2d;
         }
 
-        .product-gallery-item img,
-        .product-gallery-item video {
+        .product-video-item video {
           display: block;
           width: 100%;
           max-height: 420px;
@@ -611,7 +605,7 @@ export default async function ProductDetailsPage({
             min-height: 360px;
           }
 
-          .product-gallery {
+          .product-video-gallery {
             grid-template-columns: 1fr;
           }
         }
