@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
@@ -5,24 +6,48 @@ import { getAdminSession } from "@/lib/admin-auth";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const REVIEW_STATUSES = ["PENDING", "APPROVED", "REJECTED"] as const;
+const REVIEW_STATUSES = [
+  "PENDING",
+  "APPROVED",
+  "REJECTED",
+] as const;
 
 type ReviewStatus = (typeof REVIEW_STATUSES)[number];
 
-function text(value: unknown) {
-  return typeof value === "string" ? value.trim() : "";
+function text(value: unknown, maxLength = 2000): string {
+  return typeof value === "string"
+    ? value.trim().slice(0, maxLength)
+    : "";
 }
 
-async function isAdmin() {
-  const session = await getAdminSession();
-  return session !== null;
+function json(
+  data: Record<string, unknown>,
+  status = 200
+) {
+  return NextResponse.json(data, {
+    status,
+    headers: {
+      "Cache-Control": "no-store, max-age=0",
+    },
+  });
+}
+
+async function isAdmin(): Promise<boolean> {
+  return (await getAdminSession()) !== null;
 }
 
 function unauthorized() {
-  return NextResponse.json(
-    { success: false, message: "Unauthorized" },
-    { status: 401 }
+  return json(
+    {
+      success: false,
+      message: "Unauthorized",
+    },
+    401
   );
+}
+
+function validStatus(value: string): value is ReviewStatus {
+  return REVIEW_STATUSES.includes(value as ReviewStatus);
 }
 
 export async function GET(request: NextRequest) {
@@ -31,9 +56,14 @@ export async function GET(request: NextRequest) {
   }
 
   const params = request.nextUrl.searchParams;
-  const requestedStatus = text(params.get("status")).toUpperCase();
-  const productId = text(params.get("productId"));
-  const search = text(params.get("search")).slice(0, 100);
+
+  const requestedStatus = text(
+    params.get("status"),
+    30
+  ).toUpperCase();
+
+  const productId = text(params.get("productId"), 100);
+  const search = text(params.get("search"), 100);
 
   const pageValue = Number(params.get("page") || 1);
   const limitValue = Number(params.get("limit") || 20);
@@ -48,13 +78,13 @@ export async function GET(request: NextRequest) {
       ? Math.min(limitValue, 100)
       : 20;
 
-  if (
-    requestedStatus &&
-    !REVIEW_STATUSES.includes(requestedStatus as ReviewStatus)
-  ) {
-    return NextResponse.json(
-      { success: false, message: "Invalid review status." },
-      { status: 400 }
+  if (requestedStatus && !validStatus(requestedStatus)) {
+    return json(
+      {
+        success: false,
+        message: "Invalid review status.",
+      },
+      400
     );
   }
 
@@ -112,48 +142,56 @@ export async function GET(request: NextRequest) {
   };
 
   try {
-    const [reviews, total, pending, approved, rejected] =
-      await Promise.all([
-        prisma.productReview.findMany({
-          where,
-          include: {
-            product: {
-              select: {
-                id: true,
-                name: true,
-                slug: true,
-                type: true,
-              },
-            },
-            user: {
-              select: {
-                id: true,
-                name: true,
-                email: true,
-              },
+    const [
+      reviews,
+      total,
+      pending,
+      approved,
+      rejected,
+    ] = await Promise.all([
+      prisma.productReview.findMany({
+        where,
+        include: {
+          product: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              type: true,
             },
           },
-          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-          skip: (page - 1) * limit,
-          take: limit,
-        }),
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+            },
+          },
+        },
+        orderBy: [
+          { createdAt: "desc" },
+          { id: "desc" },
+        ],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
 
-        prisma.productReview.count({ where }),
+      prisma.productReview.count({ where }),
 
-        prisma.productReview.count({
-          where: { status: "PENDING" },
-        }),
+      prisma.productReview.count({
+        where: { status: "PENDING" },
+      }),
 
-        prisma.productReview.count({
-          where: { status: "APPROVED" },
-        }),
+      prisma.productReview.count({
+        where: { status: "APPROVED" },
+      }),
 
-        prisma.productReview.count({
-          where: { status: "REJECTED" },
-        }),
-      ]);
+      prisma.productReview.count({
+        where: { status: "REJECTED" },
+      }),
+    ]);
 
-    return NextResponse.json({
+    return json({
       success: true,
       reviews,
       pagination: {
@@ -172,12 +210,12 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error("Admin review list failed:", error);
 
-    return NextResponse.json(
+    return json(
       {
         success: false,
         message: "Could not load product reviews.",
       },
-      { status: 500 }
+      500
     );
   }
 }
@@ -192,26 +230,39 @@ export async function PATCH(request: NextRequest) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json(
-      { success: false, message: "Invalid JSON body." },
-      { status: 400 }
+    return json(
+      {
+        success: false,
+        message: "Invalid JSON body.",
+      },
+      400
     );
   }
 
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return NextResponse.json(
-      { success: false, message: "Invalid review data." },
-      { status: 400 }
+  if (
+    !body ||
+    typeof body !== "object" ||
+    Array.isArray(body)
+  ) {
+    return json(
+      {
+        success: false,
+        message: "Invalid review data.",
+      },
+      400
     );
   }
 
   const record = body as Record<string, unknown>;
-  const id = text(record.id);
+  const id = text(record.id, 100);
 
   if (!id) {
-    return NextResponse.json(
-      { success: false, message: "Review ID is required." },
-      { status: 400 }
+    return json(
+      {
+        success: false,
+        message: "Review ID is required.",
+      },
+      400
     );
   }
 
@@ -226,30 +277,34 @@ export async function PATCH(request: NextRequest) {
   );
 
   if (!hasStatus && !hasReply) {
-    return NextResponse.json(
+    return json(
       {
         success: false,
-        message: "Provide a review status or admin reply to update.",
+        message: "Provide a status or admin reply to update.",
       },
-      { status: 400 }
+      400
     );
   }
 
   let status: ReviewStatus | undefined;
 
   if (hasStatus) {
-    const requestedStatus = text(record.status).toUpperCase();
+    const requestedStatus = text(
+      record.status,
+      30
+    ).toUpperCase();
 
-    if (
-      !REVIEW_STATUSES.includes(requestedStatus as ReviewStatus)
-    ) {
-      return NextResponse.json(
-        { success: false, message: "Invalid review status." },
-        { status: 400 }
+    if (!validStatus(requestedStatus)) {
+      return json(
+        {
+          success: false,
+          message: "Invalid review status.",
+        },
+        400
       );
     }
 
-    status = requestedStatus as ReviewStatus;
+    status = requestedStatus;
   }
 
   let adminReply: string | undefined;
@@ -259,23 +314,19 @@ export async function PATCH(request: NextRequest) {
       record.adminReply !== null &&
       typeof record.adminReply !== "string"
     ) {
-      return NextResponse.json(
-        { success: false, message: "Invalid admin reply." },
-        { status: 400 }
-      );
-    }
-
-    adminReply = text(record.adminReply);
-
-    if (adminReply.length > 5000) {
-      return NextResponse.json(
+      return json(
         {
           success: false,
-          message: "Admin reply cannot exceed 5000 characters.",
+          message: "Invalid admin reply.",
         },
-        { status: 400 }
+        400
       );
     }
+
+    adminReply =
+      record.adminReply === null
+        ? ""
+        : text(record.adminReply, 5000);
   }
 
   try {
@@ -285,9 +336,12 @@ export async function PATCH(request: NextRequest) {
     });
 
     if (!existing) {
-      return NextResponse.json(
-        { success: false, message: "Review not found." },
-        { status: 404 }
+      return json(
+        {
+          success: false,
+          message: "Review not found.",
+        },
+        404
       );
     }
 
@@ -321,7 +375,7 @@ export async function PATCH(request: NextRequest) {
       },
     });
 
-    return NextResponse.json({
+    return json({
       success: true,
       message: "Review updated successfully.",
       review,
@@ -329,12 +383,12 @@ export async function PATCH(request: NextRequest) {
   } catch (error) {
     console.error("Admin review update failed:", error);
 
-    return NextResponse.json(
+    return json(
       {
         success: false,
         message: "Could not update this review.",
       },
-      { status: 500 }
+      500
     );
   }
 }
@@ -349,21 +403,29 @@ export async function DELETE(request: NextRequest) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json(
-      { success: false, message: "Invalid JSON body." },
-      { status: 400 }
+    return json(
+      {
+        success: false,
+        message: "Invalid JSON body.",
+      },
+      400
     );
   }
 
   const id =
-    body && typeof body === "object" && !Array.isArray(body)
-      ? text((body as Record<string, unknown>).id)
+    body &&
+    typeof body === "object" &&
+    !Array.isArray(body)
+      ? text((body as Record<string, unknown>).id, 100)
       : "";
 
   if (!id) {
-    return NextResponse.json(
-      { success: false, message: "Review ID is required." },
-      { status: 400 }
+    return json(
+      {
+        success: false,
+        message: "Review ID is required.",
+      },
+      400
     );
   }
 
@@ -374,9 +436,12 @@ export async function DELETE(request: NextRequest) {
     });
 
     if (!existing) {
-      return NextResponse.json(
-        { success: false, message: "Review not found." },
-        { status: 404 }
+      return json(
+        {
+          success: false,
+          message: "Review not found.",
+        },
+        404
       );
     }
 
@@ -384,19 +449,20 @@ export async function DELETE(request: NextRequest) {
       where: { id },
     });
 
-    return NextResponse.json({
+    return json({
       success: true,
       message: "Review deleted successfully.",
+      id,
     });
   } catch (error) {
     console.error("Admin review deletion failed:", error);
 
-    return NextResponse.json(
+    return json(
       {
         success: false,
         message: "Could not delete this review.",
       },
-      { status: 500 }
+      500
     );
   }
-    }
+}
