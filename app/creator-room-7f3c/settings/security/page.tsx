@@ -6,14 +6,6 @@ import { getAdminSession } from "@/lib/admin-auth";
 
 export const dynamic = "force-dynamic";
 
-async function requireAdmin() {
-  const session = await getAdminSession();
-
-  if (!session) {
-    redirect("/creator-room-7f3c");
-  }
-}
-
 function formatDate(date: Date) {
   return new Intl.DateTimeFormat("en-IN", {
     day: "2-digit",
@@ -26,7 +18,11 @@ function formatDate(date: Date) {
 }
 
 export default async function SecurityCenterPage() {
-  await requireAdmin();
+  const session = await getAdminSession();
+
+  if (!session) {
+    redirect("/creator-room-7f3c");
+  }
 
   const sevenDaysAgo = new Date(
     Date.now() - 7 * 24 * 60 * 60 * 1000
@@ -67,42 +63,36 @@ export default async function SecurityCenterPage() {
     }),
   ]);
 
-  const secretConfigured =
-    (process.env.ADMIN_SESSION_SECRET || "").length >= 32;
-
-  const adminEmailsConfigured =
-    Boolean(process.env.ADMIN_EMAILS?.trim());
-
-  const passwordConfigured =
-    Boolean(process.env.ADMIN_PASSWORD?.trim());
-
-  const productionMode =
-    process.env.NODE_ENV === "production";
-
   const checks = [
     {
       name: "Admin Session Secret",
-      description:
-        "Session signing secret must contain at least 32 characters.",
-      ready: secretConfigured,
+      description: "Session signing secret must contain at least 32 characters.",
+      ready: (process.env.ADMIN_SESSION_SECRET || "").length >= 32,
     },
     {
       name: "Admin Email Allowlist",
-      description:
-        "Authorized administrator email configuration.",
-      ready: adminEmailsConfigured,
+      description: "Authorized administrator email configuration.",
+      ready: Boolean(process.env.ADMIN_EMAILS?.trim()),
     },
     {
       name: "Admin Password",
-      description:
-        "Admin password environment variable configuration.",
-      ready: passwordConfigured,
+      description: "Password required before requesting an OTP.",
+      ready: Boolean(process.env.ADMIN_PASSWORD?.trim()),
     },
     {
-      name: "Production Secure Cookie Policy",
-      description:
-        "Secure cookie flag is enabled when NODE_ENV is production.",
-      ready: productionMode,
+      name: "Resend API Key",
+      description: "Email service API key required to send admin OTP.",
+      ready: Boolean(process.env.RESEND_API_KEY?.trim()),
+    },
+    {
+      name: "Resend Sender Email",
+      description: "Verified sender address configured for OTP emails.",
+      ready: Boolean(process.env.RESEND_FROM_EMAIL?.trim()),
+    },
+    {
+      name: "Production Secure Cookies",
+      description: "Secure cookie policy is enabled in production.",
+      ready: process.env.NODE_ENV === "production",
     },
   ];
 
@@ -114,87 +104,58 @@ export default async function SecurityCenterPage() {
     <AdminShell
       activeGroup="settings"
       title="Security Center"
-      description="Review admin security configuration and recorded security activity."
+      description="Monitor admin login configuration and recorded security activity."
     >
       <main className="security-page">
         <section className="hero">
           <div className="hero-top">
             <div>
-              <span className="eyebrow">
-                PLATFORM SECURITY
-              </span>
-
+              <span className="eyebrow">PLATFORM SECURITY</span>
               <h2>Security Overview</h2>
-
               <p>
-                Admin configuration এবং database-এ সংরক্ষিত
-                Security Events পর্যবেক্ষণ করুন।
+                Admin login, email OTP configuration এবং
+                database-এ সংরক্ষিত Security Events পর্যবেক্ষণ করুন।
               </p>
             </div>
 
             <div className="security-icon" aria-hidden="true">
-              <span>SEC</span>
+              SEC
             </div>
           </div>
 
           <div className="overview">
             <div className="overview-card">
-              <span className="metric-label">
-                Configuration Checks
-              </span>
-
-              <strong>
-                {configuredCount}/{checks.length}
-              </strong>
-
-              <span className="metric-caption">
-                Checks passed
-              </span>
+              <span className="metric-label">Configuration Checks</span>
+              <strong>{configuredCount}/{checks.length}</strong>
+              <span className="metric-caption">Checks passed</span>
             </div>
 
             <div className="overview-card">
-              <span className="metric-label">
-                Recorded Events
-              </span>
-
-              <strong>
-                {totalEvents.toLocaleString("en-IN")}
-              </strong>
-
-              <span className="metric-caption">
-                All time
-              </span>
+              <span className="metric-label">Recorded Events</span>
+              <strong>{totalEvents.toLocaleString("en-IN")}</strong>
+              <span className="metric-caption">All time</span>
             </div>
           </div>
         </section>
 
         <section className="panel">
           <div className="section-heading">
-            <span className="eyebrow">
-              CONFIGURATION
-            </span>
-
+            <span className="eyebrow">CONFIGURATION</span>
             <h2>Security Checks</h2>
-
             <p>
-              প্রয়োজনীয় Environment Variables-এর উপস্থিতি
-              যাচাই করা হচ্ছে। কোনো Secret value দেখানো হয় না।
+              Environment Variables-এর উপস্থিতি যাচাই করা হচ্ছে।
+              কোনো Password, API Key বা Secret Value দেখানো হয় না।
             </p>
           </div>
 
           <div className="check-list">
             {checks.map((check) => (
-              <article
-                className="check-card"
-                key={check.name}
-              >
+              <article className="check-card" key={check.name}>
                 <div className="check-indicator">
                   <span
-                    className={
-                      check.ready
-                        ? "indicator-dot passed-dot"
-                        : "indicator-dot missing-dot"
-                    }
+                    className={`indicator-dot ${
+                      check.ready ? "passed-dot" : "missing-dot"
+                    }`}
                   />
                 </div>
 
@@ -203,11 +164,7 @@ export default async function SecurityCenterPage() {
                   <span>{check.description}</span>
                 </div>
 
-                <span
-                  className={`status ${
-                    check.ready ? "passed" : "missing"
-                  }`}
-                >
+                <span className={`status ${check.ready ? "passed" : "missing"}`}>
                   {check.ready ? "Configured" : "Check Required"}
                 </span>
               </article>
@@ -217,15 +174,9 @@ export default async function SecurityCenterPage() {
 
         <section className="panel">
           <div className="section-heading">
-            <span className="eyebrow">
-              LAST 7 DAYS
-            </span>
-
+            <span className="eyebrow">LAST 7 DAYS</span>
             <h2>Security Activity</h2>
-
-            <p>
-              Database-এ রেকর্ড করা সফল ও ব্যর্থ Security Events।
-            </p>
+            <p>Database-এ রেকর্ড করা সফল ও ব্যর্থ Security Events।</p>
           </div>
 
           <div className="stats-grid">
@@ -234,11 +185,7 @@ export default async function SecurityCenterPage() {
                 <span className="stat-symbol">✓</span>
                 <span>SUCCESSFUL EVENTS</span>
               </div>
-
-              <strong>
-                {successfulEvents.toLocaleString("en-IN")}
-              </strong>
-
+              <strong>{successfulEvents.toLocaleString("en-IN")}</strong>
               <small>Last 7 days</small>
             </article>
 
@@ -247,11 +194,7 @@ export default async function SecurityCenterPage() {
                 <span className="stat-symbol">!</span>
                 <span>FAILED EVENTS</span>
               </div>
-
-              <strong>
-                {failedEvents.toLocaleString("en-IN")}
-              </strong>
-
+              <strong>{failedEvents.toLocaleString("en-IN")}</strong>
               <small>Last 7 days</small>
             </article>
           </div>
@@ -259,60 +202,38 @@ export default async function SecurityCenterPage() {
 
         <section className="panel">
           <div className="section-heading">
-            <span className="eyebrow">
-              SECURITY AUDIT
-            </span>
-
+            <span className="eyebrow">SECURITY AUDIT</span>
             <h2>Recent Security Events</h2>
-
-            <p>
-              সর্বশেষ ৫০টি সংরক্ষিত Security Event।
-            </p>
+            <p>সর্বশেষ ৫০টি সংরক্ষিত Security Event।</p>
           </div>
 
           {events.length === 0 ? (
             <div className="empty">
               <div className="empty-icon">SEC</div>
-
               <h3>No Security Events Yet</h3>
-
-              <p>
-                এখনো কোনো Security Event database-এ
-                রেকর্ড করা হয়নি।
-              </p>
+              <p>এখনো কোনো Security Event database-এ রেকর্ড করা হয়নি।</p>
             </div>
           ) : (
             <div className="event-list">
               {events.map((event) => (
-                <article
-                  className="event-card"
-                  key={event.id}
-                >
+                <article className="event-card" key={event.id}>
                   <div className="event-heading">
                     <div className="event-title">
                       <span
                         className={`event-indicator ${
-                          event.success
-                            ? "event-success"
-                            : "event-failed"
+                          event.success ? "event-success" : "event-failed"
                         }`}
                       />
-
                       <strong>{event.eventType}</strong>
                     </div>
 
-                    <span
-                      className={`status ${
-                        event.success ? "passed" : "missing"
-                      }`}
-                    >
+                    <span className={`status ${event.success ? "passed" : "missing"}`}>
                       {event.success ? "Success" : "Failed"}
                     </span>
                   </div>
 
                   <p className="event-description">
-                    {event.description ||
-                      "No additional description."}
+                    {event.description || "No additional description."}
                   </p>
 
                   <div className="event-footer">
@@ -328,19 +249,15 @@ export default async function SecurityCenterPage() {
         <section className="notice">
           <div className="notice-heading">
             <span className="notice-icon">!</span>
-
-            <strong>
-              Security Implementation Status
-            </strong>
+            <strong>Security Implementation Notice</strong>
           </div>
-
           <p>
-            এই পেজ বর্তমানে Environment Configuration এবং
-            database-এ সংরক্ষিত Security Events পর্যবেক্ষণ করে।
-            এটি নিজে থেকে vulnerability scanning, automatic
-            threat detection, rate limiting, role management
-            অথবা threat blocking চালু করে না। এসব সুবিধার জন্য
-            পৃথক নিরাপত্তা ব্যবস্থা বাস্তবায়ন প্রয়োজন।
+            এই পেজ Environment Configuration এবং database-এ
+            সংরক্ষিত Security Events পর্যবেক্ষণ করে। এটি নিজে থেকে
+            vulnerability scanning, automatic threat detection,
+            rate limiting, role management অথবা threat blocking
+            চালু করে না। এসব সুবিধার জন্য পৃথক নিরাপত্তা ব্যবস্থা
+            বাস্তবায়ন প্রয়োজন।
           </p>
         </section>
       </main>
@@ -353,9 +270,7 @@ export default async function SecurityCenterPage() {
           color: #eaf4ff;
         }
 
-        .hero,
-        .panel,
-        .notice {
+        .hero, .panel, .notice {
           padding: 20px;
           border: 1px solid #243951;
           border-radius: 18px;
@@ -364,11 +279,7 @@ export default async function SecurityCenterPage() {
 
         .hero {
           background:
-            radial-gradient(
-              circle at 100% 0%,
-              rgba(34, 211, 238, .12),
-              transparent 38%
-            ),
+            radial-gradient(circle at 100% 0%, rgba(34,211,238,.12), transparent 38%),
             linear-gradient(125deg, #10243e, #0b182b);
           border-color: #28516a;
         }
@@ -394,9 +305,7 @@ export default async function SecurityCenterPage() {
           letter-spacing: -.4px;
         }
 
-        .hero > p,
-        .hero-top p,
-        .section-heading p {
+        .hero-top p, .section-heading p {
           color: #91a8c2;
           font-size: 12px;
           line-height: 1.75;
@@ -435,11 +344,10 @@ export default async function SecurityCenterPage() {
           padding: 15px;
           border: 1px solid #29445d;
           border-radius: 13px;
-          background: rgba(5, 18, 34, .65);
+          background: rgba(5,18,34,.65);
         }
 
-        .metric-label,
-        .metric-caption {
+        .metric-label, .metric-caption {
           color: #91a8c2;
           font-size: 10px;
         }
@@ -466,8 +374,7 @@ export default async function SecurityCenterPage() {
           margin: 0;
         }
 
-        .check-list,
-        .event-list {
+        .check-list, .event-list {
           display: grid;
           gap: 10px;
         }
@@ -492,20 +399,19 @@ export default async function SecurityCenterPage() {
           background: #132b40;
         }
 
-        .indicator-dot,
-        .event-indicator {
+        .indicator-dot, .event-indicator {
           display: block;
           width: 8px;
           height: 8px;
           border-radius: 50%;
         }
 
-        .passed-dot {
+        .passed-dot, .event-success {
           background: #4adeb0;
           box-shadow: 0 0 10px #4adeb055;
         }
 
-        .missing-dot {
+        .missing-dot, .event-failed {
           background: #fb7185;
           box-shadow: 0 0 10px #fb718555;
         }
@@ -570,56 +476,42 @@ export default async function SecurityCenterPage() {
 
         .warning-card {
           border-color: #8c4554;
-          background: linear-gradient(145deg, #351c2a, #271823);
+          background: linear-gradient(145deg, #4b1e2a, #2b1725);
         }
 
         .stat-heading {
           display: flex;
           align-items: center;
           gap: 8px;
+          color: #b4c8dc;
           font-size: 9px;
           font-weight: 800;
-          letter-spacing: .7px;
-        }
-
-        .success-card .stat-heading,
-        .success-card strong {
-          color: #8af0c9;
-        }
-
-        .warning-card .stat-heading,
-        .warning-card strong {
-          color: #ffb3bd;
+          letter-spacing: .8px;
         }
 
         .stat-symbol {
-          display: grid;
-          width: 22px;
-          height: 22px;
-          place-items: center;
-          border: 1px solid currentColor;
-          border-radius: 7px;
-          font-size: 12px;
+          font-size: 16px;
         }
 
         .stat-card strong {
-          font-size: 28px;
-          font-weight: 800;
+          color: #fff;
+          font-size: 27px;
+          font-weight: 850;
         }
 
         .stat-card small {
-          color: #a4b8cd;
+          color: #a5b9ce;
           font-size: 10px;
         }
 
         .event-card {
           padding: 15px;
           border: 1px solid #263e57;
-          border-radius: 12px;
+          border-radius: 13px;
           background: #09182a;
         }
 
-        .event-heading {
+        .event-heading, .event-title, .event-footer {
           display: flex;
           align-items: center;
           justify-content: space-between;
@@ -627,159 +519,122 @@ export default async function SecurityCenterPage() {
         }
 
         .event-title {
-          display: flex;
-          align-items: center;
+          justify-content: flex-start;
           min-width: 0;
-          gap: 9px;
         }
 
         .event-title strong {
           overflow-wrap: anywhere;
-          color: #dceafa;
+          color: #eaf4ff;
           font-size: 12px;
-        }
-
-        .event-success {
-          flex-shrink: 0;
-          background: #4adeb0;
-        }
-
-        .event-failed {
-          flex-shrink: 0;
-          background: #fb7185;
         }
 
         .event-description {
           margin: 12px 0;
-          color: #a4b8cd;
+          color: #91a8c2;
           font-size: 11px;
           line-height: 1.7;
           overflow-wrap: anywhere;
         }
 
         .event-footer {
-          display: flex;
-          flex-wrap: wrap;
-          justify-content: space-between;
-          gap: 8px;
           padding-top: 10px;
-          border-top: 1px solid #1d334a;
-          color: #718ba6;
-          font-size: 10px;
+          border-top: 1px solid #243951;
+          color: #718ba5;
+          font-size: 9px;
         }
 
         .empty {
-          padding: 27px 16px;
-          border: 1px dashed #38516a;
-          border-radius: 13px;
+          padding: 35px 15px;
           text-align: center;
+          border: 1px dashed #29445d;
+          border-radius: 13px;
+          background: #09182a;
         }
 
         .empty-icon {
-          display: grid;
-          width: 43px;
-          height: 43px;
-          margin: 0 auto 12px;
-          place-items: center;
-          border: 1px solid #285064;
-          border-radius: 13px;
-          background: #0b2030;
-          color: #22d3ee;
-          font-size: 10px;
+          color: #67e8f9;
+          font-size: 13px;
           font-weight: 900;
+          letter-spacing: 2px;
         }
 
         .empty h3 {
-          color: #dceafa;
-          font-size: 13px;
+          margin: 12px 0 6px;
+          color: #eaf4ff;
+          font-size: 14px;
         }
 
         .empty p {
-          margin-top: 7px;
+          margin: 0;
           color: #91a8c2;
           font-size: 11px;
-          line-height: 1.7;
         }
 
         .notice {
           margin-top: 19px;
-          border-color: #6b5230;
-          background: #292317;
+          border-color: #66532d;
+          background: #292315;
         }
 
         .notice-heading {
           display: flex;
           align-items: center;
           gap: 10px;
+          color: #f8d98c;
+          font-size: 12px;
         }
 
         .notice-icon {
           display: grid;
-          width: 25px;
-          height: 25px;
+          width: 24px;
+          height: 24px;
           place-items: center;
-          border: 1px solid #8d713e;
-          border-radius: 8px;
-          color: #f5c875;
-          font-size: 13px;
+          border: 1px solid #8b713b;
+          border-radius: 50%;
           font-weight: 900;
         }
 
-        .notice-heading strong {
-          color: #f5c875;
-          font-size: 11px;
-        }
-
         .notice p {
-          margin: 11px 0 0;
-          color: #d2c2a5;
+          margin: 10px 0 0;
+          color: #c6b98f;
           font-size: 11px;
           line-height: 1.8;
         }
 
-        @media (max-width: 520px) {
-          .hero,
-          .panel,
-          .notice {
-            padding: 16px;
+        @media (max-width: 560px) {
+          .hero, .panel, .notice {
+            padding: 15px;
+          }
+
+          .overview, .stats-grid {
+            gap: 8px;
+          }
+
+          .overview-card, .stat-card {
+            padding: 12px;
+          }
+
+          .overview-card strong, .stat-card strong {
+            font-size: 22px;
           }
 
           .check-card {
             align-items: flex-start;
             flex-wrap: wrap;
+            padding: 12px;
           }
 
           .check-info {
-            width: calc(100% - 45px);
-            flex: none;
+            flex-basis: calc(100% - 45px);
           }
 
           .check-card .status {
             margin-left: 42px;
           }
 
-          .stat-card {
-            padding: 13px;
-          }
-
-          .stat-card strong {
-            font-size: 24px;
-          }
-
-          .stat-heading {
-            font-size: 8px;
-          }
-        }
-
-        @media (max-width: 360px) {
-          .overview,
-          .stats-grid {
-            grid-template-columns: 1fr;
-          }
-
-          .security-icon {
-            width: 45px;
-            height: 45px;
+          .event-heading {
+            align-items: flex-start;
           }
         }
       `}</style>
