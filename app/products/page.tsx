@@ -1,4 +1,3 @@
-
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import ProductDiscovery from "@/components/ProductDiscovery";
@@ -11,14 +10,26 @@ export default async function ProductsPage() {
   const categories = await prisma.category.findMany({
     where: {
       isVisible: true,
+      products: {
+        some: {
+          publishStatus: "published",
+          isVisible: true,
+        },
+      },
     },
     select: {
+      id: true,
       name: true,
       slug: true,
     },
-    orderBy: {
-      displayOrder: "asc",
-    },
+    orderBy: [
+      {
+        displayOrder: "asc",
+      },
+      {
+        name: "asc",
+      },
+    ],
   });
 
   return (
