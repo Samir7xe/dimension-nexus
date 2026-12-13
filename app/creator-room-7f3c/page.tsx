@@ -1,23 +1,12 @@
 
 import { redirect } from "next/navigation";
-import { timingSafeEqual } from "node:crypto";
 import BrandLogo from "@/components/BrandLogo";
 import {
-  createAdminSession,
   getAdminSession,
-  isAdminEmailAllowed,
-  clearAdminSession,
+  requestAdminOtp,
+  verifyAdminOtp,
+  resendAdminOtp,
 } from "@/lib/admin-auth";
-
-function safeEqual(a: string, b: string) {
-  const x = Buffer.from(a);
-  const y = Buffer.from(b);
-
-  return (
-    x.length === y.length &&
-    timingSafeEqual(x, y)
-  );
-}
 
 async function login(form: FormData) {
   "use server";
@@ -26,38 +15,59 @@ async function login(form: FormData) {
     .trim()
     .toLowerCase();
 
-  const enteredPassword = String(
-    form.get("password") || ""
-  );
+  const password = String(form.get("password") || "");
 
-  const correctPassword =
-    process.env.ADMIN_PASSWORD || "";
+  let failed = false;
 
-  const secret =
-    process.env.ADMIN_SESSION_SECRET || "";
-
-  const passwordCorrect =
-    correctPassword.length > 0 &&
-    safeEqual(enteredPassword, correctPassword);
-
-  if (
-    !isAdminEmailAllowed(email) ||
-    !passwordCorrect ||
-    secret.length < 32
-  ) {
-    redirect("/creator-room-7f3c?error=1");
+  try {
+    await requestAdminOtp(email, password);
+  } catch {
+    failed = true;
   }
 
-  await createAdminSession(email);
+  if (failed) {
+    redirect("/creator-room-7f3c?error=credentials");
+  }
+
+  redirect("/creator-room-7f3c?step=verify&sent=1");
+}
+
+async function verifyOtp(form: FormData) {
+  "use server";
+
+  const code = String(form.get("code") || "").trim();
+
+  let failed = false;
+
+  try {
+    await verifyAdminOtp(code);
+  } catch {
+    failed = true;
+  }
+
+  if (failed) {
+    redirect("/creator-room-7f3c?step=verify&error=otp");
+  }
 
   redirect("/creator-room-7f3c/dashboard");
 }
 
-async function logout() {
+async function resendOtp() {
   "use server";
 
-  await clearAdminSession();
-  redirect("/creator-room-7f3c");
+  let failed = false;
+
+  try {
+    await resendAdminOtp();
+  } catch {
+    failed = true;
+  }
+
+  if (failed) {
+    redirect("/creator-room-7f3c?step=verify&error=resend");
+  }
+
+  redirect("/creator-room-7f3c?step=verify&sent=1");
 }
 
 const styles: Record<string, React.CSSProperties> = {
@@ -166,12 +176,18 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: 13,
     background: "rgba(5,12,25,.75)",
     color: "#f4f7ff",
-    fontSize: 13,
+    fontSize: 15,
     outline: "none",
     boxSizing: "border-box",
   },
   error: {
     color: "#ff9ca9",
+    fontSize: 12,
+    margin: "13px 0 0",
+    lineHeight: 1.6,
+  },
+  success: {
+    color: "#80e8c1",
     fontSize: 12,
     margin: "13px 0 0",
     lineHeight: 1.6,
@@ -192,6 +208,18 @@ const styles: Record<string, React.CSSProperties> = {
     boxShadow: "0 12px 28px #4e9ee733",
     cursor: "pointer",
   },
+  secondaryButton: {
+    width: "100%",
+    minHeight: 48,
+    border: "1px solid #31516a",
+    borderRadius: 13,
+    marginTop: 12,
+    color: "#9edbd6",
+    fontWeight: 700,
+    fontSize: 12,
+    background: "#142a3b",
+    cursor: "pointer",
+  },
   footer: {
     textAlign: "center",
     color: "#637894",
@@ -206,7 +234,11 @@ const styles: Record<string, React.CSSProperties> = {
 export default async function AdminPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{
+    error?: string;
+    step?: string;
+    sent?: string;
+  }>;
 }) {
   const params = await searchParams;
   const session = await getAdminSession();
@@ -218,22 +250,41 @@ export default async function AdminPage({
   const password = process.env.ADMIN_PASSWORD || "";
   const secret = process.env.ADMIN_SESSION_SECRET || "";
   const emails = process.env.ADMIN_EMAILS || "";
+  const resendKey = process.env.RESEND_API_KEY || "";
+  const resendFrom = process.env.RESEND_FROM_EMAIL || "";
 
-  if (!password || secret.length < 32 || !emails) {
+  if (
+    !password ||
+    secret.length < 32 ||
+    !emails ||
+    !resendKey ||
+    !resendFrom
+  ) {
     return (
       <main style={styles.page}>
         <section style={styles.card}>
           <h1>Admin Setup Required</h1>
-          <p>
-            Vercel Environment Variables-এ
-            ADMIN_EMAILS, ADMIN_PASSWORD এবং
-            কমপক্ষে ৩২ অক্ষরের ADMIN_SESSION_SECRET
-            সেট করুন।
+          <p style={styles.subtitle}>
+            Vercel Environment Variables-এ নিচের
+            সেটিংসগুলো যোগ করুন:
+          </p>
+          <p style={styles.subtitle}>
+            ADMIN_EMAILS
+            <br />
+            ADMIN_PASSWORD
+            <br />
+            ADMIN_SESSION_SECRET
+            <br />
+            RESEND_API_KEY
+            <br />
+            RESEND_FROM_EMAIL
           </p>
         </section>
       </main>
     );
   }
+
+  const verifying = params.step === "verify";
 
   return (
     <main style={styles.page}>
@@ -249,60 +300,145 @@ export default async function AdminPage({
           DIMENSION NEXUS
         </p>
 
-        <h1 style={styles.title}>
-          Welcome back
-          <span style={{ color: "#70e8dc" }}>.</span>
-        </h1>
+        {verifying ? (
+          <>
+            <h1 style={styles.title}>
+              Verify Email
+              <span style={{ color: "#70e8dc" }}>.</span>
+            </h1>
 
-        <p style={styles.subtitle}>
-          Sign in to your secure control center.
-        </p>
-
-        <div style={styles.badge}>
-          <span style={{ color: "#62e5b5" }}>●</span>
-          ENCRYPTED ADMIN ACCESS
-        </div>
-
-        <form action={login}>
-          <label style={styles.label} htmlFor="admin-email">
-            EMAIL ADDRESS
-          </label>
-
-          <input
-            id="admin-email"
-            name="email"
-            type="email"
-            required
-            autoComplete="username"
-            placeholder="Enter your Gmail address"
-            style={styles.input}
-          />
-
-          <label style={styles.label} htmlFor="admin-password">
-            PASSWORD
-          </label>
-
-          <input
-            id="admin-password"
-            name="password"
-            type="password"
-            required
-            autoComplete="current-password"
-            placeholder="Enter your password"
-            style={styles.input}
-          />
-
-          {params.error && (
-            <p role="alert" style={styles.error}>
-              Email অথবা Password সঠিক নয়।
-              আবার চেষ্টা করুন।
+            <p style={styles.subtitle}>
+              আপনার Admin Gmail-এ পাঠানো ৬ সংখ্যার
+              verification code লিখুন।
             </p>
-          )}
 
-          <button type="submit" style={styles.button}>
-            Unlock Admin Panel
-          </button>
-        </form>
+            <div style={styles.badge}>
+              <span style={{ color: "#62e5b5" }}>●</span>
+              EMAIL OTP VERIFICATION
+            </div>
+
+            <form action={verifyOtp}>
+              <label style={styles.label} htmlFor="admin-otp">
+                VERIFICATION CODE
+              </label>
+
+              <input
+                id="admin-otp"
+                name="code"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                minLength={6}
+                maxLength={6}
+                required
+                placeholder="Enter 6-digit OTP"
+                style={{
+                  ...styles.input,
+                  letterSpacing: 8,
+                  textAlign: "center",
+                  fontSize: 22,
+                }}
+              />
+
+              {params.error === "otp" && (
+                <p role="alert" style={styles.error}>
+                  OTP ভুল অথবা মেয়াদ শেষ হয়েছে।
+                  আবার চেষ্টা করুন।
+                </p>
+              )}
+
+              {params.error === "resend" && (
+                <p role="alert" style={styles.error}>
+                  এখন নতুন OTP পাঠানো যাচ্ছে না।
+                  কিছুক্ষণ পরে চেষ্টা করুন।
+                </p>
+              )}
+
+              {params.sent && (
+                <p style={styles.success}>
+                  Verification code পাঠানো হয়েছে।
+                </p>
+              )}
+
+              <button type="submit" style={styles.button}>
+                Verify & Continue
+              </button>
+            </form>
+
+            <form action={resendOtp}>
+              <button
+                type="submit"
+                style={styles.secondaryButton}
+              >
+                Resend Verification Code
+              </button>
+            </form>
+
+            <p style={styles.subtitle}>
+              OTP-এর মেয়াদ ১০ মিনিট। নতুন OTP পাঠানোর
+              ক্ষেত্রে ৬০ সেকেন্ডের বিরতি প্রযোজ্য।
+            </p>
+          </>
+        ) : (
+          <>
+            <h1 style={styles.title}>
+              Welcome back
+              <span style={{ color: "#70e8dc" }}>.</span>
+            </h1>
+
+            <p style={styles.subtitle}>
+              Sign in to your secure control center.
+            </p>
+
+            <div style={styles.badge}>
+              <span style={{ color: "#62e5b5" }}>●</span>
+              ENCRYPTED ADMIN ACCESS
+            </div>
+
+            <form action={login}>
+              <label style={styles.label} htmlFor="admin-email">
+                EMAIL ADDRESS
+              </label>
+
+              <input
+                id="admin-email"
+                name="email"
+                type="email"
+                required
+                autoComplete="username"
+                placeholder="Enter your Gmail address"
+                style={styles.input}
+              />
+
+              <label style={styles.label} htmlFor="admin-password">
+                PASSWORD
+              </label>
+
+              <input
+                id="admin-password"
+                name="password"
+                type="password"
+                required
+                autoComplete="current-password"
+                placeholder="Enter your password"
+                style={styles.input}
+              />
+
+              {params.error === "credentials" && (
+                <p role="alert" style={styles.error}>
+                  Email অথবা Password সঠিক নয়,
+                  অথবা OTP পাঠানো যায়নি।
+                  আবার চেষ্টা করুন।
+                </p>
+              )}
+
+              <button type="submit" style={styles.button}>
+                Continue to Email Verification
+              </button>
+            </form>
+          </>
+        )}
 
         <div style={styles.footer}>
           PRIVATE ACCESS · SESSION 8 HOURS
@@ -337,3 +473,4 @@ export default async function AdminPage({
     </main>
   );
 }
+
