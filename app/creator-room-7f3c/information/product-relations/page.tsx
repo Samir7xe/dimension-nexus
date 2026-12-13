@@ -1,4 +1,4 @@
-import AdminShell from "../../admin-shell";
+import { AdminShell } from "../../admin-shell";
 import AdminProductRelations from "@/components/AdminProductRelations";
 
 export const dynamic = "force-dynamic";
