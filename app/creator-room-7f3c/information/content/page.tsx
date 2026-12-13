@@ -1,31 +1,13 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import AdminShell from "../../admin-shell";
+import { AdminShell } from "../../admin-shell";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
 
 const PAGE_PATH = "/creator-room-7f3c/information/content";
 
 type PageStatus = "draft" | "published" | "archived";
-
-async function requireAdmin() {
-  const session = await getAdminSession();
-  if (!session) redirect("/creator-room-7f3c");
-}
-
-function readText(formData: FormData, key: string) {
-  const value = formData.get(key);
-  return typeof value === "string" ? value.trim() : "";
-}
-
-function validSlug(value: string) {
-  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
-}
-
-function validStatus(value: string): value is PageStatus {
-  return value === "draft" || value === "published" || value === "archived";
-}
 
 type PageData = {
   title: string;
@@ -42,6 +24,24 @@ type PageData = {
 type ValidPageData = Omit<PageData, "status"> & {
   status: PageStatus;
 };
+
+async function requireAdmin() {
+  const session = await getAdminSession();
+  if (!session) redirect("/creator-room-7f3c");
+}
+
+function readText(formData: FormData, key: string) {
+  const value = formData.get(key);
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function validSlug(value: string) {
+  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+}
+
+function validStatus(value: string): value is PageStatus {
+  return ["draft", "published", "archived"].includes(value);
+}
 
 function readPageData(formData: FormData): PageData {
   return {
@@ -90,7 +90,6 @@ async function createPage(formData: FormData) {
   "use server";
 
   await requireAdmin();
-
   const data = readPageData(formData);
 
   if (!validatePage(data)) {
@@ -109,7 +108,8 @@ async function createPage(formData: FormData) {
         seoDescription: data.seoDescription || null,
         seoKeywords: data.seoKeywords || null,
         canonicalUrl: data.canonicalUrl || null,
-        publishedAt: data.status === "published" ? new Date() : null,
+        publishedAt:
+          data.status === "published" ? new Date() : null,
       },
     });
   } catch {
@@ -135,10 +135,7 @@ async function updatePage(formData: FormData) {
 
   const existing = await prisma.contentPage.findUnique({
     where: { id },
-    select: {
-      id: true,
-      publishedAt: true,
-    },
+    select: { id: true, publishedAt: true },
   });
 
   if (!existing) {
@@ -179,23 +176,16 @@ async function deletePage(formData: FormData) {
   await requireAdmin();
 
   const id = readText(formData, "id");
-
-  if (!id) {
-    redirect(`${PAGE_PATH}?error=missing`);
-  }
+  if (!id) redirect(`${PAGE_PATH}?error=missing`);
 
   const existing = await prisma.contentPage.findUnique({
     where: { id },
     select: { id: true },
   });
 
-  if (!existing) {
-    redirect(`${PAGE_PATH}?error=missing`);
-  }
+  if (!existing) redirect(`${PAGE_PATH}?error=missing`);
 
-  await prisma.contentPage.delete({
-    where: { id },
-  });
+  await prisma.contentPage.delete({ where: { id } });
 
   revalidatePath(PAGE_PATH);
   revalidatePath("/");
@@ -231,15 +221,11 @@ function toDate(date: Date) {
 export default async function ContentManagement({
   searchParams,
 }: {
-  searchParams: Promise<{
-    error?: string;
-    success?: string;
-  }>;
+  searchParams: Promise<{ error?: string; success?: string }>;
 }) {
   await requireAdmin();
 
   const params = await searchParams;
-
   const pages = await prisma.contentPage.findMany({
     orderBy: { updatedAt: "desc" },
   });
@@ -247,11 +233,9 @@ export default async function ContentManagement({
   const publishedCount = pages.filter(
     (page) => page.status === "published"
   ).length;
-
   const draftCount = pages.filter(
     (page) => page.status === "draft"
   ).length;
-
   const archivedCount = pages.filter(
     (page) => page.status === "archived"
   ).length;
@@ -320,7 +304,7 @@ export default async function ContentManagement({
 
             <label>
               Short Description
-              <textarea name="excerpt" rows={3} maxLength={2000} placeholder="Write a short introduction for this page..." />
+              <textarea name="excerpt" rows={3} maxLength={2000} placeholder="Write a short introduction..." />
             </label>
 
             <label>
@@ -354,7 +338,7 @@ export default async function ContentManagement({
 
             <label>
               SEO Description
-              <textarea name="seoDescription" rows={3} maxLength={1000} placeholder="Describe this page for search engines..." />
+              <textarea name="seoDescription" rows={3} maxLength={1000} placeholder="Describe this page..." />
             </label>
 
             <label>
@@ -419,7 +403,9 @@ export default async function ContentManagement({
                     </div>
                   </div>
 
-                  {page.excerpt && <p className="cm-excerpt">{page.excerpt}</p>}
+                  {page.excerpt && (
+                    <p className="cm-excerpt">{page.excerpt}</p>
+                  )}
 
                   <div className="cm-card-meta">
                     <span>Created: {toDate(page.createdAt)}</span>
