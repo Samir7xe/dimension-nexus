@@ -1,7 +1,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import AdminShell from "../../admin-shell";
+import { AdminShell } from "../../admin-shell";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
 
@@ -19,10 +19,7 @@ function readField(formData: FormData, name: string) {
 }
 
 function validEmail(email: string) {
-  return (
-    email.length <= 254 &&
-    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-  );
+  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
 async function updateUser(formData: FormData) {
@@ -153,18 +150,8 @@ export default async function UsersPage({
   const where = query
     ? {
         OR: [
-          {
-            name: {
-              contains: query,
-              mode: "insensitive" as const,
-            },
-          },
-          {
-            email: {
-              contains: query,
-              mode: "insensitive" as const,
-            },
-          },
+          { name: { contains: query, mode: "insensitive" as const } },
+          { email: { contains: query, mode: "insensitive" as const } },
         ],
       }
     : {};
@@ -181,11 +168,7 @@ export default async function UsersPage({
     }),
   ]);
 
-  const totalPages = Math.max(
-    1,
-    Math.ceil(matchingUsers / PAGE_SIZE)
-  );
-
+  const totalPages = Math.max(1, Math.ceil(matchingUsers / PAGE_SIZE));
   const currentPage = Math.min(requestedPage, totalPages);
 
   const users = await prisma.user.findMany({
@@ -203,30 +186,20 @@ export default async function UsersPage({
         },
       },
     },
-    orderBy: {
-      createdAt: "desc",
-    },
+    orderBy: { createdAt: "desc" },
     skip: (currentPage - 1) * PAGE_SIZE,
     take: PAGE_SIZE,
   });
 
   const startRecord =
-    matchingUsers === 0
-      ? 0
-      : (currentPage - 1) * PAGE_SIZE + 1;
+    matchingUsers === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
 
-  const endRecord = Math.min(
-    currentPage * PAGE_SIZE,
-    matchingUsers
-  );
+  const endRecord = Math.min(currentPage * PAGE_SIZE, matchingUsers);
 
   function pageUrl(page: number) {
     const urlParams = new URLSearchParams();
-
     if (query) urlParams.set("q", query);
-
     urlParams.set("page", String(page));
-
     return `${USERS_PATH}?${urlParams.toString()}`;
   }
 
@@ -239,14 +212,8 @@ export default async function UsersPage({
       <main className="users-page">
         <section className="hero">
           <div className="hero-heading">
-            <span className="eyebrow">
-              INFORMATION / USER MANAGEMENT
-            </span>
-
-            <h1>
-              User <span>Management</span>
-            </h1>
-
+            <span className="eyebrow">INFORMATION / USER MANAGEMENT</span>
+            <h1>User <span>Management</span></h1>
             <p>
               রেজিস্টার্ড ইউজারদের অ্যাকাউন্ট, যোগাযোগের তথ্য
               এবং প্ল্যাটফর্ম কার্যকলাপ পরিচালনা করুন।
@@ -311,11 +278,9 @@ export default async function UsersPage({
               placeholder="Search by name or email..."
               aria-label="Search users"
             />
-
             <button type="submit" className="search-button">
               Search Users
             </button>
-
             {query && (
               <a href={USERS_PATH} className="clear-button">
                 Clear Search
@@ -331,7 +296,6 @@ export default async function UsersPage({
               <h2>Registered User Directory</h2>
               <p>অ্যাকাউন্টের তথ্য এবং Management Controls।</p>
             </div>
-
             <div className="record-count">
               <strong>{matchingUsers.toLocaleString("en-IN")}</strong>
               <small>RECORDS</small>
@@ -371,9 +335,7 @@ export default async function UsersPage({
                         <p>{user.email}</p>
                       </div>
 
-                      <span className="account-status">
-                        REGISTERED
-                      </span>
+                      <span className="account-status">REGISTERED</span>
                     </div>
 
                     <div className="activity-grid">
@@ -383,7 +345,6 @@ export default async function UsersPage({
                           {user._count.downloadEvents.toLocaleString("en-IN")}
                         </strong>
                       </div>
-
                       <div className="activity-card">
                         <span>SUPPORT MESSAGES</span>
                         <strong>
@@ -397,7 +358,6 @@ export default async function UsersPage({
                         <span>ACCOUNT CREATED</span>
                         <strong>{formatDate(user.createdAt)}</strong>
                       </div>
-
                       <div>
                         <span>LAST UPDATED</span>
                         <strong>{formatDate(user.updatedAt)}</strong>
@@ -406,13 +366,8 @@ export default async function UsersPage({
 
                     <details className="edit-panel">
                       <summary>Edit User Profile</summary>
-
                       <form action={updateUser} className="edit-form">
-                        <input
-                          type="hidden"
-                          name="id"
-                          value={user.id}
-                        />
+                        <input type="hidden" name="id" value={user.id} />
 
                         <label>
                           Full Name
@@ -444,12 +399,10 @@ export default async function UsersPage({
 
                     <details className="delete-panel">
                       <summary>Delete User Account</summary>
-
                       <div className="delete-warning">
                         <strong>
                           সতর্কতা: এই কাজটি ফিরিয়ে নেওয়া যাবে না।
                         </strong>
-
                         <p>
                           অ্যাকাউন্ট মুছে ফেলার পর Download Events এবং
                           Support Messages-এর User সম্পর্কিত সংযোগ
@@ -457,12 +410,7 @@ export default async function UsersPage({
                         </p>
 
                         <form action={deleteUser} className="delete-form">
-                          <input
-                            type="hidden"
-                            name="id"
-                            value={user.id}
-                          />
-
+                          <input type="hidden" name="id" value={user.id} />
                           <label>
                             নিশ্চিত করতে DELETE লিখুন
                             <input
@@ -474,7 +422,6 @@ export default async function UsersPage({
                               placeholder="Type DELETE"
                             />
                           </label>
-
                           <button type="submit" className="delete-button">
                             Permanently Delete Account
                           </button>
@@ -494,11 +441,7 @@ export default async function UsersPage({
                   >
                     Previous
                   </a>
-
-                  <span>
-                    Page {currentPage} of {totalPages}
-                  </span>
-
+                  <span>Page {currentPage} of {totalPages}</span>
                   <a
                     href={pageUrl(Math.min(totalPages, currentPage + 1))}
                     aria-disabled={currentPage === totalPages}
