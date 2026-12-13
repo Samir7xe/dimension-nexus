@@ -1,6 +1,7 @@
+
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 
 type Product = {
@@ -12,7 +13,6 @@ type Product = {
   type: string;
   isFeatured?: boolean;
   isVerified?: boolean;
-  platforms?: string[];
   pricingModel?: string | null;
   logo?: {
     fileUrl?: string;
@@ -22,15 +22,6 @@ type Product = {
     name: string;
     slug: string;
   } | null;
-  rating?: {
-    average: number;
-    count: number;
-  };
-  _count?: {
-    views: number;
-    downloadEvents: number;
-    wishlists: number;
-  };
   tags?: {
     id: string;
     name: string;
@@ -56,8 +47,6 @@ const PRODUCT_TYPES = [
 const SORT_OPTIONS = [
   { value: "default", label: "Recommended" },
   { value: "newest", label: "Newest First" },
-  { value: "oldest", label: "Oldest First" },
-  { value: "trending", label: "Trending" },
   { value: "popular", label: "Most Popular" },
   { value: "name", label: "Name A–Z" },
 ];
@@ -71,13 +60,10 @@ export default function ProductDiscovery({
 }) {
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("");
   const [type, setType] = useState("");
-  const [platform, setPlatform] = useState("");
-  const [pricing, setPricing] = useState("");
+  const [category, setCategory] = useState("");
+  const [productSlug, setProductSlug] = useState("");
   const [sort, setSort] = useState("default");
-  const [verified, setVerified] = useState(false);
-  const [featured, setFeatured] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [total, setTotal] = useState(initialProducts.length);
@@ -85,6 +71,27 @@ export default function ProductDiscovery({
   const [hasMore, setHasMore] = useState(false);
 
   const requestRef = useRef(0);
+
+  const availableProducts = useMemo(() => {
+    return products.filter((item) => {
+      if (type && item.type !== type) return false;
+      if (category && item.category?.slug !== category) return false;
+      return true;
+    });
+  }, [products, type, category]);
+
+  const availableCategories = useMemo(() => {
+    const productCategorySlugs = new Set(
+      products
+        .filter((item) => !type || item.type === type)
+        .map((item) => item.category?.slug)
+        .filter(Boolean)
+    );
+
+    return categories.filter((item) =>
+      productCategorySlugs.has(item.slug)
+    );
+  }, [categories, products, type]);
 
   const loadProducts = useCallback(
     async (nextPage = 1, append = false) => {
@@ -97,13 +104,9 @@ export default function ProductDiscovery({
         const params = new URLSearchParams();
 
         if (search.trim()) params.set("q", search.trim());
-        if (category) params.set("category", category);
         if (type) params.set("type", type);
-        if (platform.trim()) params.set("platform", platform.trim());
-        if (pricing) params.set("pricing", pricing);
+        if (category) params.set("category", category);
         if (sort !== "default") params.set("sort", sort);
-        if (verified) params.set("verified", "true");
-        if (featured) params.set("featured", "true");
 
         params.set("page", String(nextPage));
         params.set("limit", "24");
@@ -116,7 +119,9 @@ export default function ProductDiscovery({
         const data = await response.json();
 
         if (!response.ok || !data.success) {
-          throw new Error(data.message || "Products could not be loaded.");
+          throw new Error(
+            data.message || "Products could not be loaded."
+          );
         }
 
         if (requestId !== requestRef.current) return;
@@ -144,7 +149,7 @@ export default function ProductDiscovery({
         }
       }
     },
-    [search, category, type, platform, pricing, sort, verified, featured]
+    [search, type, category, sort]
   );
 
   useEffect(() => {
@@ -153,27 +158,18 @@ export default function ProductDiscovery({
     }, search ? 350 : 0);
 
     return () => window.clearTimeout(timer);
-  }, [
-    search,
-    category,
-    type,
-    platform,
-    pricing,
-    sort,
-    verified,
-    featured,
-    loadProducts,
-  ]);
+  }, [loadProducts, search]);
+
+  useEffect(() => {
+    setProductSlug("");
+  }, [type, category]);
 
   function clearFilters() {
     setSearch("");
-    setCategory("");
     setType("");
-    setPlatform("");
-    setPricing("");
+    setCategory("");
+    setProductSlug("");
     setSort("default");
-    setVerified(false);
-    setFeatured(false);
   }
 
   function getSummary(product: Product) {
@@ -187,6 +183,10 @@ export default function ProductDiscovery({
       : value;
   }
 
+  const displayedProducts = availableProducts.filter(
+    (item) => !productSlug || item.slug === productSlug
+  );
+
   return (
     <section className="pd-root">
       <style>{`
@@ -199,36 +199,29 @@ export default function ProductDiscovery({
           background: #111c2e;
           border: 1px solid #26364c;
           border-radius: 18px;
-          padding: 20px;
-          margin-bottom: 28px;
+          padding: 18px;
+          margin-bottom: 24px;
         }
 
         .pd-search {
           width: 100%;
-          padding: 15px 17px;
+          padding: 14px 16px;
           background: #080f1d;
           color: #f8fafc;
           border: 1px solid #334155;
           border-radius: 12px;
           outline: none;
-          font-size: 15px;
-          margin-bottom: 16px;
-        }
-
-        .pd-search:focus,
-        .pd-select:focus,
-        .pd-platform:focus {
-          border-color: #22d3ee;
+          font-size: 14px;
+          margin-bottom: 14px;
         }
 
         .pd-filter-grid {
           display: grid;
           grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: 12px;
+          gap: 10px;
         }
 
-        .pd-select,
-        .pd-platform {
+        .pd-select {
           width: 100%;
           min-width: 0;
           padding: 12px;
@@ -240,31 +233,21 @@ export default function ProductDiscovery({
           font-size: 13px;
         }
 
-        .pd-toggles {
+        .pd-select:focus,
+        .pd-search:focus {
+          border-color: #22d3ee;
+        }
+
+        .pd-toolbar {
           display: flex;
-          gap: 18px;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
           flex-wrap: wrap;
-          margin-top: 17px;
-          align-items: center;
-        }
-
-        .pd-check {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          color: #cbd5e1;
-          font-size: 13px;
-          cursor: pointer;
-        }
-
-        .pd-check input {
-          accent-color: #06b6d4;
-          width: 16px;
-          height: 16px;
+          margin-top: 14px;
         }
 
         .pd-clear {
-          margin-left: auto;
           border: 0;
           background: transparent;
           color: #22d3ee;
@@ -278,7 +261,7 @@ export default function ProductDiscovery({
           align-items: center;
           justify-content: space-between;
           gap: 12px;
-          margin-bottom: 18px;
+          margin-bottom: 16px;
           color: #94a3b8;
           font-size: 13px;
         }
@@ -286,40 +269,40 @@ export default function ProductDiscovery({
         .pd-grid {
           display: grid;
           grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: 20px;
+          gap: 18px;
         }
 
         .pd-card {
           min-width: 0;
           background: #111c2e;
           border: 1px solid #26364c;
-          border-radius: 17px;
-          padding: 21px;
-          transition: .2s ease;
+          border-radius: 16px;
+          padding: 18px;
+          transition: border-color .2s ease, transform .2s ease;
         }
 
         .pd-card:hover {
           border-color: #22d3ee;
-          transform: translateY(-3px);
+          transform: translateY(-2px);
         }
 
         .pd-card-top {
           display: flex;
           align-items: center;
-          gap: 13px;
-          margin-bottom: 16px;
+          gap: 12px;
+          margin-bottom: 14px;
         }
 
         .pd-logo {
-          width: 52px;
-          height: 52px;
+          width: 48px;
+          height: 48px;
           flex-shrink: 0;
-          border-radius: 14px;
+          border-radius: 13px;
           background: #1e293b;
           display: grid;
           place-items: center;
           color: #22d3ee;
-          font-size: 21px;
+          font-size: 20px;
           overflow: hidden;
         }
 
@@ -334,9 +317,9 @@ export default function ProductDiscovery({
         }
 
         .pd-heading h3 {
-          margin: 0 0 6px;
+          margin: 0 0 5px;
           color: #f8fafc;
-          font-size: 17px;
+          font-size: 16px;
           overflow-wrap: anywhere;
         }
 
@@ -346,23 +329,25 @@ export default function ProductDiscovery({
         }
 
         .pd-description {
-          min-height: 48px;
+          min-height: 44px;
           color: #94a3b8;
           font-size: 13px;
-          line-height: 1.7;
+          line-height: 1.65;
           overflow-wrap: anywhere;
         }
 
-        .pd-badges {
+        .pd-badges,
+        .pd-tags {
           display: flex;
           flex-wrap: wrap;
           gap: 6px;
-          margin: 13px 0;
+          margin: 12px 0;
         }
 
-        .pd-badge {
+        .pd-badge,
+        .pd-tag {
           border-radius: 20px;
-          padding: 5px 9px;
+          padding: 5px 8px;
           font-size: 10px;
           background: #1e293b;
           color: #cbd5e1;
@@ -376,27 +361,6 @@ export default function ProductDiscovery({
         .pd-featured {
           background: #3b2c16;
           color: #fcd34d;
-        }
-
-        .pd-rating {
-          color: #fbbf24;
-          font-size: 12px;
-          margin: 12px 0;
-        }
-
-        .pd-tags {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 6px;
-          margin: 10px 0 16px;
-        }
-
-        .pd-tag {
-          color: #94a3b8;
-          font-size: 10px;
-          background: #1e293b;
-          padding: 4px 7px;
-          border-radius: 6px;
         }
 
         .pd-button {
@@ -417,7 +381,7 @@ export default function ProductDiscovery({
         }
 
         .pd-empty {
-          padding: 55px 20px;
+          padding: 45px 18px;
           text-align: center;
           border: 1px dashed #334155;
           border-radius: 16px;
@@ -430,8 +394,8 @@ export default function ProductDiscovery({
 
         .pd-load-more {
           display: block;
-          margin: 28px auto 0;
-          padding: 12px 24px;
+          margin: 26px auto 0;
+          padding: 12px 22px;
           border: 1px solid #22d3ee;
           border-radius: 10px;
           background: transparent;
@@ -440,21 +404,26 @@ export default function ProductDiscovery({
           font-weight: 700;
         }
 
+        .pd-load-more:disabled {
+          opacity: .5;
+          cursor: not-allowed;
+        }
+
         .pd-error {
           color: #fca5a5;
           text-align: center;
-          padding: 18px;
+          padding: 16px;
         }
 
-        @media(max-width: 900px) {
+        @media (max-width: 900px) {
           .pd-grid {
             grid-template-columns: repeat(2, minmax(0, 1fr));
           }
         }
 
-        @media(max-width: 620px) {
+        @media (max-width: 620px) {
           .pd-filter-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+            grid-template-columns: 1fr;
           }
 
           .pd-grid {
@@ -462,15 +431,7 @@ export default function ProductDiscovery({
           }
 
           .pd-filters {
-            padding: 14px;
-          }
-
-          .pd-toggles {
-            gap: 13px;
-          }
-
-          .pd-clear {
-            margin-left: 0;
+            padding: 13px;
           }
         }
       `}</style>
@@ -481,30 +442,16 @@ export default function ProductDiscovery({
           type="search"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search products, tools, developers or tags..."
+          placeholder="Search products, tools or developers..."
           aria-label="Search products"
         />
 
         <div className="pd-filter-grid">
           <select
             className="pd-select"
-            value={category}
-            onChange={(event) => setCategory(event.target.value)}
-            aria-label="Category"
-          >
-            <option value="">All Categories</option>
-            {categories.map((item) => (
-              <option key={item.slug} value={item.slug}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-
-          <select
-            className="pd-select"
             value={type}
             onChange={(event) => setType(event.target.value)}
-            aria-label="Product type"
+            aria-label="Select product type"
           >
             {PRODUCT_TYPES.map((item) => (
               <option key={item.value} value={item.value}>
@@ -513,27 +460,39 @@ export default function ProductDiscovery({
             ))}
           </select>
 
-          <input
-            className="pd-platform"
-            value={platform}
-            onChange={(event) => setPlatform(event.target.value)}
-            placeholder="Platform (e.g. Android)"
-            aria-label="Platform"
-          />
-
           <select
             className="pd-select"
-            value={pricing}
-            onChange={(event) => setPricing(event.target.value)}
-            aria-label="Pricing"
+            value={category}
+            onChange={(event) => setCategory(event.target.value)}
+            aria-label="Select category"
           >
-            <option value="">All Pricing</option>
-            <option value="free">Free</option>
-            <option value="paid">Paid</option>
+            <option value="">All Categories</option>
+            {availableCategories.map((item) => (
+              <option key={item.slug} value={item.slug}>
+                {item.name}
+              </option>
+            ))}
           </select>
 
           <select
             className="pd-select"
+            value={productSlug}
+            onChange={(event) => setProductSlug(event.target.value)}
+            aria-label="Select product"
+          >
+            <option value="">All Products</option>
+            {availableProducts.map((item) => (
+              <option key={item.id} value={item.slug}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="pd-toolbar">
+          <select
+            className="pd-select"
+            style={{ maxWidth: "220px" }}
             value={sort}
             onChange={(event) => setSort(event.target.value)}
             aria-label="Sort products"
@@ -544,26 +503,6 @@ export default function ProductDiscovery({
               </option>
             ))}
           </select>
-        </div>
-
-        <div className="pd-toggles">
-          <label className="pd-check">
-            <input
-              type="checkbox"
-              checked={featured}
-              onChange={(event) => setFeatured(event.target.checked)}
-            />
-            Featured only
-          </label>
-
-          <label className="pd-check">
-            <input
-              type="checkbox"
-              checked={verified}
-              onChange={(event) => setVerified(event.target.checked)}
-            />
-            Verified only
-          </label>
 
           <button className="pd-clear" onClick={clearFilters}>
             Clear Filters
@@ -578,7 +517,7 @@ export default function ProductDiscovery({
 
       {error && <p className="pd-error">{error}</p>}
 
-      {!loading && products.length === 0 ? (
+      {!loading && displayedProducts.length === 0 ? (
         <div className="pd-empty">
           <h3>No Products Found</h3>
           <p>Try changing your search or filters.</p>
@@ -588,7 +527,7 @@ export default function ProductDiscovery({
         </div>
       ) : (
         <div className="pd-grid">
-          {products.map((product) => (
+          {displayedProducts.map((product) => (
             <article className="pd-card" key={product.id}>
               <div className="pd-card-top">
                 <div className="pd-logo">
@@ -636,15 +575,6 @@ export default function ProductDiscovery({
                 )}
               </div>
 
-              {product.rating && product.rating.count > 0 && (
-                <div className="pd-rating">
-                  ★ {product.rating.average} / 5
-                  <span style={{ color: "#94a3b8" }}>
-                    {" "}({product.rating.count} reviews)
-                  </span>
-                </div>
-              )}
-
               {product.tags && product.tags.length > 0 && (
                 <div className="pd-tags">
                   {product.tags.slice(0, 4).map((tag) => (
@@ -666,7 +596,7 @@ export default function ProductDiscovery({
         </div>
       )}
 
-      {hasMore && (
+      {hasMore && !productSlug && (
         <button
           className="pd-load-more"
           disabled={loading}
@@ -677,5 +607,4 @@ export default function ProductDiscovery({
       )}
     </section>
   );
-      }
-                
+}
