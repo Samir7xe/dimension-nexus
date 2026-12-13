@@ -1,4 +1,4 @@
-import AdminShell from "../../admin-shell";
+import { AdminShell } from "../../admin-shell";
 import AdminApkManager from "@/components/AdminApkManager";
 
 export const dynamic = "force-dynamic";
