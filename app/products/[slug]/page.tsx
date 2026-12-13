@@ -1,3 +1,4 @@
+
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -65,17 +66,13 @@ function getSupabaseConfig() {
   const url = process.env.SUPABASE_URL?.replace(/\/+$/, "");
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  if (!url || !key) {
-    return null;
-  }
+  if (!url || !key) return null;
 
   return { url, key };
 }
 
 async function createSignedReadUrl(storageKey: string) {
-  if (!isValidStorageKey(storageKey)) {
-    return null;
-  }
+  if (!isValidStorageKey(storageKey)) return null;
 
   const config = getSupabaseConfig();
 
@@ -114,9 +111,7 @@ async function createSignedReadUrl(storageKey: string) {
 
     const signedPath = (result as Record<string, unknown>).signedURL;
 
-    if (typeof signedPath !== "string" || !signedPath) {
-      return null;
-    }
+    if (typeof signedPath !== "string" || !signedPath) return null;
 
     if (/^https?:\/\//i.test(signedPath)) {
       return getSafeUrl(signedPath);
@@ -138,10 +133,7 @@ async function getMediaUrl(media: {
   storageKey: string | null;
   folder: string | null;
 }) {
-  if (
-    media.folder === STORAGE_BUCKET &&
-    media.storageKey
-  ) {
+  if (media.folder === STORAGE_BUCKET && media.storageKey) {
     return createSignedReadUrl(media.storageKey);
   }
 
@@ -172,9 +164,7 @@ function createDescriptionPreview(description: string) {
     javascript: "",
   };
 
-  if (!description) {
-    return fallback;
-  }
+  if (!description) return fallback;
 
   try {
     const parsed = JSON.parse(description) as Partial<DescriptionDocument>;
@@ -198,7 +188,6 @@ function createDescriptionPreview(description: string) {
 
 function createSandboxDocument(description: string) {
   const content = createDescriptionPreview(description);
-
   const safeCss = escapeStyle(content.css);
   const safeJavascript = escapeInlineScript(content.javascript);
 
@@ -210,13 +199,8 @@ function createSandboxDocument(description: string) {
 <meta http-equiv="Content-Security-Policy"
 content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data: https:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'; frame-src 'none';">
 <style>
-* {
-  box-sizing: border-box;
-}
-html, body {
-  margin: 0;
-  padding: 0;
-}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
 body {
   padding: 18px;
   color: #172033;
@@ -225,10 +209,7 @@ body {
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
-img, video {
-  max-width: 100%;
-  height: auto;
-}
+img, video { max-width: 100%; height: auto; }
 ${safeCss}
 </style>
 </head>
@@ -267,17 +248,15 @@ export default async function ProductDetailsPage({
       description: true,
       shortDescription: true,
       type: true,
+      websiteUrl: true,
+      accessUrl: true,
 
       category: {
-        select: {
-          name: true,
-        },
+        select: { name: true },
       },
 
       subcategory: {
-        select: {
-          name: true,
-        },
+        select: { name: true },
       },
 
       logo: {
@@ -290,9 +269,7 @@ export default async function ProductDetailsPage({
       },
 
       mediaItems: {
-        orderBy: {
-          displayOrder: "asc",
-        },
+        orderBy: { displayOrder: "asc" },
         select: {
           id: true,
           media: {
@@ -321,9 +298,7 @@ export default async function ProductDetailsPage({
     },
   });
 
-  if (!product) {
-    notFound();
-  }
+  if (!product) notFound();
 
   const config = product.downloadConfig;
   const downloadEnabled = Boolean(config?.isEnabled);
@@ -332,34 +307,62 @@ export default async function ProductDetailsPage({
   let actionLabel = "";
   let comingSoon = false;
 
-  if (downloadEnabled && config) {
+  // Android APK
+  if (product.type === "ANDROID_APK" && downloadEnabled && config) {
     if (config.mode === "APK") {
       actionUrl = getSafeUrl(config.apkUrl);
       actionLabel = "Download APK";
+    }
 
-      if (!actionUrl) {
-        comingSoon = true;
-        actionLabel = config.comingSoonMessage || "Coming Soon";
-      }
-    } else if (config.mode === "PLAY_STORE") {
-      actionUrl = getSafeUrl(config.playStoreUrl);
-      actionLabel = "Get on Play Store";
-
-      if (!actionUrl) {
-        comingSoon = true;
-        actionLabel = config.comingSoonMessage || "Coming Soon";
-      }
-    } else {
+    if (!actionUrl) {
       comingSoon = true;
       actionLabel = config.comingSoonMessage || "Coming Soon";
     }
   }
 
-  const productStatus = !downloadEnabled
-    ? "PUBLISHED"
-    : comingSoon
-      ? "COMING SOON"
-      : "AVAILABLE";
+  // Play Store application
+  else if (
+    product.type === "PLAY_STORE_APP" &&
+    downloadEnabled &&
+    config
+  ) {
+    if (config.mode === "PLAY_STORE") {
+      actionUrl = getSafeUrl(config.playStoreUrl);
+      actionLabel = "Get on Play Store";
+    }
+
+    if (!actionUrl) {
+      comingSoon = true;
+      actionLabel = config.comingSoonMessage || "Coming Soon";
+    }
+  }
+
+  // Website, Web App, Online Tool and Digital Product
+  else {
+    actionUrl =
+      getSafeUrl(product.websiteUrl) ||
+      getSafeUrl(product.accessUrl);
+
+    const labels: Record<string, string> = {
+      WEBSITE: "Visit Website",
+      WEB_APP: "Open Web App",
+      ONLINE_TOOL: "Open Online Tool",
+      DIGITAL_PRODUCT: "View Product",
+    };
+
+    if (actionUrl) {
+      actionLabel = labels[product.type] || "Open Product";
+    } else if (downloadEnabled && config) {
+      comingSoon = true;
+      actionLabel = config.comingSoonMessage || "Coming Soon";
+    }
+  }
+
+  const productStatus = comingSoon
+    ? "COMING SOON"
+    : actionUrl
+      ? "AVAILABLE"
+      : "PUBLISHED";
 
   const description =
     product.description ||
@@ -409,9 +412,7 @@ export default async function ProductDetailsPage({
           DIMENSION NEXUS / PRODUCT DETAILS
         </span>
 
-        <span className="product-status">
-          {productStatus}
-        </span>
+        <span className="product-status">{productStatus}</span>
 
         <h1>{product.name}</h1>
 
@@ -449,13 +450,12 @@ export default async function ProductDetailsPage({
           />
         </div>
 
-        {product.shortDescription &&
-          product.description && (
-            <>
-              <h2>Overview</h2>
-              <p>{product.shortDescription}</p>
-            </>
-          )}
+        {product.shortDescription && product.description && (
+          <>
+            <h2>Overview</h2>
+            <p>{product.shortDescription}</p>
+          </>
+        )}
 
         {galleryItems.some((item) => item.url) && (
           <>
@@ -501,21 +501,16 @@ export default async function ProductDetailsPage({
         <h2>Product overview</h2>
 
         <ul>
-          <li>
-            Product type: {getProductTypeLabel(product.type)}
-          </li>
-
+          <li>Product type: {getProductTypeLabel(product.type)}</li>
           <li>Category: {categoryName}</li>
 
           {product.subcategory?.name && (
-            <li>
-              Subcategory: {product.subcategory.name}
-            </li>
+            <li>Subcategory: {product.subcategory.name}</li>
           )}
         </ul>
 
         <div className="product-details-actions">
-          {downloadEnabled && (
+          {(actionUrl || comingSoon) && (
             comingSoon ? (
               <span className="product-action product-action-disabled">
                 {actionLabel}
