@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import ProductDescriptionEditor from "@/components/ProductDescriptionEditor";
+import ProductTypeFields from "@/components/ProductTypeFields";
 
 type MediaAsset = {
   id: string;
@@ -28,6 +29,8 @@ type Product = {
   description: string | null;
   shortDescription: string | null;
   type: string;
+  websiteUrl: string | null;
+  accessUrl: string | null;
   status: string;
   publishStatus: string;
   isFeatured: boolean;
@@ -88,6 +91,8 @@ const EMPTY_FORM = {
   name: "",
   slug: "",
   type: "DIGITAL_PRODUCT",
+  websiteUrl: "",
+  accessUrl: "",
   description: "",
   shortDescription: "",
   categoryId: "",
@@ -405,6 +410,8 @@ export default function ProductManager() {
       name: product.name,
       slug: product.slug,
       type: product.type || "DIGITAL_PRODUCT",
+      websiteUrl: product.websiteUrl || "",
+      accessUrl: product.accessUrl || "",
       description: product.description || "",
       shortDescription: product.shortDescription || "",
       categoryId: product.categoryId || product.category?.id || "",
@@ -880,6 +887,23 @@ export default function ProductManager() {
                 ))}
               </select>
             </label>
+                        <div className="pm-full">
+              <ProductTypeFields
+                type={form.type as
+                  | "ANDROID_APK"
+                  | "PLAY_STORE_APP"
+                  | "WEBSITE"
+                  | "WEB_APP"
+                  | "ONLINE_TOOL"
+                  | "DIGITAL_PRODUCT"}
+                websiteUrl={form.websiteUrl}
+                accessUrl={form.accessUrl}
+                onChange={(field, value) =>
+                  updateField(field, value)
+                }
+                disabled={saving}
+              />
+            </div>
 
             <label className="pm-full">
               Short Description
