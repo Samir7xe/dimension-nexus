@@ -1,6 +1,7 @@
+
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import AdminShell from "../../admin-shell";
+import { AdminShell } from "../../admin-shell";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
 
@@ -436,10 +437,7 @@ export default async function PageBuilder({
 
                       <label>
                         Publishing Status
-                        <select
-                          name="status"
-                          defaultValue={page.status}
-                        >
+                        <select name="status" defaultValue={page.status}>
                           <option value="draft">Draft</option>
                           <option value="published">Published</option>
                         </select>
@@ -458,18 +456,7 @@ export default async function PageBuilder({
                         </small>
                       </div>
 
-                      <form
-                        action={deletePage}
-                        onSubmit={(event) => {
-                          if (
-                            !confirm(
-                              `Are you sure you want to permanently delete "${page.title}"?`
-                            )
-                          ) {
-                            event.preventDefault();
-                          }
-                        }}
-                      >
+                      <form action={deletePage}>
                         <input type="hidden" name="id" value={page.id} />
                         <button className="delete-button" type="submit">
                           Delete Page
