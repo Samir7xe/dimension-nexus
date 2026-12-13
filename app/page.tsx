@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -516,6 +515,15 @@ export default function Home() {
                   <BrandMark />
                   <span>{t.menu}</span>
                 </div>
+
+                <a
+                  href="/seller/dashboard"
+                  className="seller-entry-link"
+                  onClick={closeMenu}
+                >
+                  <span>Sell on Dimension Nexus</span>
+                  <span>↗</span>
+                </a>
 
                 {navigation.map(item => (
                   <a
