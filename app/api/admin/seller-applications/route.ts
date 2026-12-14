@@ -79,7 +79,6 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  // Keep this as the exact Prisma enum union, not a generic string.
   const status: ApplicationStatus | undefined = requestedStatus
     ? (requestedStatus as ApplicationStatus)
     : undefined;
@@ -346,14 +345,29 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
+    let message: string;
+
+    if (nextStatus === "REJECTED") {
+      message = "Seller application rejected successfully.";
+    } else if (result.profileCreated) {
+      message =
+        "Application approved and seller profile created successfully.";
+    } else if (!result.application.userId) {
+      message =
+        "Application approved, but no seller profile was created because this application is not linked to a user account. Seller account linking will be handled in Phase 2.";
+    } else {
+      message =
+        "Application approved. An existing seller profile was not newly created. Check the seller profile before proceeding.";
+    }
+
     return json({
       success: true,
-      message:
-        nextStatus === "APPROVED"
-          ? "Seller application approved successfully."
-          : "Seller application rejected successfully.",
+      message,
       application: result.application,
       sellerProfileCreated: result.profileCreated,
+      requiresAccountLinking:
+        nextStatus === "APPROVED" &&
+        !result.application.userId,
     });
   } catch (error) {
     console.error("Seller application review failed:", error);
