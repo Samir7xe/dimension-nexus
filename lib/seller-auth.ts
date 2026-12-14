@@ -9,13 +9,28 @@ import {
 const COOKIE_NAME = "dimension_nexus_seller_session_v1";
 const SESSION_DURATION = 60 * 60 * 24 * 30;
 
+export type SellerAuthProvider = "google" | "facebook";
+
 export type SellerSession = {
   userId: string;
   email: string;
   name: string;
-  googleId: string;
+  provider: SellerAuthProvider;
+  providerId: string;
+  googleId?: string;
+  facebookId?: string;
   issuedAt: number;
   expiresAt: number;
+};
+
+type SellerSessionUser = {
+  id: string;
+  email: string;
+  name: string;
+  provider?: SellerAuthProvider;
+  providerId?: string;
+  googleId?: string;
+  facebookId?: string;
 };
 
 function getSecret(): string {
@@ -64,20 +79,38 @@ function verifyToken(token: string): SellerSession | null {
       return null;
     }
 
-    const session = JSON.parse(
+    const parsed = JSON.parse(
       Buffer.from(payload, "base64url").toString("utf8")
-    ) as SellerSession;
+    ) as Record<string, unknown>;
 
     if (
-      typeof session.userId !== "string" ||
-      !session.userId ||
-      typeof session.email !== "string" ||
-      !session.email ||
-      typeof session.name !== "string" ||
-      typeof session.googleId !== "string" ||
-      !session.googleId ||
-      typeof session.issuedAt !== "number" ||
-      typeof session.expiresAt !== "number"
+      typeof parsed.userId !== "string" ||
+      !parsed.userId ||
+      typeof parsed.email !== "string" ||
+      !parsed.email ||
+      typeof parsed.name !== "string" ||
+      typeof parsed.issuedAt !== "number" ||
+      typeof parsed.expiresAt !== "number"
+    ) {
+      return null;
+    }
+
+    // Backward compatibility for existing Google sessions.
+    const provider: SellerAuthProvider =
+      parsed.provider === "facebook" ? "facebook" : "google";
+
+    const providerId =
+      typeof parsed.providerId === "string"
+        ? parsed.providerId
+        : typeof parsed.googleId === "string"
+          ? parsed.googleId
+          : "";
+
+    if (!providerId) return null;
+
+    if (
+      provider !== "google" &&
+      provider !== "facebook"
     ) {
       return null;
     }
@@ -85,16 +118,24 @@ function verifyToken(token: string): SellerSession | null {
     const now = Math.floor(Date.now() / 1000);
 
     if (
-      session.issuedAt > now ||
-      session.expiresAt <= now ||
-      session.expiresAt - session.issuedAt !== SESSION_DURATION
+      parsed.issuedAt > now ||
+      parsed.expiresAt <= now ||
+      parsed.expiresAt - parsed.issuedAt !== SESSION_DURATION
     ) {
       return null;
     }
 
     return {
-      ...session,
-      email: session.email.toLowerCase(),
+      userId: parsed.userId,
+      email: parsed.email.toLowerCase(),
+      name: parsed.name,
+      provider,
+      providerId,
+      ...(provider === "google"
+        ? { googleId: providerId }
+        : { facebookId: providerId }),
+      issuedAt: parsed.issuedAt,
+      expiresAt: parsed.expiresAt,
     };
   } catch {
     return null;
@@ -102,19 +143,25 @@ function verifyToken(token: string): SellerSession | null {
 }
 
 export async function createSellerSession(
-  user: {
-    id: string;
-    email: string;
-    name: string;
-    googleId: string;
-  }
+  user: SellerSessionUser
 ): Promise<void> {
   const email = user.email.trim().toLowerCase();
+
+  const provider: SellerAuthProvider =
+    user.provider ||
+    (user.facebookId ? "facebook" : "google");
+
+  const providerId =
+    user.providerId ||
+    (provider === "facebook"
+      ? user.facebookId
+      : user.googleId);
 
   if (
     !user.id ||
     !email ||
-    !user.googleId
+    !providerId ||
+    (provider !== "google" && provider !== "facebook")
   ) {
     throw new Error("Invalid seller account information.");
   }
@@ -125,7 +172,11 @@ export async function createSellerSession(
     userId: user.id,
     email,
     name: user.name.trim(),
-    googleId: user.googleId,
+    provider,
+    providerId,
+    ...(provider === "google"
+      ? { googleId: providerId }
+      : { facebookId: providerId }),
     issuedAt: now,
     expiresAt: now + SESSION_DURATION,
   };
@@ -158,5 +209,4 @@ export async function clearSellerSession(): Promise<void> {
   const cookieStore = await cookies();
 
   cookieStore.delete(COOKIE_NAME);
-                           }
-      
+}
