@@ -78,16 +78,6 @@ const STATUS_LABELS: Record<PublishStatus, string> = {
   archived: "Archived",
 };
 
-const ACTION_LABELS: Record<string, string> = {
-  PUBLISH: "Publish",
-  UNPUBLISH: "Unpublish",
-  ARCHIVE: "Archive",
-  HIDE: "Hide product",
-  SHOW: "Show product",
-  VERIFY: "Verify product",
-  UNVERIFY: "Remove verification",
-};
-
 function formatDate(value: string | null) {
   if (!value) return "—";
 
@@ -96,25 +86,6 @@ function formatDate(value: string | null) {
     month: "short",
     year: "numeric",
   });
-}
-
-function safeUrl(value: string | null) {
-  if (!value) return null;
-
-  try {
-    const url = new URL(value);
-
-    if (
-      url.protocol === "http:" ||
-      url.protocol === "https:"
-    ) {
-      return url.toString();
-    }
-  } catch {
-    return null;
-  }
-
-  return null;
 }
 
 export default function SellerProductsPage() {
@@ -216,7 +187,8 @@ export default function SellerProductsPage() {
     };
 
     const confirmed = window.confirm(
-      confirmationMessages[action] || "Continue with this action?"
+      confirmationMessages[action] ||
+        "Continue with this action?"
     );
 
     if (!confirmed) return;
@@ -263,12 +235,6 @@ export default function SellerProductsPage() {
     } finally {
       setSaving(false);
     }
-  }
-
-  function openProduct(product: Product) {
-    setSelected(product);
-    setError("");
-    setNotice("");
   }
 
   function productActions(product: Product) {
@@ -388,31 +354,11 @@ export default function SellerProductsPage() {
 
         <section className="stats-grid">
           {[
-            {
-              label: "Total Products",
-              value: stats.total,
-              icon: "▦",
-            },
-            {
-              label: "Published",
-              value: stats.published,
-              icon: "✓",
-            },
-            {
-              label: "Draft",
-              value: stats.draft,
-              icon: "◷",
-            },
-            {
-              label: "Archived",
-              value: stats.archived,
-              icon: "▣",
-            },
-            {
-              label: "Hidden",
-              value: stats.hidden,
-              icon: "◉",
-            },
+            { label: "Total Products", value: stats.total, icon: "▦" },
+            { label: "Published", value: stats.published, icon: "✓" },
+            { label: "Draft", value: stats.draft, icon: "◷" },
+            { label: "Archived", value: stats.archived, icon: "▣" },
+            { label: "Hidden", value: stats.hidden, icon: "◉" },
           ].map((item) => (
             <article className="stat-card" key={item.label}>
               <span className="stat-icon">{item.icon}</span>
@@ -425,7 +371,9 @@ export default function SellerProductsPage() {
         <section className="product-panel">
           <div className="panel-heading">
             <div>
-              <span className="eyebrow">SELLER PRODUCT DATABASE</span>
+              <span className="eyebrow">
+                SELLER PRODUCT DATABASE
+              </span>
               <h3>All Seller Products</h3>
               <p>
                 Select a product to inspect its details and moderation
@@ -492,7 +440,11 @@ export default function SellerProductsPage() {
                   type="button"
                   className="product-card"
                   key={product.id}
-                  onClick={() => openProduct(product)}
+                  onClick={() => {
+                    setSelected(product);
+                    setError("");
+                    setNotice("");
+                  }}
                 >
                   <div className="product-main">
                     <div className="product-image">
@@ -500,8 +452,7 @@ export default function SellerProductsPage() {
                         <img
                           src={product.logo.fileUrl}
                           alt={
-                            product.logo.altText ||
-                            product.name
+                            product.logo.altText || product.name
                           }
                         />
                       ) : (
@@ -622,8 +573,7 @@ export default function SellerProductsPage() {
                     <img
                       src={selected.logo.fileUrl}
                       alt={
-                        selected.logo.altText ||
-                        selected.name
+                        selected.logo.altText || selected.name
                       }
                     />
                   ) : (
@@ -737,7 +687,7 @@ export default function SellerProductsPage() {
                 </div>
 
                 <div className="detail-item">
-                                  <span>Description</span>
+                  <span>Description</span>
                   <strong>
                     {selected.shortDescription ||
                       selected.description ||
@@ -751,11 +701,19 @@ export default function SellerProductsPage() {
                     {selected.websiteUrl || "—"}
                   </strong>
                 </div>
+
+                <div className="detail-item">
+                  <span>Access URL</span>
+                  <strong>
+                    {selected.accessUrl || "—"}
+                  </strong>
+                </div>
               </div>
 
               {selected.mediaItems?.length > 0 && (
                 <div className="media-section">
                   <h4>Product media</h4>
+
                   <div className="media-grid">
                     {selected.mediaItems.map((item) => (
                       <div
@@ -780,72 +738,369 @@ export default function SellerProductsPage() {
               )}
 
               <div className="modal-actions">
-                {selected.publishStatus !== "published" && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleAction(selected.id, "PUBLISH")
-                    }
-                    disabled={saving}
-                  >
-                    Publish
-                  </button>
-                )}
-
-                {selected.publishStatus === "published" && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleAction(selected.id, "UNPUBLISH")
-                    }
-                    disabled={saving}
-                  >
-                    Unpublish
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleAction(selected.id, "ARCHIVE")
-                  }
-                  disabled={saving}
-                >
-                  Archive
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleAction(
-                      selected.id,
-                      selected.isVisible ? "HIDE" : "SHOW"
-                    )
-                  }
-                  disabled={saving}
-                >
-                  {selected.isVisible ? "Hide product" : "Show product"}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleAction(
-                      selected.id,
-                      selected.isVerified ? "UNVERIFY" : "VERIFY"
-                    )
-                  }
-                  disabled={saving}
-                >
-                  {selected.isVerified ? "Remove verification" : "Verify"}
-                </button>
+                {productActions(selected)}
               </div>
             </section>
           </div>
         )}
-      </div>
+      </main>
 
       <style jsx>{`
+        .oversight-page {
+          color: #eaf6ff;
+          display: grid;
+          gap: 20px;
+          padding-bottom: 90px;
+        }
+
+        .hero,
+        .product-panel,
+        .stat-card {
+          background: #0c1c30;
+          border: 1px solid rgba(100, 190, 225, 0.15);
+          border-radius: 18px;
+        }
+
+        .hero {
+          padding: 24px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 16px;
+        }
+
+        .eyebrow {
+          color: #43cfe8;
+          font-size: 11px;
+          font-weight: 800;
+          letter-spacing: 1.3px;
+        }
+
+        .hero h2 {
+          font-size: clamp(23px, 5vw, 34px);
+          margin: 10px 0;
+        }
+
+        .hero h2 span {
+          color: #43cfe8;
+        }
+
+        .hero p,
+        .panel-heading p {
+          color: #91a8bd;
+          font-size: 13px;
+          line-height: 1.6;
+        }
+
+        .hero-symbol {
+          color: #43cfe8;
+          font-size: 48px;
+        }
+
+        .stats-grid {
+          display: grid;
+          grid-template-columns: repeat(5, minmax(0, 1fr));
+          gap: 10px;
+        }
+
+        .stat-card {
+          padding: 15px;
+          display: grid;
+          gap: 7px;
+        }
+
+        .stat-icon {
+          color: #43cfe8;
+          font-size: 19px;
+        }
+
+        .stat-label {
+          color: #91a8bd;
+          font-size: 11px;
+        }
+
+        .stat-card strong {
+          font-size: 23px;
+        }
+
+        .product-panel {
+          padding: 20px;
+        }
+
+        .panel-heading {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 14px;
+        }
+
+        .panel-heading h3 {
+          margin: 8px 0;
+        }
+
+        .refresh-button,
+        .pagination button,
+        .action-button,
+        .close-button {
+          cursor: pointer;
+        }
+
+        .refresh-button,
+        .pagination button {
+          border: 1px solid rgba(67, 207, 232, 0.3);
+          background: #102b42;
+          color: #bcefff;
+          border-radius: 10px;
+          padding: 10px 13px;
+        }
+
+        .filters {
+          display: grid;
+          grid-template-columns: 1fr 180px;
+          gap: 10px;
+          margin: 20px 0;
+        }
+
+        .filters input,
+        .filters select {
+          width: 100%;
+          min-width: 0;
+          padding: 12px;
+          border-radius: 10px;
+          border: 1px solid rgba(130, 180, 220, 0.2);
+          background: #091627;
+          color: #eaf6ff;
+          outline: none;
+        }
+
+        .filters input:focus,
+        .filters select:focus {
+          border-color: #43cfe8;
+        }
+
+        .notice,
+        .error {
+          padding: 12px;
+          border-radius: 10px;
+          margin: 10px 0;
+          font-size: 13px;
+        }
+
+        .notice {
+          background: rgba(40, 180, 130, 0.12);
+          color: #8ce6c3;
+        }
+
+        .error {
+          background: rgba(230, 70, 80, 0.12);
+          color: #ff9da5;
+        }
+
+        .empty-state {
+          padding: 35px 12px;
+          text-align: center;
+          color: #91a8bd;
+        }
+
+        .empty-state strong {
+          display: block;
+          color: #eaf6ff;
+          margin: 8px 0;
+        }
+
+        .empty-icon {
+          font-size: 28px;
+          color: #43cfe8;
+        }
+
+        .product-list {
+          display: grid;
+          gap: 10px;
+        }
+
+        .product-card {
+          width: 100%;
+          padding: 13px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 12px;
+          text-align: left;
+          color: #eaf6ff;
+          background: #10243a;
+          border: 1px solid rgba(130, 180, 220, 0.13);
+          border-radius: 13px;
+          cursor: pointer;
+        }
+
+        .product-card:hover {
+          border-color: rgba(67, 207, 232, 0.55);
+        }
+
+        .product-main,
+        .product-meta {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          min-width: 0;
+        }
+
+        .product-image,
+        .modal-image {
+          width: 52px;
+          height: 52px;
+          flex: 0 0 52px;
+          border-radius: 11px;
+          background: #091627;
+          display: grid;
+          place-items: center;
+          overflow: hidden;
+          color: #43cfe8;
+          font-size: 22px;
+        }
+
+        .product-image img,
+        .modal-image img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+        }
+
+        .product-info {
+          display: grid;
+          gap: 5px;
+          min-width: 0;
+        }
+
+        .product-info strong,
+        .product-info span,
+        .product-info small {
+          overflow-wrap: anywhere;
+        }
+
+        .product-info span,
+        .product-info small {
+          color: #91a8bd;
+          font-size: 11px;
+        }
+
+        .product-meta {
+          flex-wrap: wrap;
+          justify-content: flex-end;
+        }
+
+        .status,
+        .verified,
+        .hidden-label {
+          padding: 5px 8px;
+          border-radius: 20px;
+          font-size: 10px;
+          white-space: nowrap;
+        }
+
+        .status {
+          background: rgba(67, 207, 232, 0.12);
+          color: #8deaff;
+        }
+
+        .status-published,
+        .verified {
+          background: rgba(40, 180, 130, 0.12);
+          color: #8ce6c3;
+        }
+
+        .status-archived,
+        .hidden-label {
+          background: rgba(230, 160, 60, 0.12);
+          color: #ffd08a;
+        }
+
+        .arrow {
+          color: #43cfe8;
+        }
+
+        .pagination {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 16px;
+          margin-top: 20px;
+          color: #91a8bd;
+          font-size: 12px;
+        }
+
+        .pagination button:disabled,
+        button:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
+        }
+
+        .modal-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 100;
+          padding: 18px;
+          display: grid;
+          place-items: center;
+          background: rgba(2, 9, 18, 0.82);
+          overflow-y: auto;
+        }
+
+        .product-modal {
+          width: min(760px, 100%);
+          max-height: 90vh;
+          overflow-y: auto;
+          padding: 22px;
+          background: #0c1c30;
+          border: 1px solid rgba(67, 207, 232, 0.25);
+          border-radius: 18px;
+          color: #eaf6ff;
+        }
+
+        .modal-heading {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          gap: 15px;
+          margin-bottom: 20px;
+        }
+
+        .modal-heading h3 {
+          margin-top: 8px;
+          overflow-wrap: anywhere;
+        }
+
+        .close-button {
+          width: 34px;
+          height: 34px;
+          border: 1px solid rgba(130, 180, 220, 0.2);
+          border-radius: 9px;
+          background: #10243a;
+          color: #eaf6ff;
+          font-size: 21px;
+        }
+
+        .modal-product {
+          display: flex;
+          align-items: center;
+          gap: 13px;
+          padding: 13px;
+          background: #10243a;
+          border-radius: 12px;
+        }
+
+        .modal-product-info {
+          display: grid;
+          gap: 6px;
+          min-width: 0;
+          overflow-wrap: anywhere;
+        }
+
+        .modal-product-info span {
+          color: #91a8bd;
+          font-size: 12px;
+        }
+
         .detail-grid {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -911,38 +1166,75 @@ export default function SellerProductsPage() {
         }
 
         .modal-actions {
+          margin-top: 22px;
+        }
+
+        .action-grid {
           display: flex;
           flex-wrap: wrap;
           gap: 9px;
-          margin-top: 24px;
         }
 
-        .modal-actions button {
+        .action-button {
           border: 1px solid rgba(67, 207, 232, 0.3);
           border-radius: 10px;
           padding: 10px 14px;
           background: rgba(28, 180, 210, 0.12);
           color: #bcefff;
           font-weight: 600;
-          cursor: pointer;
         }
 
-        .modal-actions button:disabled {
-          opacity: 0.5;
-          cursor: not-allowed;
+        .action-button.primary {
+          background: #087f9c;
+          color: white;
         }
 
-        @media (max-width: 600px) {
+        .action-button.verify {
+          border-color: rgba(40, 180, 130, 0.4);
+          color: #8ce6c3;
+        }
+
+        @media (max-width: 700px) {
+          .stats-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+
+          .hero {
+            padding: 18px;
+          }
+
+          .hero-symbol {
+            font-size: 34px;
+          }
+
+          .product-panel {
+            padding: 14px;
+          }
+
+          .product-card {
+            align-items: flex-start;
+            flex-direction: column;
+          }
+
+          .product-meta {
+            justify-content: flex-start;
+            padding-left: 64px;
+          }
+
+          .filters {
+            grid-template-columns: 1fr;
+          }
+
           .detail-grid {
             grid-template-columns: 1fr;
           }
 
-          .modal-actions {
+          .modal-actions .action-grid {
             display: grid;
-            grid-template-columns: 1fr 1fr;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
           }
         }
       `}</style>
     </AdminShell>
   );
-        }
+}
