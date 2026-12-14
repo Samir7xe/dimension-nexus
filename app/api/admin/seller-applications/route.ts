@@ -39,10 +39,6 @@ function validAction(value: string): value is ReviewAction {
   return REVIEW_ACTIONS.includes(value as ReviewAction);
 }
 
-async function getAuthenticatedAdmin() {
-  return await getAdminSession();
-}
-
 function unauthorized() {
   return json(
     { success: false, message: "Admin authentication required." },
@@ -51,8 +47,7 @@ function unauthorized() {
 }
 
 export async function GET(request: NextRequest) {
-  const session = await getAuthenticatedAdmin();
-
+  const session = await getAdminSession();
   if (!session) return unauthorized();
 
   const params = request.nextUrl.searchParams;
@@ -73,14 +68,11 @@ export async function GET(request: NextRequest) {
       : 20;
 
   if (requestedStatus && !validStatus(requestedStatus)) {
-    return json(
-      { success: false, message: "Invalid application status." },
-      400
-    );
+    return json({ success: false, message: "Invalid application status." }, 400);
   }
 
   const status: ApplicationStatus | undefined = requestedStatus
-    ? (requestedStatus as ApplicationStatus)
+    ? requestedStatus as ApplicationStatus
     : undefined;
 
   const where = {
@@ -88,31 +80,11 @@ export async function GET(request: NextRequest) {
     ...(search
       ? {
           OR: [
-            {
-              applicantName: {
-                contains: search,
-                mode: "insensitive" as const,
-              },
-            },
-            {
-              email: {
-                contains: search,
-                mode: "insensitive" as const,
-              },
-            },
-            {
-              businessName: {
-                contains: search,
-                mode: "insensitive" as const,
-              },
-            },
+            { applicantName: { contains: search, mode: "insensitive" as const } },
+            { email: { contains: search, mode: "insensitive" as const } },
+            { businessName: { contains: search, mode: "insensitive" as const } },
             { phone: { contains: search } },
-            {
-              city: {
-                contains: search,
-                mode: "insensitive" as const,
-              },
-            },
+            { city: { contains: search, mode: "insensitive" as const } },
           ],
         }
       : {}),
@@ -131,7 +103,7 @@ export async function GET(request: NextRequest) {
         where,
         include: {
           user: {
-            select: { id: true, name: true, email: true },
+            select: { id: true, name: true, email: true, googleId: true },
           },
           reviewedBy: {
             select: { id: true, name: true, email: true },
@@ -178,20 +150,15 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     console.error("Admin seller application list failed:", error);
-
     return json(
-      {
-        success: false,
-        message: "Could not load seller applications.",
-      },
+      { success: false, message: "Could not load seller applications." },
       500
     );
   }
 }
 
 export async function PATCH(request: NextRequest) {
-  const session = await getAuthenticatedAdmin();
-
+  const session = await getAdminSession();
   if (!session) return unauthorized();
 
   let body: unknown;
@@ -199,17 +166,11 @@ export async function PATCH(request: NextRequest) {
   try {
     body = await request.json();
   } catch {
-    return json(
-      { success: false, message: "Invalid JSON request." },
-      400
-    );
+    return json({ success: false, message: "Invalid JSON request." }, 400);
   }
 
   if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return json(
-      { success: false, message: "Invalid application data." },
-      400
-    );
+    return json({ success: false, message: "Invalid application data." }, 400);
   }
 
   const record = body as Record<string, unknown>;
@@ -218,17 +179,11 @@ export async function PATCH(request: NextRequest) {
   const adminNote = text(record.adminNote, 2000);
 
   if (!id) {
-    return json(
-      { success: false, message: "Application ID is required." },
-      400
-    );
+    return json({ success: false, message: "Application ID is required." }, 400);
   }
 
   if (!validAction(requestedStatus)) {
-    return json(
-      { success: false, message: "Choose APPROVED or REJECTED." },
-      400
-    );
+    return json({ success: false, message: "Choose APPROVED or REJECTED." }, 400);
   }
 
   const nextStatus: ReviewAction = requestedStatus;
@@ -244,12 +199,104 @@ export async function PATCH(request: NextRequest) {
         where: { id },
       });
 
-      if (!application) {
-        return { error: "NOT_FOUND" as const };
-      }
+      if (!application) return { error: "NOT_FOUND" as const };
 
       if (application.status === "WITHDRAWN") {
         return { error: "WITHDRAWN" as const };
+      }
+
+      let linkedUserId = application.userId;
+
+      if (nextStatus === "APPROVED") {
+        let verifiedUser = null;
+
+        if (application.userId) {
+          verifiedUser = await tx.user.findUnique({
+            where: { id: application.userId },
+            select: { id: true, email: true, googleId: true },
+          });
+        }
+
+        if (
+          !verifiedUser ||
+          !verifiedUser.googleId ||
+          verifiedUser.email.trim().toLowerCase() !==
+            application.email.trim().toLowerCase()
+        ) {
+          verifiedUser = await tx.user.findFirst({
+            where: {
+              email: {
+                equals: application.email.trim(),
+                mode: "insensitive",
+              },
+              googleId: { not: null },
+            },
+            select: { id: true, email: true, googleId: true },
+          });
+        }
+
+        if (
+          !verifiedUser ||
+          !verifiedUser.googleId ||
+          verifiedUser.email.trim().toLowerCase() !==
+            application.email.trim().toLowerCase()
+        ) {
+          return { error: "ACCOUNT_LINK_REQUIRED" as const };
+        }
+
+        linkedUserId = verifiedUser.id;
+
+        const existingProfile = await tx.sellerProfile.findUnique({
+          where: { userId: linkedUserId },
+          select: { id: true, applicationId: true },
+        });
+
+        if (
+          existingProfile?.applicationId &&
+          existingProfile.applicationId !== application.id
+        ) {
+          return { error: "PROFILE_CONFLICT" as const };
+        }
+
+        const now = new Date();
+
+        if (!existingProfile) {
+          await tx.sellerProfile.create({
+            data: {
+              userId: linkedUserId,
+              applicationId: application.id,
+              sellerName: application.applicantName,
+              businessName: application.businessName,
+              email: application.email.trim().toLowerCase(),
+              phone: application.phone,
+              description: application.description,
+              websiteUrl: application.websiteUrl,
+              socialLinks: application.socialLinks ?? undefined,
+              status: "APPROVED",
+              isActive: true,
+              isVerified: false,
+              approvedAt: now,
+            },
+          });
+        } else {
+          await tx.sellerProfile.update({
+            where: { id: existingProfile.id },
+            data: {
+              applicationId: application.id,
+              sellerName: application.applicantName,
+              businessName: application.businessName,
+              email: application.email.trim().toLowerCase(),
+              phone: application.phone,
+              description: application.description,
+              websiteUrl: application.websiteUrl,
+              socialLinks: application.socialLinks ?? undefined,
+              status: "APPROVED",
+              isActive: true,
+              suspendedAt: null,
+              approvedAt: now,
+            },
+          });
+        }
       }
 
       const updatedApplication = await tx.sellerApplication.update({
@@ -259,10 +306,13 @@ export async function PATCH(request: NextRequest) {
           adminNote: adminNote || null,
           reviewedAt: new Date(),
           reviewedById: admin?.id || null,
+          ...(nextStatus === "APPROVED" && linkedUserId
+            ? { userId: linkedUserId }
+            : {}),
         },
         include: {
           user: {
-            select: { id: true, name: true, email: true },
+            select: { id: true, name: true, email: true, googleId: true },
           },
           reviewedBy: {
             select: { id: true, name: true, email: true },
@@ -278,105 +328,48 @@ export async function PATCH(request: NextRequest) {
         },
       });
 
-      let profileCreated = false;
-
-      if (nextStatus === "APPROVED" && application.userId) {
-        const existingProfile = await tx.sellerProfile.findUnique({
-          where: { userId: application.userId },
-          select: { id: true, applicationId: true },
-        });
-
-        if (!existingProfile) {
-          await tx.sellerProfile.create({
-            data: {
-              userId: application.userId,
-              applicationId: application.id,
-              sellerName: application.applicantName,
-              businessName: application.businessName,
-              email: application.email,
-              phone: application.phone,
-              description: application.description,
-              websiteUrl: application.websiteUrl,
-              socialLinks: application.socialLinks ?? undefined,
-              status: "APPROVED",
-              isActive: true,
-              isVerified: false,
-              approvedAt: new Date(),
-            },
-          });
-
-          profileCreated = true;
-        } else if (
-          !existingProfile.applicationId ||
-          existingProfile.applicationId === application.id
-        ) {
-          await tx.sellerProfile.update({
-            where: { id: existingProfile.id },
-            data: {
-              applicationId: application.id,
-              status: "APPROVED",
-              isActive: true,
-              approvedAt: new Date(),
-            },
-          });
-        }
-      }
-
       return {
         application: updatedApplication,
-        profileCreated,
+        linkedUserId,
       };
     });
 
     if ("error" in result) {
       if (result.error === "NOT_FOUND") {
-        return json(
-          { success: false, message: "Seller application not found." },
-          404
-        );
+        return json({ success: false, message: "Seller application not found." }, 404);
       }
 
-      return json(
-        {
+      if (result.error === "WITHDRAWN") {
+        return json({ success: false, message: "A withdrawn application cannot be reviewed." }, 409);
+      }
+
+      if (result.error === "ACCOUNT_LINK_REQUIRED") {
+        return json({
           success: false,
-          message: "A withdrawn application cannot be reviewed.",
-        },
-        409
-      );
-    }
+          message: "Approval blocked. The applicant must sign in with the same verified Google account before approval.",
+          requiresAccountLinking: true,
+        }, 409);
+      }
 
-    let message: string;
-
-    if (nextStatus === "REJECTED") {
-      message = "Seller application rejected successfully.";
-    } else if (result.profileCreated) {
-      message =
-        "Application approved and seller profile created successfully.";
-    } else if (!result.application.userId) {
-      message =
-        "Application approved, but no seller profile was created because this application is not linked to a user account. Seller account linking will be handled in Phase 2.";
-    } else {
-      message =
-        "Application approved. An existing seller profile was not newly created. Check the seller profile before proceeding.";
+      return json({
+        success: false,
+        message: "This Google account already has a seller profile linked to another application. Review it before proceeding.",
+      }, 409);
     }
 
     return json({
       success: true,
-      message,
+      message: nextStatus === "APPROVED"
+        ? "Application approved and seller profile created or updated successfully."
+        : "Seller application rejected successfully.",
       application: result.application,
-      sellerProfileCreated: result.profileCreated,
-      requiresAccountLinking:
-        nextStatus === "APPROVED" &&
-        !result.application.userId,
+      sellerProfileCreated: nextStatus === "APPROVED",
+      requiresAccountLinking: false,
     });
   } catch (error) {
     console.error("Seller application review failed:", error);
-
     return json(
-      {
-        success: false,
-        message: "Could not update the seller application.",
-      },
+      { success: false, message: "Could not update the seller application." },
       500
     );
   }
