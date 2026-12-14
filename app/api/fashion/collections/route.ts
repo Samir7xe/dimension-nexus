@@ -154,8 +154,7 @@ export async function GET() {
                 name: true,
                 slug: true,
                 type: true,
-                websiteUrl: true,
-                accessUrl: true,
+                fashionAffiliateUrl: true,
                 logo: {
                   select: {
                     fileUrl: true,
@@ -246,7 +245,7 @@ export async function GET() {
               name: product.name,
               slug: product.slug,
               type: product.type,
-              shopUrl: product.websiteUrl || product.accessUrl || null,
+              shopUrl: product.fashionAffiliateUrl || null,
               image: logoUrl,
               imageAlt: product.logo?.altText || product.name,
               gallery: gallery.filter(
