@@ -117,6 +117,7 @@ model User {
   id                 String              @id @default(cuid())
   name               String?
   email              String              @unique
+  googleId           String?             @unique
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
 
@@ -156,7 +157,6 @@ model SellerApplication {
   user            User?                   @relation(fields: [userId], references: [id], onDelete: SetNull)
   reviewedBy      AdminAccount?           @relation("SellerApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
 
-  // Opposite side of SellerProfile.application
   sellerProfile   SellerProfile?
 
   @@index([status, submittedAt])
