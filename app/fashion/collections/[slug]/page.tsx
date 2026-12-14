@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -33,6 +34,22 @@ type ApiResponse = {
   message?: string;
   collections?: FashionCollection[];
 };
+
+function trackFashionShopClick(slug: string) {
+  void fetch(
+    `/api/fashion/products/${encodeURIComponent(slug)}/go`,
+    {
+      method: "POST",
+      credentials: "same-origin",
+      keepalive: true,
+      headers: {
+        "Content-Type": "application/json",
+      },
+    }
+  ).catch(() => {
+    // Analytics failure must never block the Affiliate URL.
+  });
+}
 
 export default function FashionCollectionListingPage() {
   const params = useParams<{ slug: string }>();
@@ -183,6 +200,9 @@ export default function FashionCollectionListingPage() {
                         target="_blank"
                         rel="noopener noreferrer sponsored"
                         className="shop-button"
+                        onClick={() => {
+                          trackFashionShopClick(product.slug);
+                        }}
                       >
                         Go to Shop <span>↗</span>
                       </a>
@@ -516,4 +536,4 @@ export default function FashionCollectionListingPage() {
       `}</style>
     </main>
   );
-                }
+}
