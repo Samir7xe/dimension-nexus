@@ -7,6 +7,10 @@ import { ProductType } from "@/app/generated/prisma/client";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const MAX_GALLERY_IMAGES = 30;
+
+type JsonRecord = Record<string, unknown>;
+
 function json(data: Record<string, unknown>, status = 200) {
   return NextResponse.json(data, {
     status,
@@ -15,7 +19,17 @@ function json(data: Record<string, unknown>, status = 200) {
 }
 
 function clean(value: unknown, max = 2000): string {
-  return typeof value === "string" ? value.trim().slice(0, max) : "";
+  return typeof value === "string"
+    ? value.trim().slice(0, max)
+    : "";
+}
+
+function isObject(value: unknown): value is JsonRecord {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value)
+  );
 }
 
 function isHttpUrl(value: string): boolean {
@@ -84,18 +98,9 @@ function authError(error: "UNAUTHORIZED" | "NOT_APPROVED") {
   return json(
     {
       success: false,
-      message:
-        "Fashion seller access is available only to approved and active sellers.",
+      message: "Fashion seller access is available only to approved and active sellers.",
     },
     403
-  );
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value)
   );
 }
 
@@ -133,7 +138,6 @@ export async function GET() {
         id: true,
         name: true,
         slug: true,
-        shortDescription: true,
         fashionAffiliateUrl: true,
         fashionAvailability: true,
         status: true,
@@ -141,10 +145,49 @@ export async function GET() {
         isVisible: true,
         createdAt: true,
         updatedAt: true,
+        logo: {
+          select: {
+            id: true,
+            fileName: true,
+            altText: true,
+          },
+        },
+        subcategory: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+        fashionCollectionItems: {
+          select: {
+            collection: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+          },
+        },
+        fashionColorImages: {
+          orderBy: [
+            { displayOrder: "asc" },
+            { createdAt: "asc" },
+          ],
+          select: {
+            id: true,
+            colorName: true,
+            displayOrder: true,
+            media: {
+              select: {
+                id: true,
+                fileName: true,
+                altText: true,
+              },
+            },
+          },
+        },
       },
-      orderBy: {
-        createdAt: "desc",
-      },
+      orderBy: { createdAt: "desc" },
     });
 
     return json({
@@ -198,16 +241,11 @@ export async function POST(request: NextRequest) {
 
     const data = body;
 
-    // Seller API accepts Fashion products only.
-    if (
-      data.type !== undefined &&
-      data.type !== "FASHION"
-    ) {
+    if (data.type !== undefined && data.type !== "FASHION") {
       return json(
         {
           success: false,
-          message:
-            "Seller accounts can submit Fashion products only.",
+          message: "Seller accounts can submit Fashion products only.",
         },
         400
       );
@@ -216,9 +254,11 @@ export async function POST(request: NextRequest) {
     const name = clean(data.name, 120);
     const slug = clean(data.slug, 140).toLowerCase();
     const affiliateUrl = clean(data.affiliateUrl, 2000);
-    const shortDescription = clean(data.shortDescription, 2000);
-
+    const mainImageId = clean(data.mainImageId, 100);
+    const collectionId = clean(data.collectionId, 100);
+    const subcategoryId = clean(data.subcategoryId, 100);
     const availability = clean(data.availability, 40);
+    const season = clean(data.season, 40);
 
     if (name.length < 2) {
       return json(
@@ -234,8 +274,7 @@ export async function POST(request: NextRequest) {
       return json(
         {
           success: false,
-          message:
-            "Enter a valid URL slug using lowercase letters, numbers and hyphens.",
+          message: "Enter a valid URL slug using lowercase letters, numbers and hyphens.",
         },
         400
       );
@@ -251,26 +290,131 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (!mainImageId) {
+      return json(
+        {
+          success: false,
+          message: "A Main Product Image is required.",
+        },
+        400
+      );
+    }
+
+    if (!collectionId || !subcategoryId) {
+      return json(
+        {
+          success: false,
+          message: "Select an active Fashion Collection and Category.",
+        },
+        400
+      );
+    }
+
     const allowedAvailability = [
       "AVAILABLE",
       "OUT_OF_STOCK",
       "PRE_ORDER",
     ];
 
-    if (
-      availability &&
-      !allowedAvailability.includes(availability)
-    ) {
+    if (!allowedAvailability.includes(availability)) {
       return json(
         {
           success: false,
-          message: "Invalid Fashion product availability.",
+          message: "Select a valid product availability.",
         },
         400
       );
     }
 
-    const category = await prisma.category.findFirst({
+    const allowedSeasons = [
+      "",
+      "ALL_SEASON",
+      "SPRING",
+      "SUMMER",
+      "AUTUMN",
+      "WINTER",
+      "MONSOON",
+    ];
+
+    if (!allowedSeasons.includes(season)) {
+      return json(
+        {
+          success: false,
+          message: "Select a valid Fashion season.",
+        },
+        400
+      );
+    }
+
+    const rawGallery = Array.isArray(data.galleryImages)
+      ? data.galleryImages
+      : [];
+
+    if (rawGallery.length > MAX_GALLERY_IMAGES) {
+      return json(
+        {
+          success: false,
+          message: `You can add up to ${MAX_GALLERY_IMAGES} additional images.`,
+        },
+        400
+      );
+    }
+
+    const galleryImages: {
+      mediaId: string;
+      colorName: string;
+      displayOrder: number;
+    }[] = [];
+
+    for (let index = 0; index < rawGallery.length; index++) {
+      const item = rawGallery[index];
+
+      if (!isObject(item)) {
+        return json(
+          {
+            success: false,
+            message: "Invalid Fashion gallery image data.",
+          },
+          400
+        );
+      }
+
+      const mediaId = clean(item.mediaId, 100);
+      const colorName = clean(item.colorName, 80) || "Gallery image";
+
+      if (!mediaId) {
+        return json(
+          {
+            success: false,
+            message: "Every gallery image must have a valid Media ID.",
+          },
+          400
+        );
+      }
+
+      galleryImages.push({
+        mediaId,
+        colorName,
+        displayOrder: index,
+      });
+    }
+
+    const allMediaIds = [
+      mainImageId,
+      ...galleryImages.map((item) => item.mediaId),
+    ];
+
+    if (new Set(allMediaIds).size !== allMediaIds.length) {
+      return json(
+        {
+          success: false,
+          message: "The same image cannot be selected more than once.",
+        },
+        400
+      );
+    }
+
+    const fashionCategory = await prisma.category.findFirst({
       where: {
         slug: "fashion",
         isVisible: true,
@@ -278,13 +422,73 @@ export async function POST(request: NextRequest) {
       select: { id: true },
     });
 
-    if (!category) {
+    if (!fashionCategory) {
       return json(
         {
           success: false,
           message: "Fashion Marketplace is not available right now.",
         },
         503
+      );
+    }
+
+    const subcategory = await prisma.subcategory.findFirst({
+      where: {
+        id: subcategoryId,
+        categoryId: fashionCategory.id,
+        isVisible: true,
+      },
+      select: { id: true },
+    });
+
+    if (!subcategory) {
+      return json(
+        {
+          success: false,
+          message: "The selected Fashion Category is not active or valid.",
+        },
+        400
+      );
+    }
+
+    const collection = await prisma.fashionCollection.findFirst({
+      where: {
+        id: collectionId,
+        isActive: true,
+      },
+      select: { id: true },
+    });
+
+    if (!collection) {
+      return json(
+        {
+          success: false,
+          message: "The selected Fashion Collection is not active or valid.",
+        },
+        400
+      );
+    }
+
+    // All submitted images must belong to this Seller.
+    const mediaItems = await prisma.mediaAsset.findMany({
+      where: {
+        id: { in: allMediaIds },
+        folder: `seller:${auth.seller.id}`,
+        mediaType: "IMAGE",
+        storageKey: { not: null },
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (mediaItems.length !== allMediaIds.length) {
+      return json(
+        {
+          success: false,
+          message: "One or more images are invalid or do not belong to your Seller account.",
+        },
+        403
       );
     }
 
@@ -297,57 +501,67 @@ export async function POST(request: NextRequest) {
       return json(
         {
           success: false,
-          message:
-            "This product URL slug is already in use. Choose another slug.",
+          message: "This product URL slug is already in use. Choose another slug.",
         },
         409
       );
     }
 
-    // Auto-publishing is controlled only by Admin settings.
     const autoPublish =
       auth.seller.isVerified &&
       auth.seller.autoPublishFashionProducts;
 
-    const product = await prisma.product.create({
-      data: {
-        name,
-        slug,
-        type: ProductType.FASHION,
+    const product = await prisma.$transaction(async (tx) => {
+      return tx.product.create({
+        data: {
+          name,
+          slug,
+          type: ProductType.FASHION,
+          categoryId: fashionCategory.id,
+          subcategoryId: subcategory.id,
+          logoMediaId: mainImageId,
+          fashionAffiliateUrl: affiliateUrl,
+          fashionAvailability: availability,
+          fashionSeason: season || null,
+          sellerId: auth.seller.id,
 
-        categoryId: category.id,
+          status: autoPublish ? "published" : "PENDING",
+          publishStatus: autoPublish ? "published" : "draft",
+          isVisible: autoPublish,
+          isFeatured: false,
+          isVerified: false,
+          displayOrder: 0,
+          priority: 0,
+          publishedAt: autoPublish ? new Date() : null,
 
-        shortDescription: shortDescription || null,
+          fashionCollectionItems: {
+            create: {
+              collectionId: collection.id,
+              displayOrder: 0,
+            },
+          },
 
-        fashionAffiliateUrl: affiliateUrl,
-        fashionAvailability: availability || null,
-
-        sellerId: auth.seller.id,
-
-        status: autoPublish ? "published" : "PENDING",
-        publishStatus: autoPublish ? "published" : "draft",
-
-        isVisible: autoPublish,
-        isFeatured: false,
-        isVerified: false,
-
-        displayOrder: 0,
-        priority: 0,
-
-        publishedAt: autoPublish ? new Date() : null,
-      },
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        type: true,
-        fashionAffiliateUrl: true,
-        fashionAvailability: true,
-        status: true,
-        publishStatus: true,
-        isVisible: true,
-        createdAt: true,
-      },
+          fashionColorImages: {
+            create: galleryImages.map((image) => ({
+              mediaId: image.mediaId,
+              colorName: image.colorName,
+              displayOrder: image.displayOrder,
+            })),
+          },
+        },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          type: true,
+          fashionAvailability: true,
+          fashionSeason: true,
+          status: true,
+          publishStatus: true,
+          isVisible: true,
+          createdAt: true,
+        },
+      });
     });
 
     return json(
@@ -366,8 +580,7 @@ export async function POST(request: NextRequest) {
     return json(
       {
         success: false,
-        message:
-          "Could not submit your Fashion product. Please try again.",
+        message: "Could not submit your Fashion product. Please try again.",
       },
       500
     );
