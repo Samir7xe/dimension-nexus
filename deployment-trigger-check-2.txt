@@ -1,0 +1,14 @@
+DIMENSION NEXUS - DEPLOYMENT TRIGGER TEST 2
+
+This file is created to test GitHub to Vercel automatic deployment.
+
+Project: Dimension Nexus
+Repository: Samir7xe/dimension-nexus
+
+Test Date: 14 December 2026
+
+Purpose:
+Verify whether a new GitHub commit automatically triggers
+a new Vercel production deployment.
+
+Status: Deployment Trigger Test
