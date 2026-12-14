@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
@@ -23,10 +24,25 @@ function jsonError(message: string, status = 400) {
   );
 }
 
+const publicSellerFilter = {
+  OR: [
+    { sellerId: null },
+    {
+      seller: {
+        is: {
+          status: "APPROVED" as const,
+          isActive: true,
+        },
+      },
+    },
+  ],
+};
+
 /**
  * GET /api/products/[slug]/alternatives
  *
- * Returns published and visible alternative products.
+ * Returns published and visible alternative products
+ * from approved and active sellers only.
  */
 export async function GET(
   _request: NextRequest,
@@ -48,6 +64,7 @@ export async function GET(
         slug,
         publishStatus: "published",
         isVisible: true,
+        ...publicSellerFilter,
       },
       select: {
         id: true,
@@ -64,8 +81,11 @@ export async function GET(
       where: {
         sourceProductId: product.id,
         targetProduct: {
-          publishStatus: "published",
-          isVisible: true,
+          is: {
+            publishStatus: "published",
+            isVisible: true,
+            ...publicSellerFilter,
+          },
         },
       },
       select: {
