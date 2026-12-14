@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
+import { SellerStatus as PrismaSellerStatus } from "@/app/generated/prisma/client";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,10 +26,7 @@ const SELLER_STATUSES = [
 
 type SellerStatus = (typeof SELLER_STATUSES)[number];
 
-function json(
-  data: Record<string, unknown>,
-  status = 200
-) {
+function json(data: Record<string, unknown>, status = 200) {
   return NextResponse.json(data, {
     status,
     headers: {
@@ -37,29 +35,18 @@ function json(
   });
 }
 
-function cleanText(
-  value: unknown,
-  maxLength = 100
-): string {
+function cleanText(value: unknown, maxLength = 100): string {
   return typeof value === "string"
     ? value.trim().slice(0, maxLength)
     : "";
 }
 
-function isSellerAction(
-  value: string
-): value is SellerAction {
-  return SELLER_ACTIONS.includes(
-    value as SellerAction
-  );
+function isSellerAction(value: string): value is SellerAction {
+  return SELLER_ACTIONS.includes(value as SellerAction);
 }
 
-function isSellerStatus(
-  value: string
-): value is SellerStatus {
-  return SELLER_STATUSES.includes(
-    value as SellerStatus
-  );
+function isSellerStatus(value: string): value is SellerStatus {
+  return SELLER_STATUSES.includes(value as SellerStatus);
 }
 
 function unauthorized() {
@@ -116,33 +103,23 @@ export async function GET(request: NextRequest) {
 
   const params = request.nextUrl.searchParams;
 
-  const search = cleanText(
-    params.get("search"),
-    100
-  );
+  const search = cleanText(params.get("search"), 100);
 
   const requestedStatus = cleanText(
     params.get("status"),
     30
   ).toUpperCase();
 
-  const pageValue = Number(
-    params.get("page") || 1
-  );
-
-  const limitValue = Number(
-    params.get("limit") || 20
-  );
+  const pageValue = Number(params.get("page") || 1);
+  const limitValue = Number(params.get("limit") || 20);
 
   const page =
-    Number.isInteger(pageValue) &&
-    pageValue > 0
+    Number.isInteger(pageValue) && pageValue > 0
       ? Math.min(pageValue, 100000)
       : 1;
 
   const limit =
-    Number.isInteger(limitValue) &&
-    limitValue > 0
+    Number.isInteger(limitValue) && limitValue > 0
       ? Math.min(limitValue, 100)
       : 20;
 
@@ -150,14 +127,14 @@ export async function GET(request: NextRequest) {
     requestedStatus &&
     !isSellerStatus(requestedStatus)
   ) {
-    return invalidRequest(
-      "Invalid seller status."
-    );
+    return invalidRequest("Invalid seller status.");
   }
 
-  const status = requestedStatus
-    ? requestedStatus
-    : undefined;
+  // Prisma requires its generated SellerStatus enum, not a plain string.
+  const status: PrismaSellerStatus | undefined =
+    requestedStatus
+      ? (requestedStatus as PrismaSellerStatus)
+      : undefined;
 
   const where = {
     ...(status ? { status } : {}),
@@ -243,32 +220,22 @@ export async function GET(request: NextRequest) {
         take: limit,
       }),
 
+      prisma.sellerProfile.count({ where }),
+
       prisma.sellerProfile.count({
-        where,
+        where: { status: "PENDING" },
       }),
 
       prisma.sellerProfile.count({
-        where: {
-          status: "PENDING",
-        },
+        where: { status: "APPROVED" },
       }),
 
       prisma.sellerProfile.count({
-        where: {
-          status: "APPROVED",
-        },
+        where: { status: "REJECTED" },
       }),
 
       prisma.sellerProfile.count({
-        where: {
-          status: "REJECTED",
-        },
-      }),
-
-      prisma.sellerProfile.count({
-        where: {
-          status: "SUSPENDED",
-        },
+        where: { status: "SUSPENDED" },
       }),
     ]);
 
@@ -280,16 +247,11 @@ export async function GET(request: NextRequest) {
         limit,
         total,
         totalPages: Math.ceil(total / limit),
-        hasNextPage:
-          page < Math.ceil(total / limit),
+        hasNextPage: page < Math.ceil(total / limit),
         hasPreviousPage: page > 1,
       },
       stats: {
-        total:
-          pending +
-          approved +
-          rejected +
-          suspended,
+        total: pending + approved + rejected + suspended,
         pending,
         approved,
         rejected,
@@ -297,10 +259,7 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    console.error(
-      "Admin seller list failed:",
-      error
-    );
+    console.error("Admin seller list failed:", error);
 
     return json(
       {
@@ -324,9 +283,7 @@ export async function PATCH(request: NextRequest) {
   try {
     body = await request.json();
   } catch {
-    return invalidRequest(
-      "Invalid JSON request."
-    );
+    return invalidRequest("Invalid JSON request.");
   }
 
   if (
@@ -334,38 +291,25 @@ export async function PATCH(request: NextRequest) {
     typeof body !== "object" ||
     Array.isArray(body)
   ) {
-    return invalidRequest(
-      "Invalid seller data."
-    );
+    return invalidRequest("Invalid seller data.");
   }
 
   const record = body as Record<string, unknown>;
 
-  const sellerId = cleanText(
-    record.sellerId,
-    100
-  );
-
+  const sellerId = cleanText(record.sellerId, 100);
   const requestedAction = cleanText(
     record.action,
     30
   ).toUpperCase();
 
-  const reason = cleanText(
-    record.reason,
-    1000
-  );
+  const reason = cleanText(record.reason, 1000);
 
   if (!sellerId) {
-    return invalidRequest(
-      "Seller ID is required."
-    );
+    return invalidRequest("Seller ID is required.");
   }
 
   if (!isSellerAction(requestedAction)) {
-    return invalidRequest(
-      "Invalid seller action."
-    );
+    return invalidRequest("Invalid seller action.");
   }
 
   const action: SellerAction = requestedAction;
@@ -380,196 +324,184 @@ export async function PATCH(request: NextRequest) {
   }
 
   try {
-    const result = await prisma.$transaction(
-      async (tx) => {
-        const seller =
-          await tx.sellerProfile.findUnique({
-            where: {
-              id: sellerId,
-            },
-            select: {
-              id: true,
-              status: true,
-              isActive: true,
-              isVerified: true,
-              autoPublishFashionProducts: true,
-            },
-          });
+    const result = await prisma.$transaction(async (tx) => {
+      const seller = await tx.sellerProfile.findUnique({
+        where: {
+          id: sellerId,
+        },
+        select: {
+          id: true,
+          status: true,
+          isActive: true,
+          isVerified: true,
+          autoPublishFashionProducts: true,
+        },
+      });
 
-        if (!seller) {
-          return {
-            error: "Seller account not found.",
-            status: 404,
-          } as const;
-        }
+      if (!seller) {
+        return {
+          error: "Seller account not found.",
+          status: 404,
+        } as const;
+      }
 
-        if (action === "SET_AUTO_PUBLISH") {
-          const enabled =
-            record.enabled as boolean;
-
-          if (
-            enabled &&
-            (
-              seller.status !== "APPROVED" ||
-              !seller.isActive ||
-              !seller.isVerified
-            )
-          ) {
-            return {
-              error:
-                "Auto-Publish can only be enabled for an active, approved and verified seller.",
-              status: 409,
-            } as const;
-          }
-
-          const updatedSeller =
-            await tx.sellerProfile.update({
-              where: {
-                id: sellerId,
-              },
-              data: {
-                autoPublishFashionProducts:
-                  enabled,
-              },
-              include: sellerUpdateInclude(),
-            });
-
-          return {
-            seller: updatedSeller,
-            message: enabled
-              ? "Fashion Auto-Publish enabled."
-              : "Fashion Auto-Publish disabled.",
-          } as const;
-        }
+      if (action === "SET_AUTO_PUBLISH") {
+        const enabled = record.enabled as boolean;
 
         if (
-          action === "SUSPEND" &&
-          seller.status !== "APPROVED"
+          enabled &&
+          (
+            seller.status !== "APPROVED" ||
+            !seller.isActive ||
+            !seller.isVerified
+          )
         ) {
           return {
             error:
-              "Only approved sellers can be suspended.",
+              "Auto-Publish can only be enabled for an active, approved and verified seller.",
             status: 409,
           } as const;
         }
-
-        if (
-          action === "ACTIVATE" &&
-          seller.status !== "SUSPENDED"
-        ) {
-          return {
-            error:
-              "Only suspended sellers can be activated.",
-            status: 409,
-          } as const;
-        }
-
-        if (
-          action === "VERIFY" ||
-          action === "UNVERIFY"
-        ) {
-          const newVerified =
-            action === "VERIFY";
-
-          if (
-            newVerified &&
-            (
-              seller.status !== "APPROVED" ||
-              !seller.isActive
-            )
-          ) {
-            return {
-              error:
-                "Only active and approved sellers can be verified.",
-              status: 409,
-            } as const;
-          }
-
-          if (
-            seller.isVerified === newVerified
-          ) {
-            return {
-              seller: await tx.sellerProfile.findUniqueOrThrow({
-                where: {
-                  id: sellerId,
-                },
-                include: sellerUpdateInclude(),
-              }),
-              message: newVerified
-                ? "Seller is already verified."
-                : "Seller is already unverified.",
-            } as const;
-          }
-
-          const updatedSeller =
-            await tx.sellerProfile.update({
-              where: {
-                id: sellerId,
-              },
-              data: {
-                isVerified: newVerified,
-                ...(newVerified === false
-                  ? {
-                      autoPublishFashionProducts:
-                        false,
-                    }
-                  : {}),
-              },
-              include: sellerUpdateInclude(),
-            });
-
-          await tx.sellerVerificationLog.create({
-            data: {
-              sellerId,
-              adminEmail: session.email,
-              previousVerified:
-                seller.isVerified,
-              newVerified,
-              reason: reason || null,
-            },
-          });
-
-          return {
-            seller: updatedSeller,
-            message: newVerified
-              ? "Seller verified successfully."
-              : "Seller verification removed and Auto-Publish disabled.",
-          } as const;
-        }
-
-        const data =
-          action === "SUSPEND"
-            ? {
-                status: "SUSPENDED" as const,
-                isActive: false,
-                suspendedAt: new Date(),
-                autoPublishFashionProducts: false,
-              }
-            : {
-                status: "APPROVED" as const,
-                isActive: true,
-                suspendedAt: null,
-                autoPublishFashionProducts: false,
-              };
 
         const updatedSeller =
           await tx.sellerProfile.update({
             where: {
               id: sellerId,
             },
-            data,
+            data: {
+              autoPublishFashionProducts: enabled,
+            },
             include: sellerUpdateInclude(),
           });
 
         return {
           seller: updatedSeller,
-          message:
-            action === "SUSPEND"
-              ? "Seller account suspended and Auto-Publish disabled."
-              : "Seller account activated. Auto-Publish remains disabled.",
+          message: enabled
+            ? "Fashion Auto-Publish enabled."
+            : "Fashion Auto-Publish disabled.",
         } as const;
       }
-    );
+
+      if (
+        action === "SUSPEND" &&
+        seller.status !== "APPROVED"
+      ) {
+        return {
+          error: "Only approved sellers can be suspended.",
+          status: 409,
+        } as const;
+      }
+
+      if (
+        action === "ACTIVATE" &&
+        seller.status !== "SUSPENDED"
+      ) {
+        return {
+          error: "Only suspended sellers can be activated.",
+          status: 409,
+        } as const;
+      }
+
+      if (
+        action === "VERIFY" ||
+        action === "UNVERIFY"
+      ) {
+        const newVerified = action === "VERIFY";
+
+        if (
+          newVerified &&
+          (
+            seller.status !== "APPROVED" ||
+            !seller.isActive
+          )
+        ) {
+          return {
+            error:
+              "Only active and approved sellers can be verified.",
+            status: 409,
+          } as const;
+        }
+
+        if (seller.isVerified === newVerified) {
+          return {
+            seller: await tx.sellerProfile.findUniqueOrThrow({
+              where: {
+                id: sellerId,
+              },
+              include: sellerUpdateInclude(),
+            }),
+            message: newVerified
+              ? "Seller is already verified."
+              : "Seller is already unverified.",
+          } as const;
+        }
+
+        const updatedSeller =
+          await tx.sellerProfile.update({
+            where: {
+              id: sellerId,
+            },
+            data: {
+              isVerified: newVerified,
+              ...(newVerified === false
+                ? {
+                    autoPublishFashionProducts: false,
+                  }
+                : {}),
+            },
+            include: sellerUpdateInclude(),
+          });
+
+        await tx.sellerVerificationLog.create({
+          data: {
+            sellerId,
+            adminEmail: session.email,
+            previousVerified: seller.isVerified,
+            newVerified,
+            reason: reason || null,
+          },
+        });
+
+        return {
+          seller: updatedSeller,
+          message: newVerified
+            ? "Seller verified successfully."
+            : "Seller verification removed and Auto-Publish disabled.",
+        } as const;
+      }
+
+      const data =
+        action === "SUSPEND"
+          ? {
+              status: "SUSPENDED" as const,
+              isActive: false,
+              suspendedAt: new Date(),
+              autoPublishFashionProducts: false,
+            }
+          : {
+              status: "APPROVED" as const,
+              isActive: true,
+              suspendedAt: null,
+              autoPublishFashionProducts: false,
+            };
+
+      const updatedSeller =
+        await tx.sellerProfile.update({
+          where: {
+            id: sellerId,
+          },
+          data,
+          include: sellerUpdateInclude(),
+        });
+
+      return {
+        seller: updatedSeller,
+        message:
+          action === "SUSPEND"
+            ? "Seller account suspended and Auto-Publish disabled."
+            : "Seller account activated. Auto-Publish remains disabled.",
+      } as const;
+    });
 
     if ("error" in result) {
       return json(
@@ -587,10 +519,7 @@ export async function PATCH(request: NextRequest) {
       seller: result.seller,
     });
   } catch (error) {
-    console.error(
-      "Admin seller update failed:",
-      error
-    );
+    console.error("Admin seller update failed:", error);
 
     return json(
       {
