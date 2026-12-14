@@ -1,3 +1,4 @@
+
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSellerSession } from "@/lib/seller-auth";
@@ -5,205 +6,244 @@ import { getSellerSession } from "@/lib/seller-auth";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function json(data: Record<string, unknown>, status = 200) {
-  return NextResponse.json(data, {
-    status,
-    headers: {
-      "Cache-Control": "no-store, max-age=0",
-    },
+type EventRecord = {
+  productId: string;
+  createdAt: Date;
+};
+
+type ProductRecord = {
+  id: string;
+  name?: string | null;
+  title?: string | null;
+  status?: string | null;
+  createdAt?: Date;
+};
+
+const DAY = 24 * 60 * 60 * 1000;
+
+async function getApprovedSeller() {
+  const session = await getSellerSession();
+
+  if (!session) {
+    return null;
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { email: session.email },
+    include: { seller: true },
   });
+
+  if (
+    !user ||
+    !user.googleId ||
+    user.googleId !== session.googleId ||
+    user.email.toLowerCase() !== session.email.toLowerCase()
+  ) {
+    return null;
+  }
+
+  const seller = user.seller;
+
+  if (
+    !seller ||
+    seller.status !== "APPROVED" ||
+    !seller.isActive
+  ) {
+    return null;
+  }
+
+  return seller;
+}
+
+function getDelegate(name: string): any {
+  return (prisma as any)[name] ?? null;
+}
+
+async function getEvents(
+  delegateNames: string[],
+  productIds: string[],
+  since?: Date,
+): Promise<EventRecord[]> {
+  if (!productIds.length) return [];
+
+  for (const name of delegateNames) {
+    const delegate = getDelegate(name);
+
+    if (!delegate?.findMany) continue;
+
+    try {
+      return await delegate.findMany({
+        where: {
+          productId: { in: productIds },
+          ...(since ? { createdAt: { gte: since } } : {}),
+        },
+        select: {
+          productId: true,
+          createdAt: true,
+        },
+      });
+    } catch {
+      continue;
+    }
+  }
+
+  return [];
+}
+
+function countByProduct(events: EventRecord[]) {
+  const counts: Record<string, number> = {};
+
+  for (const event of events) {
+    counts[event.productId] = (counts[event.productId] ?? 0) + 1;
+  }
+
+  return counts;
 }
 
 export async function GET() {
   try {
-    const session = await getSellerSession();
+    const seller = await getApprovedSeller();
 
-    if (!session) {
-      return json(
-        {
-          success: false,
-          message: "Please sign in to view your analytics.",
-        },
-        401
+    if (!seller) {
+      return NextResponse.json(
+        { success: false, message: "Unauthorized seller access." },
+        { status: 401 },
       );
     }
 
-    const user = await prisma.user.findUnique({
-      where: {
-        id: session.userId,
-      },
+    const productDelegate = getDelegate("product");
+
+    if (!productDelegate?.findMany) {
+      return NextResponse.json(
+        { success: false, message: "Product service is unavailable." },
+        { status: 500 },
+      );
+    }
+
+    const products: ProductRecord[] = await productDelegate.findMany({
+      where: { sellerId: seller.id },
       select: {
         id: true,
-        email: true,
-        googleId: true,
-        sellerProfile: {
-          select: {
-            id: true,
-            status: true,
-            isActive: true,
-          },
-        },
+        name: true,
+        status: true,
+        createdAt: true,
       },
+      orderBy: { createdAt: "desc" },
     });
 
-    if (
-      !user ||
-      !user.googleId ||
-      user.googleId !== session.googleId ||
-      user.email.toLowerCase() !== session.email.toLowerCase()
-    ) {
-      return json(
-        {
-          success: false,
-          message: "Your seller session is no longer valid.",
-        },
-        401
-      );
-    }
-
-    const seller = user.sellerProfile;
-
-    if (
-      !seller ||
-      seller.status !== "APPROVED" ||
-      !seller.isActive
-    ) {
-      return json(
-        {
-          success: false,
-          message: "An active approved seller account is required.",
-        },
-        403
-      );
-    }
-
-    const productWhere = {
-      sellerId: seller.id,
-      type: "FASHION" as const,
-    };
+    const productIds = products.map((product) => product.id);
+    const thirtyDaysAgo = new Date(Date.now() - 30 * DAY);
+    const sevenDaysAgo = new Date(Date.now() - 7 * DAY);
 
     const [
-      totalProducts,
-      publishedProducts,
-      pendingProducts,
-      draftProducts,
-      archivedProducts,
-      totalViews,
-      totalLikes,
-      totalShopClicks,
-      recentProducts,
+      allViews,
+      recentViews,
+      allLikes,
+      allClicks,
+      recentClicks,
     ] = await Promise.all([
-      prisma.product.count({
-        where: productWhere,
-      }),
-
-      prisma.product.count({
-        where: {
-          ...productWhere,
-          publishStatus: "published",
-          isVisible: true,
-        },
-      }),
-
-      prisma.product.count({
-        where: {
-          ...productWhere,
-          status: "PENDING",
-        },
-      }),
-
-      prisma.product.count({
-        where: {
-          ...productWhere,
-          publishStatus: "draft",
-        },
-      }),
-
-      prisma.product.count({
-        where: {
-          ...productWhere,
-          publishStatus: "archived",
-        },
-      }),
-
-      prisma.productView.count({
-        where: {
-          product: productWhere,
-        },
-      }),
-
-      prisma.fashionProductLike.count({
-        where: {
-          product: productWhere,
-        },
-      }),
-
-      prisma.fashionGoClick.count({
-        where: {
-          product: productWhere,
-        },
-      }),
-
-      prisma.product.findMany({
-        where: productWhere,
-        select: {
-          id: true,
-          name: true,
-          slug: true,
-          status: true,
-          publishStatus: true,
-          isVisible: true,
-          createdAt: true,
-          _count: {
-            select: {
-              views: true,
-              fashionLikes: true,
-              fashionGoClicks: true,
-            },
-          },
-        },
-        orderBy: {
-          createdAt: "desc",
-        },
-        take: 10,
-      }),
+      getEvents(
+        ["fashionProductView", "productView"],
+        productIds,
+      ),
+      getEvents(
+        ["fashionProductView", "productView"],
+        productIds,
+        thirtyDaysAgo,
+      ),
+      getEvents(
+        ["fashionProductLike", "fashionLike"],
+        productIds,
+      ),
+      getEvents(
+        ["fashionGoClick", "fashionProductClick"],
+        productIds,
+      ),
+      getEvents(
+        ["fashionGoClick", "fashionProductClick"],
+        productIds,
+        thirtyDaysAgo,
+      ),
     ]);
 
-    return json({
+    const viewCounts = countByProduct(allViews);
+    const likeCounts = countByProduct(allLikes);
+    const clickCounts = countByProduct(allClicks);
+    const recentViewCounts = countByProduct(recentViews);
+    const recentClickCounts = countByProduct(recentClicks);
+
+    const productPerformance = products.map((product) => ({
+      productId: product.id,
+      name: product.name ?? product.title ?? "Untitled Product",
+      status: product.status ?? "UNKNOWN",
+      views: viewCounts[product.id] ?? 0,
+      likes: likeCounts[product.id] ?? 0,
+      goClicks: clickCounts[product.id] ?? 0,
+      viewsLast30Days: recentViewCounts[product.id] ?? 0,
+      goClicksLast30Days: recentClickCounts[product.id] ?? 0,
+      createdAt: product.createdAt ?? null,
+    }));
+
+    const popularProducts = [...productPerformance]
+      .sort(
+        (a, b) =>
+          b.goClicks - a.goClicks ||
+          b.views - a.views ||
+          b.likes - a.likes,
+      )
+      .slice(0, 10);
+
+    const recentPerformance = productPerformance
+      .filter(
+        (product) =>
+          product.viewsLast30Days > 0 ||
+          product.goClicksLast30Days > 0,
+      )
+      .sort(
+        (a, b) =>
+          b.goClicksLast30Days - a.goClicksLast30Days ||
+          b.viewsLast30Days - a.viewsLast30Days,
+      )
+      .slice(0, 10);
+
+    const statusCounts = {
+      total: products.length,
+      pending: products.filter(
+        (p) => p.status === "PENDING",
+      ).length,
+      published: products.filter(
+        (p) => p.status === "PUBLISHED",
+      ).length,
+      declined: products.filter(
+        (p) => p.status === "DECLINED",
+      ).length,
+    };
+
+    return NextResponse.json({
       success: true,
-      analytics: {
-        totalProducts,
-        publishedProducts,
-        pendingProducts,
-        draftProducts,
-        archivedProducts,
-        totalViews,
-        totalLikes,
-        totalShopClicks,
-      },
-      recentProducts: recentProducts.map((product) => ({
-        id: product.id,
-        name: product.name,
-        slug: product.slug,
-        status: product.status,
-        publishStatus: product.publishStatus,
-        isVisible: product.isVisible,
-        createdAt: product.createdAt,
-        views: product._count.views,
-        likes: product._count.fashionLikes,
-        shopClicks: product._count.fashionGoClicks,
-      })),
       generatedAt: new Date().toISOString(),
+      period: "30 days",
+      summary: {
+        products: statusCounts,
+        totalViews: allViews.length,
+        totalLikes: allLikes.length,
+        totalGoClicks: allClicks.length,
+        viewsLast30Days: recentViews.length,
+        goClicksLast30Days: recentClicks.length,
+      },
+      popularProducts,
+      recentPerformance,
+      products: productPerformance,
     });
   } catch (error) {
-    console.error("Seller Fashion analytics failed:", error);
+    console.error("Seller fashion analytics error:", error);
 
-    return json(
+    return NextResponse.json(
       {
         success: false,
-        message: "Could not load Fashion analytics. Please try again.",
+        message: "Unable to load fashion analytics.",
       },
-      500
+      { status: 500 },
     );
   }
-          }
+}
