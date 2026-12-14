@@ -256,27 +256,6 @@ export default function FashionManagementPage() {
     }
   }
 
-  async function saveProductAssignments(collection: FashionCollection) {
-    setSaving(true);
-    setError("");
-    setNotice("");
-
-    try {
-      await requestApi("PATCH", {
-        action: "assign-products",
-        id: collection.id,
-        productIds: selectedProducts,
-      });
-
-      showMessage("Collection-এর Product তালিকা আপডেট হয়েছে।");
-      await loadData();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Product assignment হয়নি।");
-    } finally {
-      setSaving(false);
-    }
-  }
-
   async function reorderCollections(index: number, direction: -1 | 1) {
     const next = [...collections];
     const target = index + direction;
@@ -398,6 +377,34 @@ export default function FashionManagementPage() {
             Create collections, organize Fashion products and control their
             public marketplace order.
           </p>
+
+          <Link
+            href="/creator-room-7f3c/information/fashion/color-gallery"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              flexWrap: "wrap",
+              marginTop: 20,
+              padding: "16px",
+              borderRadius: 12,
+              border: "1px solid #0e7490",
+              background: "#082f49",
+              color: "#cffafe",
+              textDecoration: "none",
+            }}
+          >
+            <span>
+              <strong style={{ display: "block", fontSize: 16 }}>
+                Fashion Color Gallery
+              </strong>
+              <small style={{ color: "#a5f3fc" }}>
+                Product-এর অতিরিক্ত ছবি যোগ ও সাজান
+              </small>
+            </span>
+            <strong>Manage Gallery →</strong>
+          </Link>
 
           <div
             style={{
