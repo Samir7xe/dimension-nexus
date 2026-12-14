@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
@@ -10,6 +11,7 @@ const SELLER_ACTIONS = [
   "ACTIVATE",
   "VERIFY",
   "UNVERIFY",
+  "SET_AUTO_PUBLISH",
 ] as const;
 
 type SellerAction = (typeof SELLER_ACTIONS)[number];
@@ -239,6 +241,19 @@ export async function PATCH(request: NextRequest) {
 
   const action: SellerAction = requestedAction;
 
+  if (
+    action === "SET_AUTO_PUBLISH" &&
+    typeof record.enabled !== "boolean"
+  ) {
+    return json(
+      {
+        success: false,
+        message: "A valid Auto-Publish setting is required.",
+      },
+      400
+    );
+  }
+
   try {
     const result = await prisma.$transaction(async (tx) => {
       const seller = await tx.sellerProfile.findUnique({
@@ -248,6 +263,7 @@ export async function PATCH(request: NextRequest) {
           status: true,
           isActive: true,
           isVerified: true,
+          autoPublishFashionProducts: true,
         },
       });
 
@@ -255,6 +271,53 @@ export async function PATCH(request: NextRequest) {
         return {
           error: "Seller account not found.",
           status: 404,
+        } as const;
+      }
+
+      if (action === "SET_AUTO_PUBLISH") {
+        const enabled = record.enabled as boolean;
+
+        if (
+          enabled &&
+          (
+            seller.status !== "APPROVED" ||
+            !seller.isActive ||
+            !seller.isVerified
+          )
+        ) {
+          return {
+            error:
+              "Auto-Publish can only be enabled for an active, approved and verified seller.",
+            status: 409,
+          } as const;
+        }
+
+        const updatedSeller = await tx.sellerProfile.update({
+          where: { id: sellerId },
+          data: {
+            autoPublishFashionProducts: enabled,
+          },
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+              },
+            },
+            _count: {
+              select: {
+                products: true,
+              },
+            },
+          },
+        });
+
+        return {
+          seller: updatedSeller,
+          message: enabled
+            ? "Fashion Auto-Publish enabled."
+            : "Fashion Auto-Publish disabled.",
         } as const;
       }
 
@@ -277,7 +340,12 @@ export async function PATCH(request: NextRequest) {
 
         const updatedSeller = await tx.sellerProfile.update({
           where: { id: sellerId },
-          data: { isVerified: newVerified },
+          data: {
+            isVerified: newVerified,
+            ...(newVerified === false
+              ? { autoPublishFashionProducts: false }
+              : {}),
+          },
           include: {
             user: {
               select: {
@@ -313,7 +381,7 @@ export async function PATCH(request: NextRequest) {
               ? "Seller is already verified."
               : "Seller verified successfully."
             : seller.isVerified
-              ? "Seller verification removed."
+              ? "Seller verification removed and Auto-Publish disabled."
               : "Seller is already unverified.",
         } as const;
       }
@@ -324,11 +392,13 @@ export async function PATCH(request: NextRequest) {
               status: "SUSPENDED" as const,
               isActive: false,
               suspendedAt: new Date(),
+              autoPublishFashionProducts: false,
             }
           : {
               status: "APPROVED" as const,
               isActive: true,
               suspendedAt: null,
+              autoPublishFashionProducts: false,
             };
 
       const updatedSeller = await tx.sellerProfile.update({
@@ -354,8 +424,8 @@ export async function PATCH(request: NextRequest) {
         seller: updatedSeller,
         message:
           action === "SUSPEND"
-            ? "Seller account suspended."
-            : "Seller account activated.",
+            ? "Seller account suspended and Auto-Publish disabled."
+            : "Seller account activated. Auto-Publish remains disabled.",
       } as const;
     });
 
