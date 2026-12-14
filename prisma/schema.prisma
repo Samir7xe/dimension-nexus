@@ -220,6 +220,10 @@ model Product {
   configuration       Json?
   websiteUrl          String?
   accessUrl           String?
+
+  // Fashion affiliate seller URL — separate from generic marketplace URLs.
+  fashionAffiliateUrl String?
+
   packageName         String?
   developerName       String?
   developerUrl        String?
@@ -259,7 +263,6 @@ model Product {
   alternativesFrom    ProductAlternative[]  @relation("AlternativeSource")
   alternativesTo      ProductAlternative[]  @relation("AlternativeTarget")
 
-  // Phase 2: Fashion Marketplace relations
   fashionCollectionItems FashionCollectionProduct[]
   fashionLikes           FashionProductLike[]
   fashionColorImages     FashionProductColorImage[]
@@ -327,7 +330,6 @@ model MediaAsset {
   productLinks    ProductMedia[]
   uploadedBy      AdminAccount?  @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
 
-  // Phase 2: Fashion color images
   fashionColorImages FashionProductColorImage[]
 
   @@index([mediaType])
@@ -519,10 +521,6 @@ model ProductUpdateSubscription {
   @@index([email])
 }
 
-// ======================================================
-// PHASE 2 — FASHION MARKETPLACE
-// ======================================================
-
 model FashionCollection {
   id          String   @id @default(cuid())
   name        String
@@ -580,7 +578,6 @@ model FashionProductLike {
 
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
 
-  // One visitor can like a product only once.
   @@unique([productId, visitorId])
   @@index([productId, createdAt])
   @@index([visitorId, createdAt])
@@ -601,10 +598,6 @@ model FashionGoClick {
   @@index([productId, createdAt])
   @@index([visitorId, createdAt])
 }
-
-// ======================================================
-// EXISTING PLATFORM MODELS
-// ======================================================
 
 model Announcement {
   id              String             @id @default(cuid())
