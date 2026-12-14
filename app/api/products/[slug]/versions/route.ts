@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
@@ -66,6 +67,17 @@ export async function GET(
         slug,
         publishStatus: "published",
         isVisible: true,
+        OR: [
+          { sellerId: null },
+          {
+            seller: {
+              is: {
+                status: "APPROVED",
+                isActive: true,
+              },
+            },
+          },
+        ],
       },
       select: {
         id: true,
