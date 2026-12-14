@@ -19,6 +19,7 @@ function clean(value: unknown, max: number): string {
 
 function safeUrl(value: string): string | null {
   if (!value) return null;
+
   try {
     const url = new URL(value);
     if (!["http:", "https:"].includes(url.protocol)) return null;
@@ -32,7 +33,10 @@ export async function POST(request: NextRequest) {
   const session = await getSellerSession();
 
   if (!session) {
-    return json({ success: false, message: "Please sign in with Google first." }, 401);
+    return json({
+      success: false,
+      message: "Please sign in with Google or Facebook first.",
+    }, 401);
   }
 
   let body: unknown;
@@ -50,7 +54,10 @@ export async function POST(request: NextRequest) {
   const data = body as Record<string, unknown>;
 
   if (clean(data.website, 300)) {
-    return json({ success: true, message: "Your application has been received." }, 201);
+    return json({
+      success: true,
+      message: "Your application has been received.",
+    }, 201);
   }
 
   const applicantName = clean(data.applicantName, 100);
@@ -66,22 +73,31 @@ export async function POST(request: NextRequest) {
   const country = clean(data.country, 100) || "India";
 
   if (applicantName.length < 2 || businessName.length < 2) {
-    return json({ success: false, message: "Applicant name and business name must contain at least 2 characters." }, 400);
+    return json({
+      success: false,
+      message: "Applicant name and business name must contain at least 2 characters.",
+    }, 400);
   }
 
   if (
     !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
     email !== session.email.toLowerCase()
   ) {
-    return json({ success: false, message: "Application email must match your verified Google account." }, 400);
+    return json({
+      success: false,
+      message: "Application email must match your verified account email.",
+    }, 400);
   }
 
   if (phone.length < 7) {
-    return json({ success: false, message: "Enter a valid phone number." }, 400);
+    return json({ success: false, message: "Enter a valid business contact phone number." }, 400);
   }
 
   if (description.length < 30) {
-    return json({ success: false, message: "Business description must contain at least 30 characters." }, 400);
+    return json({
+      success: false,
+      message: "Business description must contain at least 30 characters.",
+    }, 400);
   }
 
   const websiteUrl = websiteInput ? safeUrl(websiteInput) : null;
@@ -115,16 +131,29 @@ export async function POST(request: NextRequest) {
   try {
     const user = await prisma.user.findUnique({
       where: { id: session.userId },
-      select: { id: true, email: true, googleId: true },
+      select: {
+        id: true,
+        email: true,
+        googleId: true,
+        facebookId: true,
+      },
     });
+
+    const linkedProviderId =
+      session.provider === "facebook"
+        ? user?.facebookId
+        : user?.googleId;
 
     if (
       !user ||
-      !user.googleId ||
-      user.googleId !== session.googleId ||
+      !linkedProviderId ||
+      linkedProviderId !== session.providerId ||
       user.email.toLowerCase() !== session.email.toLowerCase()
     ) {
-      return json({ success: false, message: "Your Google session is invalid. Please sign in again." }, 401);
+      return json({
+        success: false,
+        message: "Your login session is invalid. Please sign in again.",
+      }, 401);
     }
 
     const profile = await prisma.sellerProfile.findUnique({
@@ -133,7 +162,10 @@ export async function POST(request: NextRequest) {
     });
 
     if (profile?.status === "APPROVED") {
-      return json({ success: false, message: "Your seller account is already approved." }, 409);
+      return json({
+        success: false,
+        message: "Your seller account is already approved.",
+      }, 409);
     }
 
     const existing = await prisma.sellerApplication.findFirst({
@@ -187,6 +219,10 @@ export async function POST(request: NextRequest) {
     }, 201);
   } catch (error) {
     console.error("Seller application submission failed:", error);
-    return json({ success: false, message: "Could not submit your application. Please try again." }, 500);
+
+    return json({
+      success: false,
+      message: "Could not submit your application. Please try again.",
+    }, 500);
   }
 }
