@@ -140,6 +140,12 @@ export async function GET(request: NextRequest) {
               reviewedAt: true,
             },
           },
+          verificationLogs: {
+            orderBy: {
+              createdAt: "desc",
+            },
+            take: 10,
+          },
           _count: {
             select: {
               products: true,
@@ -216,6 +222,7 @@ export async function PATCH(request: NextRequest) {
   const record = body as Record<string, unknown>;
   const sellerId = cleanText(record.sellerId, 100);
   const requestedAction = cleanText(record.action, 30).toUpperCase();
+  const reason = cleanText(record.reason, 1000);
 
   if (!sellerId) {
     return json(
@@ -234,93 +241,136 @@ export async function PATCH(request: NextRequest) {
   const action: SellerAction = requestedAction;
 
   try {
-    const seller = await prisma.sellerProfile.findUnique({
-      where: { id: sellerId },
-      select: {
-        id: true,
-        status: true,
-        isActive: true,
-        isVerified: true,
-      },
-    });
-
-    if (!seller) {
-      return json(
-        { success: false, message: "Seller account not found." },
-        404
-      );
-    }
-
-    if (action === "SUSPEND" && seller.status !== "APPROVED") {
-      return json(
-        {
-          success: false,
-          message: "Only approved sellers can be suspended.",
+    const result = await prisma.$transaction(async (tx) => {
+      const seller = await tx.sellerProfile.findUnique({
+        where: { id: sellerId },
+        select: {
+          id: true,
+          status: true,
+          isActive: true,
+          isVerified: true,
         },
-        409
-      );
-    }
+      });
 
-    if (
-      action === "ACTIVATE" &&
-      seller.status !== "SUSPENDED"
-    ) {
-      return json(
-        {
-          success: false,
-          message: "Only suspended sellers can be activated.",
-        },
-        409
-      );
-    }
+      if (!seller) {
+        return {
+          error: "Seller account not found.",
+          status: 404,
+        } as const;
+      }
 
-    const data =
-      action === "SUSPEND"
-        ? {
-            status: "SUSPENDED" as const,
-            isActive: false,
-            suspendedAt: new Date(),
-          }
-        : action === "ACTIVATE"
+      if (action === "SUSPEND" && seller.status !== "APPROVED") {
+        return {
+          error: "Only approved sellers can be suspended.",
+          status: 409,
+        } as const;
+      }
+
+      if (action === "ACTIVATE" && seller.status !== "SUSPENDED") {
+        return {
+          error: "Only suspended sellers can be activated.",
+          status: 409,
+        } as const;
+      }
+
+      if (action === "VERIFY" || action === "UNVERIFY") {
+        const newVerified = action === "VERIFY";
+
+        const updatedSeller = await tx.sellerProfile.update({
+          where: { id: sellerId },
+          data: { isVerified: newVerified },
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+              },
+            },
+            _count: {
+              select: {
+                products: true,
+              },
+            },
+          },
+        });
+
+        if (seller.isVerified !== newVerified) {
+          await tx.sellerVerificationLog.create({
+            data: {
+              sellerId,
+              adminEmail: session.email,
+              previousVerified: seller.isVerified,
+              newVerified,
+              reason: reason || null,
+            },
+          });
+        }
+
+        return {
+          seller: updatedSeller,
+          message: newVerified
+            ? seller.isVerified
+              ? "Seller is already verified."
+              : "Seller verified successfully."
+            : seller.isVerified
+              ? "Seller verification removed."
+              : "Seller is already unverified.",
+        } as const;
+      }
+
+      const data =
+        action === "SUSPEND"
           ? {
+              status: "SUSPENDED" as const,
+              isActive: false,
+              suspendedAt: new Date(),
+            }
+          : {
               status: "APPROVED" as const,
               isActive: true,
               suspendedAt: null,
-            }
-          : action === "VERIFY"
-            ? { isVerified: true }
-            : { isVerified: false };
+            };
 
-    const updatedSeller = await prisma.sellerProfile.update({
-      where: { id: sellerId },
-      data,
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
+      const updatedSeller = await tx.sellerProfile.update({
+        where: { id: sellerId },
+        data,
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+            },
+          },
+          _count: {
+            select: {
+              products: true,
+            },
           },
         },
-        _count: {
-          select: {
-            products: true,
-          },
-        },
-      },
+      });
+
+      return {
+        seller: updatedSeller,
+        message:
+          action === "SUSPEND"
+            ? "Seller account suspended."
+            : "Seller account activated.",
+      } as const;
     });
+
+    if ("error" in result) {
+      return json(
+        { success: false, message: result.error },
+        result.status
+      );
+    }
 
     return json({
       success: true,
-      message:
-        action === "SUSPEND"
-          ? "Seller account suspended."
-          : action === "ACTIVATE"
-            ? "Seller account activated."
-            : action === "VERIFY"
-              ? "Seller verified successfully."
-              : "Seller verification removed.",
-      seller: updatedSeller,
+      message: result.message,
+      seller: result.seller,
     });
   } catch (error) {
     console.error("Admin seller update failed:", error);
