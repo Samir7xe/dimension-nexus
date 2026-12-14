@@ -840,7 +840,7 @@ export default function SellerProductsPage() {
                   {selected.isVerified ? "Remove verification" : "Verify"}
                 </button>
               </div>
-            </div>
+            </section>
           </div>
         )}
       </div>
