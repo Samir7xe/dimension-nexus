@@ -307,7 +307,6 @@ async function createUploadUrl(
     .toISOString()
     .slice(0, 10);
 
-  // Every seller receives a separate Storage folder.
   const storageKey =
     `image/${sellerId}/${dateFolder}/${randomUUID()}.${extension}`;
 
@@ -524,8 +523,6 @@ async function completeUpload(
       mediaType: "IMAGE",
       fileSize: BigInt(fileSize),
       altText: altText || null,
-
-      // Ownership is enforced by Fashion Product API.
       folder: `seller:${sellerId}`,
     },
     select: {
@@ -558,7 +555,7 @@ export async function POST(request: NextRequest) {
   try {
     const auth = await getApprovedSeller();
 
-    if ("error" in auth) {
+    if ("error" in auth && auth.error) {
       return authError(auth.error);
     }
 
