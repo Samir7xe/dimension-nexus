@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -19,6 +20,18 @@ type ApplicationInput = {
   state: string;
   country: string;
 };
+
+function json(
+  data: Record<string, unknown>,
+  status = 200
+) {
+  return NextResponse.json(data, {
+    status,
+    headers: {
+      "Cache-Control": "no-store, max-age=0",
+    },
+  });
+}
 
 function getText(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -100,7 +113,7 @@ function parseApplication(
 
   const value = body as Record<string, unknown>;
 
-  // Honeypot: normal users should leave this field empty.
+  // Honeypot field for basic automated spam filtering.
   if (getText(value.website)) {
     return {
       success: false,
@@ -237,36 +250,39 @@ export async function POST(request: NextRequest) {
       request.headers.get("content-length") || 0
     );
 
-    if (contentLength > 20000) {
-      return NextResponse.json(
+    if (
+      Number.isFinite(contentLength) &&
+      contentLength > 20000
+    ) {
+      return json(
         {
           success: false,
           message: "Application data is too large.",
         },
-        { status: 413 }
+        413
       );
     }
 
     body = await request.json();
   } catch {
-    return NextResponse.json(
+    return json(
       {
         success: false,
         message: "Invalid JSON request.",
       },
-      { status: 400 }
+      400
     );
   }
 
   const parsed = parseApplication(body);
 
   if (!parsed.success) {
-    return NextResponse.json(
+    return json(
       {
         success: false,
         message: parsed.message,
       },
-      { status: 400 }
+      400
     );
   }
 
@@ -285,13 +301,13 @@ export async function POST(request: NextRequest) {
       });
 
     if (existingApplication) {
-      return NextResponse.json(
+      return json(
         {
           success: false,
           message:
             "An application with this email is already pending review.",
         },
-        { status: 409 }
+        409
       );
     }
 
@@ -324,26 +340,28 @@ export async function POST(request: NextRequest) {
         },
       });
 
-    return NextResponse.json(
+    return json(
       {
         success: true,
         message:
           "Your seller application has been submitted successfully. It is waiting for admin review.",
         application,
       },
-      { status: 201 }
+      201
     );
   } catch (error) {
-    console.error("Seller application submission failed:", error);
+    console.error(
+      "Seller application submission failed:",
+      error
+    );
 
-    return NextResponse.json(
+    return json(
       {
         success: false,
         message:
           "Could not submit your application right now. Please try again later.",
       },
-      { status: 500 }
+      500
     );
   }
-      }
-      
+}
