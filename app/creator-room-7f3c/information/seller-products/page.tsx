@@ -737,4 +737,212 @@ export default function SellerProductsPage() {
                 </div>
 
                 <div className="detail-item">
-                
+                                  <span>Description</span>
+                  <strong>
+                    {selected.shortDescription ||
+                      selected.description ||
+                      "—"}
+                  </strong>
+                </div>
+
+                <div className="detail-item">
+                  <span>Website</span>
+                  <strong>
+                    {selected.websiteUrl || "—"}
+                  </strong>
+                </div>
+              </div>
+
+              {selected.mediaItems?.length > 0 && (
+                <div className="media-section">
+                  <h4>Product media</h4>
+                  <div className="media-grid">
+                    {selected.mediaItems.map((item) => (
+                      <div
+                        className="media-preview"
+                        key={item.id}
+                      >
+                        {item.media?.fileUrl ? (
+                          <img
+                            src={item.media.fileUrl}
+                            alt={
+                              item.media.altText ||
+                              selected.name
+                            }
+                          />
+                        ) : (
+                          <span>Media unavailable</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="modal-actions">
+                {selected.publishStatus !== "published" && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleAction(selected.id, "PUBLISH")
+                    }
+                    disabled={saving}
+                  >
+                    Publish
+                  </button>
+                )}
+
+                {selected.publishStatus === "published" && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleAction(selected.id, "UNPUBLISH")
+                    }
+                    disabled={saving}
+                  >
+                    Unpublish
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleAction(selected.id, "ARCHIVE")
+                  }
+                  disabled={saving}
+                >
+                  Archive
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleAction(
+                      selected.id,
+                      selected.isVisible ? "HIDE" : "SHOW"
+                    )
+                  }
+                  disabled={saving}
+                >
+                  {selected.isVisible ? "Hide product" : "Show product"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleAction(
+                      selected.id,
+                      selected.isVerified ? "UNVERIFY" : "VERIFY"
+                    )
+                  }
+                  disabled={saving}
+                >
+                  {selected.isVerified ? "Remove verification" : "Verify"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <style jsx>{`
+        .detail-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 12px;
+          margin-top: 22px;
+        }
+
+        .detail-item {
+          min-width: 0;
+          padding: 13px;
+          border: 1px solid rgba(130, 180, 220, 0.13);
+          border-radius: 12px;
+          background: rgba(255, 255, 255, 0.025);
+        }
+
+        .detail-item span,
+        .detail-item strong {
+          display: block;
+          overflow-wrap: anywhere;
+        }
+
+        .detail-item span {
+          color: #91a8bd;
+          font-size: 12px;
+          margin-bottom: 7px;
+        }
+
+        .detail-item strong {
+          color: #eaf6ff;
+          font-size: 13px;
+        }
+
+        .media-section {
+          margin-top: 22px;
+        }
+
+        .media-section h4 {
+          color: #eaf6ff;
+          margin-bottom: 12px;
+        }
+
+        .media-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+          gap: 10px;
+        }
+
+        .media-preview {
+          aspect-ratio: 1;
+          overflow: hidden;
+          border-radius: 12px;
+          background: #10243a;
+          display: grid;
+          place-items: center;
+          color: #91a8bd;
+          font-size: 12px;
+        }
+
+        .media-preview img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+        }
+
+        .modal-actions {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 9px;
+          margin-top: 24px;
+        }
+
+        .modal-actions button {
+          border: 1px solid rgba(67, 207, 232, 0.3);
+          border-radius: 10px;
+          padding: 10px 14px;
+          background: rgba(28, 180, 210, 0.12);
+          color: #bcefff;
+          font-weight: 600;
+          cursor: pointer;
+        }
+
+        .modal-actions button:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
+        }
+
+        @media (max-width: 600px) {
+          .detail-grid {
+            grid-template-columns: 1fr;
+          }
+
+          .modal-actions {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+          }
+        }
+      `}</style>
+    </AdminShell>
+  );
+        }
