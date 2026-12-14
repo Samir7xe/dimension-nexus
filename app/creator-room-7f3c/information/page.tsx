@@ -1,3 +1,4 @@
+
 "use client";
 
 import Link from "next/link";
@@ -62,6 +63,15 @@ const modules = [
   },
   {
     number: "08",
+    title: "Fashion Collection Management",
+    description:
+      "Create Fashion collections, assign products, manage visibility and arrange collection order.",
+    category: "FASHION MARKETPLACE",
+    icon: "♧",
+    href: "/creator-room-7f3c/information/fashion",
+  },
+  {
+    number: "09",
     title: "Moderation Center",
     description: "Review reports, moderate reviews and manage content issues.",
     category: "MODERATION",
@@ -69,7 +79,7 @@ const modules = [
     href: "/creator-room-7f3c/moderation",
   },
   {
-    number: "09",
+    number: "10",
     title: "Page Builder",
     description: "Create and manage website pages and layouts.",
     category: "WEBSITE STRUCTURE",
@@ -77,7 +87,7 @@ const modules = [
     href: "/creator-room-7f3c/information/page-builder",
   },
   {
-    number: "10",
+    number: "11",
     title: "Media Library",
     description: "Manage uploaded logos, images, videos and media assets.",
     category: "MEDIA ASSETS",
@@ -85,7 +95,7 @@ const modules = [
     href: "/creator-room-7f3c/information/media",
   },
   {
-    number: "11",
+    number: "12",
     title: "Website Appearance",
     description: "Manage the visual presentation of your website.",
     category: "DESIGN",
@@ -93,7 +103,7 @@ const modules = [
     href: "/creator-room-7f3c/information/appearance",
   },
   {
-    number: "12",
+    number: "13",
     title: "Navigation Management",
     description: "Organize website menus, navigation links and ordering.",
     category: "NAVIGATION",
@@ -101,7 +111,7 @@ const modules = [
     href: "/creator-room-7f3c/information/navigation",
   },
   {
-    number: "13",
+    number: "14",
     title: "Content Management",
     description: "Manage website descriptions and published information.",
     category: "CONTENT",
@@ -109,7 +119,7 @@ const modules = [
     href: "/creator-room-7f3c/information/content",
   },
   {
-    number: "14",
+    number: "15",
     title: "User Management",
     description: "Review user accounts and permitted account operations.",
     category: "USERS",
@@ -117,7 +127,7 @@ const modules = [
     href: "/creator-room-7f3c/information/users",
   },
   {
-    number: "15",
+    number: "16",
     title: "Messages & Support",
     description: "Review incoming support messages and user requests.",
     category: "COMMUNICATION",
