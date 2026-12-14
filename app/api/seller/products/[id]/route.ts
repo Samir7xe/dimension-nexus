@@ -2,19 +2,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSellerSession } from "@/lib/seller-auth";
-import { ProductType } from "@/app/generated/prisma/client";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const PRODUCT_TYPES = [
-  "ANDROID_APK",
-  "PLAY_STORE_APP",
-  "WEBSITE",
-  "WEB_APP",
-  "ONLINE_TOOL",
-  "DIGITAL_PRODUCT",
-] as const;
 
 function json(data: Record<string, unknown>, status = 200) {
   return NextResponse.json(data, {
@@ -45,21 +35,32 @@ async function getApprovedSeller() {
 
   const user = await prisma.user.findUnique({
     where: { id: session.userId },
-    select: { id: true, email: true, googleId: true },
+    select: {
+      id: true,
+      email: true,
+      googleId: true,
+      facebookId: true,
+    },
   });
 
-  if (
-    !user ||
-    !user.googleId ||
-    user.googleId !== session.googleId ||
-    user.email.toLowerCase() !== session.email.toLowerCase()
-  ) {
+  if (!user || user.email.toLowerCase() !== session.email.toLowerCase()) {
+    return { error: "UNAUTHORIZED" as const };
+  }
+
+  const linkedProviderId =
+    session.provider === "facebook" ? user.facebookId : user.googleId;
+
+  if (!linkedProviderId || linkedProviderId !== session.providerId) {
     return { error: "UNAUTHORIZED" as const };
   }
 
   const seller = await prisma.sellerProfile.findUnique({
     where: { userId: user.id },
-    select: { id: true, status: true, isActive: true },
+    select: {
+      id: true,
+      status: true,
+      isActive: true,
+    },
   });
 
   if (!seller || seller.status !== "APPROVED" || !seller.isActive) {
@@ -69,9 +70,25 @@ async function getApprovedSeller() {
   return { seller };
 }
 
+function authError(error: "UNAUTHORIZED" | "NOT_APPROVED") {
+  return error === "UNAUTHORIZED"
+    ? json(
+        { success: false, message: "Please sign in again with your linked seller account." },
+        401
+      )
+    : json(
+        { success: false, message: "Your seller account is not active." },
+        403
+      );
+}
+
 async function findOwnProduct(id: string, sellerId: string) {
   return prisma.product.findFirst({
-    where: { id, sellerId },
+    where: {
+      id,
+      sellerId,
+      type: "FASHION",
+    },
     select: {
       id: true,
       name: true,
@@ -80,22 +97,37 @@ async function findOwnProduct(id: string, sellerId: string) {
       status: true,
       publishStatus: true,
       isVisible: true,
+      isVerified: true,
       shortDescription: true,
       description: true,
       categoryId: true,
       subcategoryId: true,
-      websiteUrl: true,
-      accessUrl: true,
-      developerName: true,
-      developerUrl: true,
-      documentationUrl: true,
-      supportUrl: true,
-      pricingModel: true,
-      licenseType: true,
+      fashionAffiliateUrl: true,
+      fashionAvailability: true,
+      fashionSeason: true,
       createdAt: true,
       updatedAt: true,
-      category: { select: { id: true, name: true } },
-      subcategory: { select: { id: true, name: true } },
+      category: {
+        select: { id: true, name: true },
+      },
+      subcategory: {
+        select: { id: true, name: true },
+      },
+      mediaItems: {
+        orderBy: { displayOrder: "asc" },
+        select: {
+          id: true,
+          displayOrder: true,
+          media: {
+            select: {
+              id: true,
+              fileUrl: true,
+              altText: true,
+              mimeType: true,
+            },
+          },
+        },
+      },
     },
   });
 }
@@ -107,11 +139,7 @@ export async function GET(
   try {
     const auth = await getApprovedSeller();
 
-    if ("error" in auth) {
-      return auth.error === "UNAUTHORIZED"
-        ? json({ success: false, message: "Please sign in again." }, 401)
-        : json({ success: false, message: "Your seller account is not active." }, 403);
-    }
+    if ("error" in auth) return authError(auth.error);
 
     const { id } = await context.params;
 
@@ -122,13 +150,17 @@ export async function GET(
     const product = await findOwnProduct(id, auth.seller.id);
 
     if (!product) {
-      return json({ success: false, message: "Product not found." }, 404);
+      return json({ success: false, message: "Fashion product not found." }, 404);
     }
 
     return json({ success: true, product });
   } catch (error) {
-    console.error("Seller product details failed:", error);
-    return json({ success: false, message: "Could not load product details." }, 500);
+    console.error("Seller Fashion product details failed:", error);
+
+    return json(
+      { success: false, message: "Could not load Fashion product details." },
+      500
+    );
   }
 }
 
@@ -139,11 +171,7 @@ export async function PATCH(
   try {
     const auth = await getApprovedSeller();
 
-    if ("error" in auth) {
-      return auth.error === "UNAUTHORIZED"
-        ? json({ success: false, message: "Please sign in again." }, 401)
-        : json({ success: false, message: "Your seller account is not active." }, 403);
-    }
+    if ("error" in auth) return authError(auth.error);
 
     const { id } = await context.params;
 
@@ -167,17 +195,24 @@ export async function PATCH(
     const action = clean(data.action, 20).toLowerCase();
 
     const product = await prisma.product.findFirst({
-      where: { id, sellerId: auth.seller.id },
+      where: {
+        id,
+        sellerId: auth.seller.id,
+        type: "FASHION",
+      },
       select: {
         id: true,
+        status: true,
         publishStatus: true,
         isVisible: true,
-        status: true,
       },
     });
 
     if (!product) {
-      return json({ success: false, message: "Product not found in your account." }, 404);
+      return json(
+        { success: false, message: "Fashion product not found in your account." },
+        404
+      );
     }
 
     if (
@@ -185,10 +220,13 @@ export async function PATCH(
       product.isVisible ||
       product.status !== "draft"
     ) {
-      return json({
-        success: false,
-        message: "This product can no longer be changed by the seller. Please contact Admin.",
-      }, 403);
+      return json(
+        {
+          success: false,
+          message: "This product is now managed by Admin and can no longer be changed by the seller.",
+        },
+        403
+      );
     }
 
     if (action === "archive") {
@@ -202,71 +240,70 @@ export async function PATCH(
         },
       });
 
-      return json({ success: true, message: "Product archived successfully." });
+      return json({
+        success: true,
+        message: "Fashion product archived successfully.",
+      });
     }
 
     if (action !== "update") {
-      return json({ success: false, message: "Invalid product action." }, 400);
+      return json(
+        { success: false, message: "Invalid product action." },
+        400
+      );
     }
 
     const name = clean(data.name, 120);
     const slug = clean(data.slug, 140).toLowerCase();
-    const type = clean(data.type, 40).toUpperCase();
     const description = clean(data.description, 20000);
     const shortDescription = clean(data.shortDescription, 2000);
     const categoryId = clean(data.categoryId, 100);
     const subcategoryId = clean(data.subcategoryId, 100);
-    const websiteUrl = clean(data.websiteUrl, 2000);
-    const accessUrl = clean(data.accessUrl, 2000);
-    const developerName = clean(data.developerName, 150);
-    const developerUrl = clean(data.developerUrl, 2000);
-    const documentationUrl = clean(data.documentationUrl, 2000);
-    const supportUrl = clean(data.supportUrl, 2000);
-    const pricingModel = clean(data.pricingModel, 80);
-    const licenseType = clean(data.licenseType, 100);
+    const fashionAffiliateUrl = clean(data.fashionAffiliateUrl, 2000);
+    const fashionAvailability = clean(data.fashionAvailability, 80);
+    const fashionSeason = clean(data.fashionSeason, 80);
 
     if (name.length < 2) {
-      return json({ success: false, message: "Product name must contain at least 2 characters." }, 400);
+      return json(
+        { success: false, message: "Product name must contain at least 2 characters." },
+        400
+      );
     }
 
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
-      return json({ success: false, message: "Enter a valid lowercase product slug." }, 400);
+      return json(
+        { success: false, message: "Enter a valid lowercase product URL slug." },
+        400
+      );
     }
 
-    if (!PRODUCT_TYPES.includes(type as (typeof PRODUCT_TYPES)[number])) {
-      return json({ success: false, message: "Invalid product type." }, 400);
+    if (!description) {
+      return json(
+        { success: false, message: "Fashion product description is required." },
+        400
+      );
     }
 
-    for (const url of [
-      websiteUrl,
-      accessUrl,
-      developerUrl,
-      documentationUrl,
-      supportUrl,
-    ]) {
-      if (!validUrl(url)) {
-        return json({ success: false, message: "All links must be valid HTTP or HTTPS URLs." }, 400);
-      }
-    }
-
-    if (type === "WEBSITE" && !websiteUrl) {
-      return json({ success: false, message: "Website URL is required." }, 400);
-    }
-
-    if (
-      ["WEB_APP", "ONLINE_TOOL", "DIGITAL_PRODUCT"].includes(type) &&
-      !accessUrl
-    ) {
-      return json({ success: false, message: "Product Access URL is required." }, 400);
+    if (!validUrl(fashionAffiliateUrl)) {
+      return json(
+        { success: false, message: "Enter a valid HTTP or HTTPS affiliate URL." },
+        400
+      );
     }
 
     const duplicate = await prisma.product.findFirst({
-      where: { slug, NOT: { id: product.id } },
+      where: {
+        slug,
+        NOT: { id: product.id },
+      },
       select: { id: true },
     });
 
     if (duplicate) {
-      return json({ success: false, message: "This product slug is already in use." }, 409);
+      return json(
+        { success: false, message: "This product URL slug is already in use." },
+        409
+      );
     }
 
     if (categoryId) {
@@ -276,14 +313,21 @@ export async function PATCH(
       });
 
       if (!category || !category.isVisible) {
-        return json({ success: false, message: "Selected category is unavailable." }, 400);
+        return json(
+          { success: false, message: "Selected category is unavailable." },
+          400
+        );
       }
     }
 
     if (subcategoryId) {
       const subcategory = await prisma.subcategory.findUnique({
         where: { id: subcategoryId },
-        select: { id: true, categoryId: true, isVisible: true },
+        select: {
+          id: true,
+          categoryId: true,
+          isVisible: true,
+        },
       });
 
       if (
@@ -292,10 +336,13 @@ export async function PATCH(
         !categoryId ||
         subcategory.categoryId !== categoryId
       ) {
-        return json({
-          success: false,
-          message: "Selected subcategory does not belong to the selected category.",
-        }, 400);
+        return json(
+          {
+            success: false,
+            message: "Selected subcategory does not belong to the selected category.",
+          },
+          400
+        );
       }
     }
 
@@ -304,19 +351,13 @@ export async function PATCH(
       data: {
         name,
         slug,
-        type: type as ProductType,
-        description: description || null,
+        description,
         shortDescription: shortDescription || null,
         categoryId: categoryId || null,
         subcategoryId: subcategoryId || null,
-        websiteUrl: websiteUrl || null,
-        accessUrl: accessUrl || null,
-        developerName: developerName || null,
-        developerUrl: developerUrl || null,
-        documentationUrl: documentationUrl || null,
-        supportUrl: supportUrl || null,
-        pricingModel: pricingModel || null,
-        licenseType: licenseType || null,
+        fashionAffiliateUrl: fashionAffiliateUrl || null,
+        fashionAvailability: fashionAvailability || null,
+        fashionSeason: fashionSeason || null,
       },
       select: {
         id: true,
@@ -325,17 +366,24 @@ export async function PATCH(
         type: true,
         status: true,
         publishStatus: true,
+        fashionAffiliateUrl: true,
+        fashionAvailability: true,
+        fashionSeason: true,
         updatedAt: true,
       },
     });
 
     return json({
       success: true,
-      message: "Product updated successfully.",
+      message: "Fashion product updated successfully.",
       product: updated,
     });
   } catch (error) {
-    console.error("Seller product update failed:", error);
-    return json({ success: false, message: "Could not update this product." }, 500);
+    console.error("Seller Fashion product update failed:", error);
+
+    return json(
+      { success: false, message: "Could not update this Fashion product." },
+      500
+    );
   }
 }
