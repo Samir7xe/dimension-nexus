@@ -6,182 +6,194 @@ import { getSellerSession } from "@/lib/seller-auth";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type EventRecord = {
-  productId: string;
-  createdAt: Date;
-};
-
-type ProductRecord = {
-  id: string;
-  name?: string | null;
-  title?: string | null;
-  status?: string | null;
-  createdAt?: Date;
-};
-
 const DAY = 24 * 60 * 60 * 1000;
-
-async function getApprovedSeller() {
-  const session = await getSellerSession();
-
-  if (!session) {
-    return null;
-  }
-
-  const user = await prisma.user.findUnique({
-    where: { email: session.email },
-    include: { seller: true },
-  });
-
-  if (
-    !user ||
-    !user.googleId ||
-    user.googleId !== session.googleId ||
-    user.email.toLowerCase() !== session.email.toLowerCase()
-  ) {
-    return null;
-  }
-
-  const seller = user.seller;
-
-  if (
-    !seller ||
-    seller.status !== "APPROVED" ||
-    !seller.isActive
-  ) {
-    return null;
-  }
-
-  return seller;
-}
-
-function getDelegate(name: string): any {
-  return (prisma as any)[name] ?? null;
-}
-
-async function getEvents(
-  delegateNames: string[],
-  productIds: string[],
-  since?: Date,
-): Promise<EventRecord[]> {
-  if (!productIds.length) return [];
-
-  for (const name of delegateNames) {
-    const delegate = getDelegate(name);
-
-    if (!delegate?.findMany) continue;
-
-    try {
-      return await delegate.findMany({
-        where: {
-          productId: { in: productIds },
-          ...(since ? { createdAt: { gte: since } } : {}),
-        },
-        select: {
-          productId: true,
-          createdAt: true,
-        },
-      });
-    } catch {
-      continue;
-    }
-  }
-
-  return [];
-}
-
-function countByProduct(events: EventRecord[]) {
-  const counts: Record<string, number> = {};
-
-  for (const event of events) {
-    counts[event.productId] = (counts[event.productId] ?? 0) + 1;
-  }
-
-  return counts;
-}
 
 export async function GET() {
   try {
-    const seller = await getApprovedSeller();
+    const session = await getSellerSession();
 
-    if (!seller) {
+    if (!session) {
       return NextResponse.json(
         { success: false, message: "Unauthorized seller access." },
-        { status: 401 },
+        { status: 401 }
       );
     }
 
-    const productDelegate = getDelegate("product");
+    const user = await prisma.user.findUnique({
+      where: { id: session.userId },
+      select: {
+        id: true,
+        email: true,
+        googleId: true,
+        facebookId: true,
+      },
+    });
 
-    if (!productDelegate?.findMany) {
+    if (
+      !user ||
+      user.email.toLowerCase() !== session.email.toLowerCase()
+    ) {
       return NextResponse.json(
-        { success: false, message: "Product service is unavailable." },
-        { status: 500 },
+        { success: false, message: "Invalid seller session." },
+        { status: 401 }
       );
     }
 
-    const products: ProductRecord[] = await productDelegate.findMany({
-      where: { sellerId: seller.id },
+    const validProvider =
+      session.provider === "google"
+        ? user.googleId === session.providerId
+        : user.facebookId === session.providerId;
+
+    if (!validProvider) {
+      return NextResponse.json(
+        { success: false, message: "Seller identity verification failed." },
+        { status: 401 }
+      );
+    }
+
+    const seller = await prisma.sellerProfile.findUnique({
+      where: { userId: user.id },
+    });
+
+    if (
+      !seller ||
+      seller.status !== "APPROVED" ||
+      !seller.isActive
+    ) {
+      return NextResponse.json(
+        { success: false, message: "Seller account is not approved or active." },
+        { status: 403 }
+      );
+    }
+
+    const products = await prisma.product.findMany({
+      where: {
+        sellerId: seller.id,
+        type: "FASHION",
+      },
       select: {
         id: true,
         name: true,
+        slug: true,
         status: true,
+        publishStatus: true,
         createdAt: true,
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: {
+        createdAt: "desc",
+      },
     });
 
     const productIds = products.map((product) => product.id);
+
+    if (productIds.length === 0) {
+      return NextResponse.json({
+        success: true,
+        generatedAt: new Date().toISOString(),
+        period: "30 days",
+        summary: {
+          products: {
+            total: 0,
+            draft: 0,
+            published: 0,
+            archived: 0,
+          },
+          totalViews: 0,
+          totalLikes: 0,
+          totalGoClicks: 0,
+          viewsLast30Days: 0,
+          likesLast30Days: 0,
+          goClicksLast30Days: 0,
+        },
+        popularProducts: [],
+        recentPerformance: [],
+        products: [],
+      });
+    }
+
     const thirtyDaysAgo = new Date(Date.now() - 30 * DAY);
-    const sevenDaysAgo = new Date(Date.now() - 7 * DAY);
 
     const [
       allViews,
       recentViews,
       allLikes,
+      recentLikes,
       allClicks,
       recentClicks,
     ] = await Promise.all([
-      getEvents(
-        ["fashionProductView", "productView"],
-        productIds,
-      ),
-      getEvents(
-        ["fashionProductView", "productView"],
-        productIds,
-        thirtyDaysAgo,
-      ),
-      getEvents(
-        ["fashionProductLike", "fashionLike"],
-        productIds,
-      ),
-      getEvents(
-        ["fashionGoClick", "fashionProductClick"],
-        productIds,
-      ),
-      getEvents(
-        ["fashionGoClick", "fashionProductClick"],
-        productIds,
-        thirtyDaysAgo,
-      ),
+      prisma.productView.findMany({
+        where: { productId: { in: productIds } },
+        select: { productId: true },
+      }),
+
+      prisma.productView.findMany({
+        where: {
+          productId: { in: productIds },
+          createdAt: { gte: thirtyDaysAgo },
+        },
+        select: { productId: true },
+      }),
+
+      prisma.fashionProductLike.findMany({
+        where: { productId: { in: productIds } },
+        select: { productId: true },
+      }),
+
+      prisma.fashionProductLike.findMany({
+        where: {
+          productId: { in: productIds },
+          createdAt: { gte: thirtyDaysAgo },
+        },
+        select: { productId: true },
+      }),
+
+      prisma.fashionGoClick.findMany({
+        where: { productId: { in: productIds } },
+        select: { productId: true },
+      }),
+
+      prisma.fashionGoClick.findMany({
+        where: {
+          productId: { in: productIds },
+          createdAt: { gte: thirtyDaysAgo },
+        },
+        select: { productId: true },
+      }),
     ]);
 
+    function countByProduct(
+      records: { productId: string }[]
+    ): Record<string, number> {
+      const counts: Record<string, number> = {};
+
+      for (const record of records) {
+        counts[record.productId] =
+          (counts[record.productId] ?? 0) + 1;
+      }
+
+      return counts;
+    }
+
     const viewCounts = countByProduct(allViews);
-    const likeCounts = countByProduct(allLikes);
-    const clickCounts = countByProduct(allClicks);
     const recentViewCounts = countByProduct(recentViews);
+    const likeCounts = countByProduct(allLikes);
+    const recentLikeCounts = countByProduct(recentLikes);
+    const clickCounts = countByProduct(allClicks);
     const recentClickCounts = countByProduct(recentClicks);
 
     const productPerformance = products.map((product) => ({
       productId: product.id,
-      name: product.name ?? product.title ?? "Untitled Product",
-      status: product.status ?? "UNKNOWN",
+      name: product.name,
+      slug: product.slug,
+      status: product.status,
+      publishStatus: product.publishStatus,
       views: viewCounts[product.id] ?? 0,
       likes: likeCounts[product.id] ?? 0,
       goClicks: clickCounts[product.id] ?? 0,
       viewsLast30Days: recentViewCounts[product.id] ?? 0,
+      likesLast30Days: recentLikeCounts[product.id] ?? 0,
       goClicksLast30Days: recentClickCounts[product.id] ?? 0,
-      createdAt: product.createdAt ?? null,
+      createdAt: product.createdAt,
     }));
 
     const popularProducts = [...productPerformance]
@@ -189,33 +201,35 @@ export async function GET() {
         (a, b) =>
           b.goClicks - a.goClicks ||
           b.views - a.views ||
-          b.likes - a.likes,
+          b.likes - a.likes
       )
       .slice(0, 10);
 
-    const recentPerformance = productPerformance
+    const recentPerformance = [...productPerformance]
       .filter(
         (product) =>
           product.viewsLast30Days > 0 ||
-          product.goClicksLast30Days > 0,
+          product.likesLast30Days > 0 ||
+          product.goClicksLast30Days > 0
       )
       .sort(
         (a, b) =>
           b.goClicksLast30Days - a.goClicksLast30Days ||
-          b.viewsLast30Days - a.viewsLast30Days,
+          b.viewsLast30Days - a.viewsLast30Days ||
+          b.likesLast30Days - a.likesLast30Days
       )
       .slice(0, 10);
 
-    const statusCounts = {
+    const productStats = {
       total: products.length,
-      pending: products.filter(
-        (p) => p.status === "PENDING",
+      draft: products.filter(
+        (product) => product.publishStatus === "draft"
       ).length,
       published: products.filter(
-        (p) => p.status === "PUBLISHED",
+        (product) => product.publishStatus === "published"
       ).length,
-      declined: products.filter(
-        (p) => p.status === "DECLINED",
+      archived: products.filter(
+        (product) => product.publishStatus === "archived"
       ).length,
     };
 
@@ -224,11 +238,12 @@ export async function GET() {
       generatedAt: new Date().toISOString(),
       period: "30 days",
       summary: {
-        products: statusCounts,
+        products: productStats,
         totalViews: allViews.length,
         totalLikes: allLikes.length,
         totalGoClicks: allClicks.length,
         viewsLast30Days: recentViews.length,
+        likesLast30Days: recentLikes.length,
         goClicksLast30Days: recentClicks.length,
       },
       popularProducts,
@@ -243,7 +258,7 @@ export async function GET() {
         success: false,
         message: "Unable to load fashion analytics.",
       },
-      { status: 500 },
+      { status: 500 }
     );
   }
 }
