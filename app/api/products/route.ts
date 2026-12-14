@@ -23,6 +23,20 @@ const PRODUCT_TYPES = [
 
 const FREE_VALUES = ["FREE", "free", "Free", "FREEWARE", "freeware"];
 
+const ACTIVE_SELLER_FILTER: Prisma.ProductWhereInput = {
+  OR: [
+    { sellerId: null },
+    {
+      seller: {
+        is: {
+          status: "APPROVED",
+          isActive: true,
+        },
+      },
+    },
+  ],
+};
+
 function getParam(params: URLSearchParams, key: string) {
   return (params.get(key) || "").trim();
 }
@@ -125,6 +139,7 @@ async function getCategoryFacets() {
   const publishedProductFilter: Prisma.ProductWhereInput = {
     publishStatus: "published",
     isVisible: true,
+    ...ACTIVE_SELLER_FILTER,
   };
 
   const categorySelect = {
@@ -218,6 +233,7 @@ export async function GET(request: NextRequest) {
     const where: Prisma.ProductWhereInput = {
       publishStatus: "published",
       isVisible: true,
+      ...ACTIVE_SELLER_FILTER,
     };
 
     if (search) {
@@ -236,6 +252,17 @@ export async function GET(request: NextRequest) {
           },
         },
       ];
+
+      // Keep the active-seller restriction when applying search.
+      where.AND = [
+        {
+          ...ACTIVE_SELLER_FILTER,
+        },
+        {
+          OR: where.OR,
+        },
+      ];
+      delete where.OR;
     }
 
     if (category) {
@@ -258,6 +285,7 @@ export async function GET(request: NextRequest) {
       where.pricingModel = { in: FREE_VALUES };
     } else if (pricing === "paid") {
       where.AND = [
+        ...(Array.isArray(where.AND) ? where.AND : []),
         {
           pricingModel: {
             notIn: FREE_VALUES,
@@ -267,11 +295,21 @@ export async function GET(request: NextRequest) {
       ];
     }
 
-    if (featured === "true" || featured === "1" || featured === "false" || featured === "0") {
+    if (
+      featured === "true" ||
+      featured === "1" ||
+      featured === "false" ||
+      featured === "0"
+    ) {
       where.isFeatured = getBoolean(featured);
     }
 
-    if (verified === "true" || verified === "1" || verified === "false" || verified === "0") {
+    if (
+      verified === "true" ||
+      verified === "1" ||
+      verified === "false" ||
+      verified === "0"
+    ) {
       where.isVerified = getBoolean(verified);
     }
 
