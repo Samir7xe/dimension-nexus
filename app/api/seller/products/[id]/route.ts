@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSellerSession } from "@/lib/seller-auth";
@@ -40,9 +41,7 @@ function validUrl(value: string): boolean {
 async function getApprovedSeller() {
   const session = await getSellerSession();
 
-  if (!session) {
-    return { error: "UNAUTHORIZED" as const };
-  }
+  if (!session) return { error: "UNAUTHORIZED" as const };
 
   const user = await prisma.user.findUnique({
     where: { id: session.userId },
@@ -68,6 +67,69 @@ async function getApprovedSeller() {
   }
 
   return { seller };
+}
+
+async function findOwnProduct(id: string, sellerId: string) {
+  return prisma.product.findFirst({
+    where: { id, sellerId },
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      type: true,
+      status: true,
+      publishStatus: true,
+      isVisible: true,
+      shortDescription: true,
+      description: true,
+      categoryId: true,
+      subcategoryId: true,
+      websiteUrl: true,
+      accessUrl: true,
+      developerName: true,
+      developerUrl: true,
+      documentationUrl: true,
+      supportUrl: true,
+      pricingModel: true,
+      licenseType: true,
+      createdAt: true,
+      updatedAt: true,
+      category: { select: { id: true, name: true } },
+      subcategory: { select: { id: true, name: true } },
+    },
+  });
+}
+
+export async function GET(
+  _request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const auth = await getApprovedSeller();
+
+    if ("error" in auth) {
+      return auth.error === "UNAUTHORIZED"
+        ? json({ success: false, message: "Please sign in again." }, 401)
+        : json({ success: false, message: "Your seller account is not active." }, 403);
+    }
+
+    const { id } = await context.params;
+
+    if (!id || id.length > 100) {
+      return json({ success: false, message: "Invalid product ID." }, 400);
+    }
+
+    const product = await findOwnProduct(id, auth.seller.id);
+
+    if (!product) {
+      return json({ success: false, message: "Product not found." }, 404);
+    }
+
+    return json({ success: true, product });
+  } catch (error) {
+    console.error("Seller product details failed:", error);
+    return json({ success: false, message: "Could not load product details." }, 500);
+  }
 }
 
 export async function PATCH(
@@ -105,10 +167,7 @@ export async function PATCH(
     const action = clean(data.action, 20).toLowerCase();
 
     const product = await prisma.product.findFirst({
-      where: {
-        id,
-        sellerId: auth.seller.id,
-      },
+      where: { id, sellerId: auth.seller.id },
       select: {
         id: true,
         publishStatus: true,
@@ -121,7 +180,6 @@ export async function PATCH(
       return json({ success: false, message: "Product not found in your account." }, 404);
     }
 
-    // Sellers cannot change products already published or made visible by Admin.
     if (
       product.publishStatus !== "draft" ||
       product.isVisible ||
@@ -144,10 +202,7 @@ export async function PATCH(
         },
       });
 
-      return json({
-        success: true,
-        message: "Product archived successfully.",
-      });
+      return json({ success: true, message: "Product archived successfully." });
     }
 
     if (action !== "update") {
@@ -206,10 +261,7 @@ export async function PATCH(
     }
 
     const duplicate = await prisma.product.findFirst({
-      where: {
-        slug,
-        NOT: { id: product.id },
-      },
+      where: { slug, NOT: { id: product.id } },
       select: { id: true },
     });
 
