@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
@@ -59,6 +60,17 @@ async function findPublishedProduct(slug: string) {
       slug,
       publishStatus: "published",
       isVisible: true,
+      OR: [
+        { sellerId: null },
+        {
+          seller: {
+            is: {
+              status: "APPROVED",
+              isActive: true,
+            },
+          },
+        },
+      ],
     },
     select: {
       id: true,
@@ -306,4 +318,3 @@ export async function DELETE(
     );
   }
 }
-  
