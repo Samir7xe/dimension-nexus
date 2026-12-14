@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -47,6 +46,22 @@ const modules = [
   },
   {
     number: "06",
+    title: "Seller Control",
+    description: "Control seller accounts, activation, suspension and verification.",
+    category: "FASHION MARKETPLACE",
+    icon: "♙",
+    href: "/creator-room-7f3c/information/seller-control",
+  },
+  {
+    number: "07",
+    title: "Seller Product Oversight",
+    description: "Review seller products and manage publishing, visibility and verification.",
+    category: "FASHION MODERATION",
+    icon: "◈",
+    href: "/creator-room-7f3c/information/seller-products",
+  },
+  {
+    number: "08",
     title: "Moderation Center",
     description: "Review reports, moderate reviews and manage content issues.",
     category: "MODERATION",
@@ -54,7 +69,7 @@ const modules = [
     href: "/creator-room-7f3c/moderation",
   },
   {
-    number: "07",
+    number: "09",
     title: "Page Builder",
     description: "Create and manage website pages and layouts.",
     category: "WEBSITE STRUCTURE",
@@ -62,7 +77,7 @@ const modules = [
     href: "/creator-room-7f3c/information/page-builder",
   },
   {
-    number: "08",
+    number: "10",
     title: "Media Library",
     description: "Manage uploaded logos, images, videos and media assets.",
     category: "MEDIA ASSETS",
@@ -70,7 +85,7 @@ const modules = [
     href: "/creator-room-7f3c/information/media",
   },
   {
-    number: "09",
+    number: "11",
     title: "Website Appearance",
     description: "Manage the visual presentation of your website.",
     category: "DESIGN",
@@ -78,7 +93,7 @@ const modules = [
     href: "/creator-room-7f3c/information/appearance",
   },
   {
-    number: "10",
+    number: "12",
     title: "Navigation Management",
     description: "Organize website menus, navigation links and ordering.",
     category: "NAVIGATION",
@@ -86,7 +101,7 @@ const modules = [
     href: "/creator-room-7f3c/information/navigation",
   },
   {
-    number: "11",
+    number: "13",
     title: "Content Management",
     description: "Manage website descriptions and published information.",
     category: "CONTENT",
@@ -94,7 +109,7 @@ const modules = [
     href: "/creator-room-7f3c/information/content",
   },
   {
-    number: "12",
+    number: "14",
     title: "User Management",
     description: "Review user accounts and permitted account operations.",
     category: "USERS",
@@ -102,7 +117,7 @@ const modules = [
     href: "/creator-room-7f3c/information/users",
   },
   {
-    number: "13",
+    number: "15",
     title: "Messages & Support",
     description: "Review incoming support messages and user requests.",
     category: "COMMUNICATION",
@@ -121,10 +136,14 @@ export default function InformationPage() {
       <main className="information-page">
         <section className="information-hero">
           <div className="hero-content">
-            <span className="eyebrow">DIMENSION NEXUS / INFORMATION</span>
+            <span className="eyebrow">
+              DIMENSION NEXUS / INFORMATION
+            </span>
+
             <h2>
               Website <span>Management</span>
             </h2>
+
             <p>
               Manage products, application releases, fashion sellers,
               content, media, moderation and other website operations
@@ -136,12 +155,18 @@ export default function InformationPage() {
                 <span className="stat-number">
                   {String(modules.length).padStart(2, "0")}
                 </span>
-                <span className="stat-label">MANAGEMENT MODULES</span>
+                <span className="stat-label">
+                  MANAGEMENT MODULES
+                </span>
               </div>
+
               <div className="hero-divider" />
+
               <div className="hero-stat">
                 <span className="stat-number">01</span>
-                <span className="stat-label">INFORMATION CENTER</span>
+                <span className="stat-label">
+                  INFORMATION CENTER
+                </span>
               </div>
             </div>
           </div>
@@ -160,10 +185,15 @@ export default function InformationPage() {
             <div>
               <span className="eyebrow">YOUR WORKSPACE</span>
               <h2>Information Modules</h2>
-              <p>Select a dedicated module to manage that area.</p>
+              <p>
+                Select a dedicated module to manage that area.
+              </p>
             </div>
+
             <div className="module-count">
-              <strong>{String(modules.length).padStart(2, "0")}</strong>
+              <strong>
+                {String(modules.length).padStart(2, "0")}
+              </strong>
               <span>MODULES</span>
             </div>
           </div>
@@ -176,18 +206,26 @@ export default function InformationPage() {
                 key={module.number}
               >
                 <div className="card-top">
-                  <div className="module-icon">{module.icon}</div>
-                  <span className="module-number">{module.number}</span>
+                  <div className="module-icon">
+                    {module.icon}
+                  </div>
+                  <span className="module-number">
+                    {module.number}
+                  </span>
                 </div>
 
                 <div className="card-content">
-                  <span className="module-category">{module.category}</span>
+                  <span className="module-category">
+                    {module.category}
+                  </span>
                   <h3>{module.title}</h3>
                   <p>{module.description}</p>
                 </div>
 
                 <div className="card-bottom">
-                  <span className="open-label">OPEN MODULE</span>
+                  <span className="open-label">
+                    OPEN MODULE
+                  </span>
                   <span className="open-indicator">
                     <span />
                   </span>
@@ -428,8 +466,11 @@ export default function InformationPage() {
           background: linear-gradient(145deg, #102239, #0b192b);
           color: #edf5ff;
           text-decoration: none;
-          transition: border-color 0.2s ease, background 0.2s ease,
-            transform 0.2s ease, box-shadow 0.2s ease;
+          transition:
+            border-color 0.2s ease,
+            background 0.2s ease,
+            transform 0.2s ease,
+            box-shadow 0.2s ease;
         }
 
         .module-card::before {
