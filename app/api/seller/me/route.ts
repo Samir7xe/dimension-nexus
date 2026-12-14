@@ -1,3 +1,4 @@
+
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
@@ -28,7 +29,7 @@ export async function GET() {
       return json(
         {
           success: false,
-          message: "Please sign in with Google.",
+          message: "Please sign in with Google or Facebook.",
         },
         401
       );
@@ -43,6 +44,7 @@ export async function GET() {
         name: true,
         email: true,
         googleId: true,
+        facebookId: true,
 
         sellerProfile: {
           select: {
@@ -82,10 +84,15 @@ export async function GET() {
       },
     });
 
+    const linkedProviderId =
+      session.provider === "facebook"
+        ? user?.facebookId
+        : user?.googleId;
+
     if (
       !user ||
-      !user.googleId ||
-      user.googleId !== session.googleId ||
+      !linkedProviderId ||
+      linkedProviderId !== session.providerId ||
       user.email.toLowerCase() !== session.email.toLowerCase()
     ) {
       await clearSellerSession();
@@ -93,7 +100,8 @@ export async function GET() {
       return json(
         {
           success: false,
-          message: "Your login session is no longer valid. Please sign in again.",
+          message:
+            "Your login session is no longer valid. Please sign in again.",
         },
         401
       );
@@ -105,6 +113,7 @@ export async function GET() {
         id: user.id,
         name: user.name,
         email: user.email,
+        provider: session.provider,
       },
       sellerProfile: user.sellerProfile,
       application: user.sellerApplications[0] || null,
@@ -115,7 +124,8 @@ export async function GET() {
     return json(
       {
         success: false,
-        message: "Could not load your seller account. Please try again.",
+        message:
+          "Could not load your seller account. Please try again.",
       },
       500
     );
