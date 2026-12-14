@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
-import { SellerStatus as PrismaSellerStatus } from "@/app/generated/prisma/client";
+import type { Prisma } from "@/app/generated/prisma/client";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,9 +29,7 @@ type SellerStatus = (typeof SELLER_STATUSES)[number];
 function json(data: Record<string, unknown>, status = 200) {
   return NextResponse.json(data, {
     status,
-    headers: {
-      "Cache-Control": "no-store, max-age=0",
-    },
+    headers: { "Cache-Control": "no-store, max-age=0" },
   });
 }
 
@@ -51,22 +49,13 @@ function isSellerStatus(value: string): value is SellerStatus {
 
 function unauthorized() {
   return json(
-    {
-      success: false,
-      message: "Admin authentication required.",
-    },
+    { success: false, message: "Admin authentication required." },
     401
   );
 }
 
 function invalidRequest(message: string) {
-  return json(
-    {
-      success: false,
-      message,
-    },
-    400
-  );
+  return json({ success: false, message }, 400);
 }
 
 function sellerUpdateInclude() {
@@ -87,9 +76,7 @@ function sellerUpdateInclude() {
       },
     },
     _count: {
-      select: {
-        products: true,
-      },
+      select: { products: true },
     },
   };
 }
@@ -97,14 +84,10 @@ function sellerUpdateInclude() {
 export async function GET(request: NextRequest) {
   const session = await getAdminSession();
 
-  if (!session) {
-    return unauthorized();
-  }
+  if (!session) return unauthorized();
 
   const params = request.nextUrl.searchParams;
-
   const search = cleanText(params.get("search"), 100);
-
   const requestedStatus = cleanText(
     params.get("status"),
     30
@@ -130,33 +113,29 @@ export async function GET(request: NextRequest) {
     return invalidRequest("Invalid seller status.");
   }
 
-  // Prisma requires its generated SellerStatus enum, not a plain string.
-  const status: PrismaSellerStatus | undefined =
-    requestedStatus
-      ? (requestedStatus as PrismaSellerStatus)
-      : undefined;
-
-  const where = {
-    ...(status ? { status } : {}),
+  const where: Prisma.SellerProfileWhereInput = {
+    ...(requestedStatus
+      ? { status: requestedStatus as SellerStatus }
+      : {}),
     ...(search
       ? {
           OR: [
             {
               sellerName: {
                 contains: search,
-                mode: "insensitive" as const,
+                mode: "insensitive",
               },
             },
             {
               businessName: {
                 contains: search,
-                mode: "insensitive" as const,
+                mode: "insensitive",
               },
             },
             {
               email: {
                 contains: search,
-                mode: "insensitive" as const,
+                mode: "insensitive",
               },
             },
             {
@@ -197,47 +176,29 @@ export async function GET(request: NextRequest) {
             },
           },
           verificationLogs: {
-            orderBy: {
-              createdAt: "desc",
-            },
+            orderBy: { createdAt: "desc" },
             take: 10,
           },
           _count: {
-            select: {
-              products: true,
-            },
+            select: { products: true },
           },
         },
         orderBy: [
-          {
-            createdAt: "desc",
-          },
-          {
-            id: "desc",
-          },
+          { createdAt: "desc" },
+          { id: "desc" },
         ],
         skip: (page - 1) * limit,
         take: limit,
       }),
 
       prisma.sellerProfile.count({ where }),
-
-      prisma.sellerProfile.count({
-        where: { status: "PENDING" },
-      }),
-
-      prisma.sellerProfile.count({
-        where: { status: "APPROVED" },
-      }),
-
-      prisma.sellerProfile.count({
-        where: { status: "REJECTED" },
-      }),
-
-      prisma.sellerProfile.count({
-        where: { status: "SUSPENDED" },
-      }),
+      prisma.sellerProfile.count({ where: { status: "PENDING" } }),
+      prisma.sellerProfile.count({ where: { status: "APPROVED" } }),
+      prisma.sellerProfile.count({ where: { status: "REJECTED" } }),
+      prisma.sellerProfile.count({ where: { status: "SUSPENDED" } }),
     ]);
+
+    const totalPages = Math.ceil(total / limit);
 
     return json({
       success: true,
@@ -246,8 +207,8 @@ export async function GET(request: NextRequest) {
         page,
         limit,
         total,
-        totalPages: Math.ceil(total / limit),
-        hasNextPage: page < Math.ceil(total / limit),
+        totalPages,
+        hasNextPage: page < totalPages,
         hasPreviousPage: page > 1,
       },
       stats: {
@@ -274,9 +235,7 @@ export async function GET(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   const session = await getAdminSession();
 
-  if (!session) {
-    return unauthorized();
-  }
+  if (!session) return unauthorized();
 
   let body: unknown;
 
@@ -301,7 +260,6 @@ export async function PATCH(request: NextRequest) {
     record.action,
     30
   ).toUpperCase();
-
   const reason = cleanText(record.reason, 1000);
 
   if (!sellerId) {
@@ -326,9 +284,7 @@ export async function PATCH(request: NextRequest) {
   try {
     const result = await prisma.$transaction(async (tx) => {
       const seller = await tx.sellerProfile.findUnique({
-        where: {
-          id: sellerId,
-        },
+        where: { id: sellerId },
         select: {
           id: true,
           status: true,
@@ -363,16 +319,13 @@ export async function PATCH(request: NextRequest) {
           } as const;
         }
 
-        const updatedSeller =
-          await tx.sellerProfile.update({
-            where: {
-              id: sellerId,
-            },
-            data: {
-              autoPublishFashionProducts: enabled,
-            },
-            include: sellerUpdateInclude(),
-          });
+        const updatedSeller = await tx.sellerProfile.update({
+          where: { id: sellerId },
+          data: {
+            autoPublishFashionProducts: enabled,
+          },
+          include: sellerUpdateInclude(),
+        });
 
         return {
           seller: updatedSeller,
@@ -423,34 +376,30 @@ export async function PATCH(request: NextRequest) {
         }
 
         if (seller.isVerified === newVerified) {
-          return {
-            seller: await tx.sellerProfile.findUniqueOrThrow({
-              where: {
-                id: sellerId,
-              },
+          const existingSeller =
+            await tx.sellerProfile.findUniqueOrThrow({
+              where: { id: sellerId },
               include: sellerUpdateInclude(),
-            }),
+            });
+
+          return {
+            seller: existingSeller,
             message: newVerified
               ? "Seller is already verified."
               : "Seller is already unverified.",
           } as const;
         }
 
-        const updatedSeller =
-          await tx.sellerProfile.update({
-            where: {
-              id: sellerId,
-            },
-            data: {
-              isVerified: newVerified,
-              ...(newVerified === false
-                ? {
-                    autoPublishFashionProducts: false,
-                  }
-                : {}),
-            },
-            include: sellerUpdateInclude(),
-          });
+        const updatedSeller = await tx.sellerProfile.update({
+          where: { id: sellerId },
+          data: {
+            isVerified: newVerified,
+            ...(newVerified
+              ? {}
+              : { autoPublishFashionProducts: false }),
+          },
+          include: sellerUpdateInclude(),
+        });
 
         await tx.sellerVerificationLog.create({
           data: {
@@ -485,14 +434,11 @@ export async function PATCH(request: NextRequest) {
               autoPublishFashionProducts: false,
             };
 
-      const updatedSeller =
-        await tx.sellerProfile.update({
-          where: {
-            id: sellerId,
-          },
-          data,
-          include: sellerUpdateInclude(),
-        });
+      const updatedSeller = await tx.sellerProfile.update({
+        where: { id: sellerId },
+        data,
+        include: sellerUpdateInclude(),
+      });
 
       return {
         seller: updatedSeller,
