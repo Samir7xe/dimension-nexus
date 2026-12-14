@@ -242,6 +242,17 @@ export default async function ProductDetailsPage({
       slug,
       publishStatus: "published",
       isVisible: true,
+      OR: [
+        { sellerId: null },
+        {
+          seller: {
+            is: {
+              status: "APPROVED",
+              isActive: true,
+            },
+          },
+        },
+      ],
     },
     select: {
       id: true,
