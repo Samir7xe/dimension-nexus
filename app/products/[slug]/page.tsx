@@ -467,33 +467,24 @@ export default async function ProductDetailsPage({
       />
 
       {isFashionProduct ? (
-        <>
-          <FashionProductDetails
-            name={product.name}
-            slug={product.slug}
-            typeLabel={getProductTypeLabel(product.type)}
-            categoryName={categoryName}
-            subcategoryName={product.subcategory?.name || null}
-            status={productStatus}
-            shortDescription={product.shortDescription}
-            descriptionPreview={descriptionPreview}
-            logoUrl={logoUrl}
-            logoAlt={product.logo?.altText || null}
-            imageGalleryItems={imageGalleryItems}
-            colorGalleryItems={publicColorGalleryItems}
-            videoGalleryItems={videoGalleryItems}
-            actionUrl={actionUrl}
-            actionLabel={actionLabel}
-            comingSoon={comingSoon}
-          />
-
-          <section className="fashion-product-extra-actions">
-            <ProductWishlistButton
-              slug={product.slug}
-              productName={product.name}
-            />
-          </section>
-        </>
+        <FashionProductDetails
+          name={product.name}
+          slug={product.slug}
+          typeLabel={getProductTypeLabel(product.type)}
+          categoryName={categoryName}
+          subcategoryName={product.subcategory?.name || null}
+          status={productStatus}
+          shortDescription={product.shortDescription}
+          descriptionPreview={descriptionPreview}
+          logoUrl={logoUrl}
+          logoAlt={product.logo?.altText || null}
+          imageGalleryItems={imageGalleryItems}
+          colorGalleryItems={publicColorGalleryItems}
+          videoGalleryItems={videoGalleryItems}
+          actionUrl={actionUrl}
+          actionLabel={actionLabel}
+          comingSoon={comingSoon}
+        />
       ) : (
         <>
           <main className="inner-page">
@@ -637,26 +628,26 @@ export default async function ProductDetailsPage({
               <span>Innovating Beyond Dimensions.</span>
             </footer>
           </main>
+
+          <ProductDetailFeatures
+            slug={product.slug}
+            productName={product.name}
+            productType={product.type}
+          />
+
+          <RecentlyViewed
+            currentProduct={{
+              id: product.id,
+              name: product.name,
+              slug: product.slug,
+              type: product.type,
+              shortDescription: product.shortDescription,
+            }}
+            title="Recently Viewed Products"
+            limit={6}
+          />
         </>
       )}
-
-      <ProductDetailFeatures
-        slug={product.slug}
-        productName={product.name}
-        productType={product.type}
-      />
-
-      <RecentlyViewed
-        currentProduct={{
-          id: product.id,
-          name: product.name,
-          slug: product.slug,
-          type: product.type,
-          shortDescription: product.shortDescription,
-        }}
-        title="Recently Viewed Products"
-        limit={6}
-      />
 
       <style>{`
         .product-description-preview {
@@ -696,13 +687,6 @@ export default async function ProductDetailsPage({
           max-height: 420px;
           object-fit: contain;
           background: #050f1d;
-        }
-
-        .fashion-product-extra-actions {
-          display: flex;
-          justify-content: center;
-          padding: 18px 20px;
-          background: #04131b;
         }
 
         @media (max-width: 600px) {
