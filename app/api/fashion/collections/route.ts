@@ -1,3 +1,4 @@
+
 import { NextResponse } from "next/server";
 import { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -179,6 +180,25 @@ export async function GET() {
                     },
                   },
                 },
+                fashionColorImages: {
+                  orderBy: [
+                    { displayOrder: "asc" },
+                    { createdAt: "asc" },
+                  ],
+                  select: {
+                    id: true,
+                    colorName: true,
+                    displayOrder: true,
+                    media: {
+                      select: {
+                        fileUrl: true,
+                        storageKey: true,
+                        folder: true,
+                        altText: true,
+                      },
+                    },
+                  },
+                },
               },
             },
           },
@@ -209,6 +229,18 @@ export async function GET() {
               }))
             );
 
+            const colorGallery = await Promise.all(
+              product.fashionColorImages.map(async (colorImage) => ({
+                id: colorImage.id,
+                colorName: colorImage.colorName,
+                displayOrder: colorImage.displayOrder,
+                fileUrl: await getImageUrl(colorImage.media),
+                altText:
+                  colorImage.media.altText ||
+                  `${product.name} - ${colorImage.colorName}`,
+              }))
+            );
+
             return {
               id: product.id,
               name: product.name,
@@ -221,6 +253,15 @@ export async function GET() {
                 (item): item is {
                   fileUrl: string;
                   altText: string | null;
+                } => item.fileUrl !== null
+              ),
+              colorGallery: colorGallery.filter(
+                (item): item is {
+                  id: string;
+                  colorName: string;
+                  displayOrder: number;
+                  fileUrl: string;
+                  altText: string;
                 } => item.fileUrl !== null
               ),
               displayOrder: item.displayOrder,
@@ -268,4 +309,4 @@ export async function GET() {
       }
     );
   }
-          }
+}
