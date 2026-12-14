@@ -224,7 +224,7 @@ model Product {
   developerName       String?
   developerUrl        String?
   documentationUrl    String?
-  supportUrl          String?
+  supportUrl           String?
   platforms           String[]              @default([])
   systemRequirements  Json?
   pricingModel        String?
@@ -258,6 +258,12 @@ model Product {
 
   alternativesFrom    ProductAlternative[]  @relation("AlternativeSource")
   alternativesTo      ProductAlternative[]  @relation("AlternativeTarget")
+
+  // Phase 2: Fashion Marketplace relations
+  fashionCollectionItems FashionCollectionProduct[]
+  fashionLikes           FashionProductLike[]
+  fashionColorImages     FashionProductColorImage[]
+  fashionGoClicks        FashionGoClick[]
 
   @@index([publishStatus, isVisible])
   @@index([categoryId])
@@ -320,6 +326,9 @@ model MediaAsset {
   logoProducts    Product[]      @relation("ProductLogo")
   productLinks    ProductMedia[]
   uploadedBy      AdminAccount?  @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  // Phase 2: Fashion color images
+  fashionColorImages FashionProductColorImage[]
 
   @@index([mediaType])
   @@index([folder])
@@ -510,6 +519,93 @@ model ProductUpdateSubscription {
   @@index([email])
 }
 
+// ======================================================
+// PHASE 2 — FASHION MARKETPLACE
+// ======================================================
+
+model FashionCollection {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?  @db.Text
+  displayOrder Int     @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  products    FashionCollectionProduct[]
+
+  @@index([isActive, displayOrder])
+  @@index([createdAt])
+}
+
+model FashionCollectionProduct {
+  id           String   @id @default(cuid())
+  collectionId String
+  productId    String
+  displayOrder Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  collection   FashionCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  product      Product           @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([collectionId, productId])
+  @@index([collectionId, displayOrder])
+  @@index([productId])
+}
+
+model FashionProductColorImage {
+  id           String     @id @default(cuid())
+  productId    String
+  mediaId      String
+  colorName    String
+  displayOrder Int        @default(0)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  product      Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  media        MediaAsset @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, mediaId])
+  @@index([productId, displayOrder])
+  @@index([mediaId])
+}
+
+model FashionProductLike {
+  id        String   @id @default(cuid())
+  productId String
+  visitorId String
+  createdAt DateTime @default(now())
+
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  // One visitor can like a product only once.
+  @@unique([productId, visitorId])
+  @@index([productId, createdAt])
+  @@index([visitorId, createdAt])
+}
+
+model FashionGoClick {
+  id          String   @id @default(cuid())
+  productId   String
+  visitorId   String?
+  targetUrl   String
+  referrer    String?
+  userAgent   String?  @db.Text
+  ipHash      String?
+  createdAt   DateTime @default(now())
+
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, createdAt])
+  @@index([visitorId, createdAt])
+}
+
+// ======================================================
+// EXISTING PLATFORM MODELS
+// ======================================================
+
 model Announcement {
   id              String             @id @default(cuid())
   title           String
@@ -526,7 +622,7 @@ model Announcement {
   updatedAt       DateTime           @updatedAt
 
   product         Product?           @relation(fields: [productId], references: [id], onDelete: Cascade)
-  createdBy       AdminAccount?      @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy       AdminAccount?      @relation(fields: [createdById], references: [id], onDelete: Cascade)
 
   @@index([productId, isActive])
   @@index([isGlobal, isActive])
