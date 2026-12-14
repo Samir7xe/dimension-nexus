@@ -64,8 +64,7 @@ export async function POST(
       },
       select: {
         id: true,
-        websiteUrl: true,
-        accessUrl: true,
+        fashionAffiliateUrl: true,
       },
     });
 
@@ -76,8 +75,7 @@ export async function POST(
       );
     }
 
-    // Keep the Seller-provided URL unchanged.
-    const targetUrl = product.websiteUrl || product.accessUrl;
+    const targetUrl = product.fashionAffiliateUrl;
 
     if (!targetUrl || !isSafeHttpUrl(targetUrl)) {
       return NextResponse.json(
@@ -87,17 +85,20 @@ export async function POST(
     }
 
     const cookieVisitorId = request.cookies.get(COOKIE_NAME)?.value;
+
     const visitorId = isValidVisitorId(cookieVisitorId)
       ? cookieVisitorId
       : null;
 
     const rawReferrer = request.headers.get("referer");
+
     const referrer =
       rawReferrer && rawReferrer.length <= 2000
         ? rawReferrer
         : null;
 
     const rawUserAgent = request.headers.get("user-agent");
+
     const userAgent =
       rawUserAgent && rawUserAgent.length <= 1000
         ? rawUserAgent
@@ -126,9 +127,11 @@ export async function POST(
     console.error("Fashion Go Click tracking failed:", error);
 
     return NextResponse.json(
-      { success: false, message: "Could not record shop click." },
+      {
+        success: false,
+        message: "Could not record shop click.",
+      },
       { status: 500 }
     );
   }
 }
-  
