@@ -1,23 +1,14 @@
+
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 
 type FashionProduct = {
   id: string;
   name: string;
   slug: string;
-  websiteUrl: string | null;
-  accessUrl: string | null;
-  logo: { fileUrl: string; altText: string | null } | null;
-  mediaItems: {
-    media: {
-      fileUrl: string;
-      mediaType: string;
-      altText: string | null;
-    };
-  }[];
-  seller: {
+  seller?: {
     businessName: string;
     status: string;
     isActive: boolean;
@@ -46,7 +37,6 @@ type ApiResponse = {
   message?: string;
   collections?: FashionCollection[];
   fashionProducts?: FashionProduct[];
-  collection?: FashionCollection;
 };
 
 const API = "/api/admin/fashion/collections";
@@ -57,6 +47,25 @@ const emptyForm = {
   description: "",
   displayOrder: "0",
   isActive: true,
+};
+
+const inputStyle = {
+  width: "100%",
+  padding: "12px 14px",
+  borderRadius: 10,
+  border: "1px solid #334155",
+  background: "#0f172a",
+  color: "#f8fafc",
+  marginTop: 7,
+};
+
+const buttonStyle = {
+  padding: "10px 14px",
+  borderRadius: 9,
+  border: "1px solid #334155",
+  background: "#172554",
+  color: "#e0f2fe",
+  cursor: "pointer",
 };
 
 function createSlug(value: string) {
@@ -77,7 +86,6 @@ export default function FashionManagementPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedProducts, setSelectedProducts] = useState<string[]>([]);
@@ -104,9 +112,7 @@ export default function FashionManagementPage() {
       setCollections(data.collections || []);
       setProducts(data.fashionProducts || []);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "একটি সমস্যা হয়েছে।"
-      );
+      setError(err instanceof Error ? err.message : "একটি সমস্যা হয়েছে।");
     } finally {
       setLoading(false);
     }
@@ -116,16 +122,16 @@ export default function FashionManagementPage() {
     void loadData();
   }, [loadData]);
 
-  const resetForm = () => {
+  function resetForm() {
     setForm(emptyForm);
     setEditingId(null);
     setSelectedProducts([]);
-  };
+  }
 
-  const showMessage = (message: string) => {
+  function showMessage(message: string) {
     setNotice(message);
     setError("");
-  };
+  }
 
   async function requestApi(
     method: "POST" | "PATCH" | "DELETE",
@@ -134,9 +140,7 @@ export default function FashionManagementPage() {
     const response = await fetch(API, {
       method,
       credentials: "same-origin",
-      headers: {
-        "Content-Type": "application/json",
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
 
@@ -149,7 +153,7 @@ export default function FashionManagementPage() {
     return data;
   }
 
-  async function saveCollection(event: React.FormEvent<HTMLFormElement>) {
+  async function saveCollection(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
     setError("");
@@ -180,9 +184,7 @@ export default function FashionManagementPage() {
       resetForm();
       await loadData();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Collection সংরক্ষণ করা যায়নি।"
-      );
+      setError(err instanceof Error ? err.message : "Collection সংরক্ষণ করা যায়নি।");
     } finally {
       setSaving(false);
     }
@@ -197,13 +199,10 @@ export default function FashionManagementPage() {
       displayOrder: String(collection.displayOrder),
       isActive: collection.isActive,
     });
-    setSelectedProducts(
-      collection.products.map((item) => item.productId)
-    );
+    setSelectedProducts(collection.products.map((item) => item.productId));
     setExpandedCollection(collection.id);
     setNotice("");
     setError("");
-
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -234,7 +233,7 @@ export default function FashionManagementPage() {
 
   async function deleteCollection(collection: FashionCollection) {
     const confirmed = window.confirm(
-      `"${collection.name}" Collection মুছে ফেলতে চান? এই Collection-এর Product assignment-ও মুছে যাবে। Product নিজে মুছবে না।`
+      `"${collection.name}" Collection মুছে ফেলতে চান? Product নিজে মুছবে না।`
     );
 
     if (!confirmed) return;
@@ -266,11 +265,6 @@ export default function FashionManagementPage() {
       await requestApi("PATCH", {
         action: "assign-products",
         id: collection.id,
-        name: collection.name,
-        slug: collection.slug,
-        description: collection.description || "",
-        displayOrder: collection.displayOrder,
-        isActive: collection.isActive,
         productIds: selectedProducts,
       });
 
@@ -355,313 +349,551 @@ export default function FashionManagementPage() {
   );
 
   return (
-    <main className="fashion-admin">
-      <header className="topbar">
-        <Link href="/creator-room-7f3c/information" className="back-link">
-          ← Information
-        </Link>
-        <span className="top-label">DIMENSION NEXUS / FASHION</span>
-      </header>
+    <main
+      style={{
+        minHeight: "100vh",
+        background: "#07111f",
+        color: "#e2e8f0",
+        padding: "20px 14px 110px",
+      }}
+    >
+      <div style={{ maxWidth: 1050, margin: "0 auto" }}>
+        <header
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 12,
+            flexWrap: "wrap",
+            marginBottom: 28,
+          }}
+        >
+          <Link
+            href="/creator-room-7f3c/information"
+            style={{ color: "#67e8f9", textDecoration: "none" }}
+          >
+            ← Information
+          </Link>
+          <span style={{ color: "#94a3b8", fontSize: 12 }}>
+            DIMENSION NEXUS / FASHION
+          </span>
+        </header>
 
-      <section className="hero">
-        <span className="eyebrow">FASHION MARKETPLACE CONTROL</span>
-        <h1>Fashion <span>Collections</span></h1>
-        <p>
-          Create collections, organize Fashion products and control
-          the order in which they appear on the public marketplace.
-        </p>
+        <section
+          style={{
+            padding: 24,
+            borderRadius: 18,
+            border: "1px solid #164e63",
+            background: "linear-gradient(135deg,#10243a,#0b1728)",
+            marginBottom: 22,
+          }}
+        >
+          <p style={{ color: "#67e8f9", fontSize: 12, letterSpacing: 2 }}>
+            FASHION MARKETPLACE CONTROL
+          </p>
+          <h1 style={{ fontSize: 30, margin: "8px 0" }}>
+            Fashion Collections
+          </h1>
+          <p style={{ color: "#94a3b8", lineHeight: 1.6 }}>
+            Create collections, organize Fashion products and control their
+            public marketplace order.
+          </p>
 
-        <div className="stats">
-          <div>
-            <strong>{collections.length}</strong>
-            <small>Total Collections</small>
-          </div>
-          <div>
-            <strong>{collections.filter((item) => item.isActive).length}</strong>
-            <small>Active Collections</small>
-          </div>
-          <div>
-            <strong>{products.length}</strong>
-            <small>Available Products</small>
-          </div>
-        </div>
-      </section>
-
-      {error && <div className="alert error" role="alert">{error}</div>}
-      {notice && <div className="alert success" role="status">{notice}</div>}
-
-      <section className="panel">
-        <div className="section-heading">
-          <div>
-            <span className="eyebrow">{editingId ? "EDIT COLLECTION" : "CREATE COLLECTION"}</span>
-            <h2>{editingId ? "Update Collection" : "New Fashion Collection"}</h2>
-          </div>
-          {editingId && (
-            <button className="secondary" type="button" onClick={resetForm}>
-              Cancel Edit
-            </button>
-          )}
-        </div>
-
-        <form onSubmit={saveCollection} className="form-grid">
-          <label>
-            Collection Name
-            <input
-              required
-              maxLength={100}
-              value={form.name}
-              onChange={(event) =>
-                setForm((current) => ({ ...current, name: event.target.value }))
-              }
-              placeholder="Summer Collection"
-            />
-          </label>
-
-          <label>
-            URL Slug
-            <input
-              maxLength={120}
-              value={form.slug}
-              onChange={(event) =>
-                setForm((current) => ({ ...current, slug: event.target.value }))
-              }
-              placeholder="summer-collection"
-            />
-            <small>খালি রাখলে Name থেকে তৈরি হবে।</small>
-          </label>
-
-          <label className="full">
-            Collection Description
-            <textarea
-              rows={3}
-              maxLength={2000}
-              value={form.description}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  description: event.target.value,
-                }))
-              }
-              placeholder="Short collection introduction..."
-            />
-          </label>
-
-          <label>
-            Display Order
-            <input
-              type="number"
-              min="0"
-              max="100000"
-              value={form.displayOrder}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  displayOrder: event.target.value,
-                }))
-              }
-            />
-          </label>
-
-          <label className="check-label">
-            <input
-              type="checkbox"
-              checked={form.isActive}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  isActive: event.target.checked,
-                }))
-              }
-            />
-            Collection Active
-          </label>
-
-          <div className="product-picker full">
-            <div className="picker-heading">
-              <div>
-                <strong>Assign Fashion Products</strong>
-                <small>{selectedProducts.length} selected · Maximum 100</small>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit,minmax(120px,1fr))",
+              gap: 12,
+              marginTop: 22,
+            }}
+          >
+            {[
+              ["Total Collections", collections.length],
+              ["Active Collections", collections.filter((item) => item.isActive).length],
+              ["Available Products", products.length],
+            ].map(([label, value]) => (
+              <div
+                key={String(label)}
+                style={{
+                  background: "#0b1728",
+                  padding: 15,
+                  borderRadius: 12,
+                  border: "1px solid #26384d",
+                }}
+              >
+                <strong style={{ display: "block", fontSize: 25 }}>
+                  {value}
+                </strong>
+                <small style={{ color: "#94a3b8" }}>{label}</small>
               </div>
+            ))}
+          </div>
+        </section>
+
+        {error && (
+          <div
+            role="alert"
+            style={{
+              padding: 13,
+              borderRadius: 10,
+              background: "#451a1a",
+              color: "#fecaca",
+              marginBottom: 14,
+            }}
+          >
+            {error}
+          </div>
+        )}
+
+        {notice && (
+          <div
+            role="status"
+            style={{
+              padding: 13,
+              borderRadius: 10,
+              background: "#123b32",
+              color: "#a7f3d0",
+              marginBottom: 14,
+            }}
+          >
+            {notice}
+          </div>
+        )}
+
+        <section
+          style={{
+            padding: 20,
+            borderRadius: 16,
+            border: "1px solid #26384d",
+            background: "#0d1b2b",
+            marginBottom: 25,
+          }}
+        >
+          <h2 style={{ fontSize: 21, marginTop: 0 }}>
+            {editingId ? "Update Collection" : "Create Fashion Collection"}
+          </h2>
+
+          <form
+            onSubmit={saveCollection}
+            style={{ display: "grid", gap: 15 }}
+          >
+            <label>
+              Collection Name
+              <input
+                required
+                maxLength={100}
+                style={inputStyle}
+                value={form.name}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    name: event.target.value,
+                  }))
+                }
+                placeholder="Summer Collection"
+              />
+            </label>
+
+            <label>
+              URL Slug
+              <input
+                maxLength={120}
+                style={inputStyle}
+                value={form.slug}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    slug: event.target.value,
+                  }))
+                }
+                placeholder="summer-collection"
+              />
+              <small style={{ color: "#94a3b8" }}>
+                খালি রাখলে Name থেকে তৈরি হবে।
+              </small>
+            </label>
+
+            <label>
+              Collection Description
+              <textarea
+                rows={3}
+                maxLength={2000}
+                style={inputStyle}
+                value={form.description}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    description: event.target.value,
+                  }))
+                }
+                placeholder="Short collection introduction..."
+              />
+            </label>
+
+            <label>
+              Display Order
+              <input
+                type="number"
+                min="0"
+                max="100000"
+                style={inputStyle}
+                value={form.displayOrder}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    displayOrder: event.target.value,
+                  }))
+                }
+              />
+            </label>
+
+            <label style={{ display: "flex", gap: 9, alignItems: "center" }}>
+              <input
+                type="checkbox"
+                checked={form.isActive}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    isActive: event.target.checked,
+                  }))
+                }
+              />
+              Collection Active
+            </label>
+
+            <div>
+              <strong>Assign Fashion Products</strong>
+              <p style={{ color: "#94a3b8", fontSize: 13 }}>
+                {selectedProducts.length} selected · Maximum 100
+              </p>
+
+              <input
+                style={inputStyle}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search Fashion products..."
+              />
+
+              {loading ? (
+                <p>Loading products...</p>
+              ) : filteredProducts.length === 0 ? (
+                <p style={{ color: "#94a3b8" }}>
+                  কোনো Fashion Product পাওয়া যায়নি।
+                </p>
+              ) : (
+                <div
+                  style={{
+                    display: "grid",
+                    gap: 9,
+                    marginTop: 12,
+                    maxHeight: 300,
+                    overflowY: "auto",
+                  }}
+                >
+                  {filteredProducts.map((product) => (
+                    <label
+                      key={product.id}
+                      style={{
+                        display: "flex",
+                        gap: 10,
+                        alignItems: "center",
+                        padding: 12,
+                        border: "1px solid #26384d",
+                        borderRadius: 10,
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedProducts.includes(product.id)}
+                        disabled={
+                          !selectedProducts.includes(product.id) &&
+                          selectedProducts.length >= 100
+                        }
+                        onChange={() => toggleProduct(product.id)}
+                      />
+                      <span style={{ flex: 1 }}>{product.name}</span>
+                      <small style={{ color: "#94a3b8" }}>
+                        {product.seller?.businessName || "Admin Product"}
+                      </small>
+                    </label>
+                  ))}
+                </div>
+              )}
             </div>
 
-            <input
-              className="search-input"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search Fashion products..."
-            />
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <button
+                type="submit"
+                disabled={saving}
+                style={{
+                  ...buttonStyle,
+                  background: "#0891b2",
+                  borderColor: "#0891b2",
+                  color: "#fff",
+                  flex: 1,
+                }}
+              >
+                {saving
+                  ? "Please wait..."
+                  : editingId
+                    ? "Save Collection Changes"
+                    : "Create Fashion Collection"}
+              </button>
 
-            {loading ? (
-              <p className="muted">Loading products...</p>
-            ) : filteredProducts.length === 0 ? (
-              <p className="muted">কোনো Fashion Product পাওয়া যায়নি।</p>
-            ) : (
-              <div className="product-options">
-                {filteredProducts.map((product) => (
-                  <label className="product-option" key={product.id}>
-                    <input
-                      type="checkbox"
-                      checked={selectedProducts.includes(product.id)}
-                      disabled={
-                        !selectedProducts.includes(product.id) &&
-                        selectedProducts.length >= 100
-                      }
-                      onChange={() => toggleProduct(product.id)}
-                    />
-                    <span>{product.name}</span>
-                    <small>
-                      {product.seller?.businessName || "Admin Product"}
-                    </small>
-                  </label>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <button className="primary full" type="submit" disabled={saving}>
-            {saving
-              ? "Please wait..."
-              : editingId
-                ? "Save Collection Changes"
-                : "Create Fashion Collection"}
-          </button>
-        </form>
-      </section>
-
-      <section className="panel">
-        <div className="section-heading">
-          <div>
-            <span className="eyebrow">COLLECTION DIRECTORY</span>
-            <h2>Manage Collections</h2>
-            <p>Public Fashion page-এ Collection এই Order অনুযায়ী দেখানো হবে।</p>
-          </div>
-          <span className="count">{collections.length} Total</span>
-        </div>
-
-        {loading ? (
-          <div className="empty">Loading Fashion collections...</div>
-        ) : collections.length === 0 ? (
-          <div className="empty">
-            এখনো কোনো Collection তৈরি হয়নি। উপরের Form ব্যবহার করে তৈরি করুন।
-          </div>
-        ) : (
-          <div className="collection-list">
-            {collections.map((collection, index) => (
-              <article className="collection-card" key={collection.id}>
-                <div className="collection-top">
-                  <div className="collection-number">
-                    {String(index + 1).padStart(2, "0")}
-                  </div>
-
-                  <div className="collection-info">
-                    <h3>{collection.name}</h3>
-                    <small>/{collection.slug}</small>
-                  </div>
-
-                  <span className={`status ${collection.isActive ? "active" : "inactive"}`}>
-                    {collection.isActive ? "ACTIVE" : "INACTIVE"}
-                  </span>
-                </div>
-
-                {collection.description && (
-                  <p className="description">{collection.description}</p>
-                )}
-
-                <div className="collection-meta">
-                  <span>{collection.products.length} Products</span>
-                  <span>Order: {collection.displayOrder}</span>
-                </div>
-
-                <div className="actions">
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={saving || index === 0}
-                    onClick={() => void reorderCollections(index, -1)}
-                  >
-                    ↑ Move Up
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={saving || index === collections.length - 1}
-                    onClick={() => void reorderCollections(index, 1)}
-                  >
-                    ↓ Move Down
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={saving}
-                    onClick={() => editCollection(collection)}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={saving}
-                    onClick={() => void toggleCollection(collection)}
-                  >
-                    {collection.isActive ? "Deactivate" : "Activate"}
-                  </button>
-                  <button
-                    type="button"
-                    className="danger"
-                    disabled={saving}
-                    onClick={() => void deleteCollection(collection)}
-                  >
-                    Delete
-                  </button>
-                </div>
-
+              {editingId && (
                 <button
                   type="button"
-                  className="expand-button"
-                  onClick={() =>
-                    setExpandedCollection((current) =>
-                      current === collection.id ? null : collection.id
-                    )
-                  }
+                  style={buttonStyle}
+                  onClick={resetForm}
                 >
-                  {expandedCollection === collection.id
-                    ? "Hide Product Management ↑"
-                    : "Manage Products ↓"}
+                  Cancel Edit
                 </button>
+              )}
+            </div>
+          </form>
+        </section>
 
-                {expandedCollection === collection.id && (
-                  <div className="assigned-products">
-                    <strong>Assigned Products</strong>
+        <section>
+          <h2 style={{ fontSize: 22 }}>Manage Collections</h2>
+          <p style={{ color: "#94a3b8" }}>
+            Public Fashion page-এ Collection এই Order অনুযায়ী দেখানো হবে।
+          </p>
 
-                    {collection.products.length === 0 ? (
-                      <p className="muted">এই Collection-এ কোনো Product নেই।</p>
-                    ) : (
-                      collection.products.map((item, productIndex) => (
-                        <div className="assigned-product" key={item.id}>
-                          <span>{item.product.name}</span>
-                          <div>
-                            <button
-                              type="button"
-                              className="mini"
-                              disabled={saving || productIndex === 0}
-                              onClick={() =>
-                                void reorderProducts(collection, productIndex, -1)
-                              }
+          {loading ? (
+            <p>Loading Fashion collections...</p>
+          ) : collections.length === 0 ? (
+            <div
+              style={{
+                padding: 20,
+                border: "1px solid #26384d",
+                borderRadius: 12,
+              }}
+            >
+              এখনো কোনো Collection তৈরি হয়নি।
+            </div>
+          ) : (
+            <div style={{ display: "grid", gap: 15 }}>
+              {collections.map((collection, index) => (
+                <article
+                  key={collection.id}
+                  style={{
+                    padding: 17,
+                    borderRadius: 14,
+                    border: "1px solid #26384d",
+                    background: "#0d1b2b",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: 12,
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <strong style={{ color: "#67e8f9" }}>
+                      {String(index + 1).padStart(2, "0")}
+                    </strong>
+
+                    <div style={{ flex: 1, minWidth: 130 }}>
+                      <h3 style={{ margin: 0 }}>{collection.name}</h3>
+                      <small style={{ color: "#94a3b8" }}>
+                        /{collection.slug}
+                      </small>
+                    </div>
+
+                    <span
+                      style={{
+                        color: collection.isActive ? "#6ee7b7" : "#fca5a5",
+                        fontSize: 12,
+                      }}
+                    >
+                      {collection.isActive ? "ACTIVE" : "INACTIVE"}
+                    </span>
+                  </div>
+
+                  {collection.description && (
+                    <p style={{ color: "#94a3b8", lineHeight: 1.5 }}>
+                      {collection.description}
+                    </p>
+                  )}
+
+                  <p style={{ color: "#94a3b8", fontSize: 13 }}>
+                    {collection.products.length} Products · Order:{" "}
+                    {collection.displayOrder}
+                  </p>
+
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: 8,
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <button
+                      type="button"
+                      style={buttonStyle}
+                      disabled={saving || index === 0}
+                      onClick={() => void reorderCollections(index, -1)}
+                    >
+                      ↑ Move Up
+                    </button>
+
+                    <button
+                      type="button"
+                      style={buttonStyle}
+                      disabled={saving || index === collections.length - 1}
+                      onClick={() => void reorderCollections(index, 1)}
+                    >
+                      ↓ Move Down
+                    </button>
+
+                    <button
+                      type="button"
+                      style={buttonStyle}
+                      disabled={saving}
+                      onClick={() => editCollection(collection)}
+                    >
+                      Edit
+                    </button>
+
+                    <button
+                      type="button"
+                      style={buttonStyle}
+                      disabled={saving}
+                      onClick={() => void toggleCollection(collection)}
+                    >
+                      {collection.isActive ? "Deactivate" : "Activate"}
+                    </button>
+
+                    <button
+                      type="button"
+                      style={{
+                        ...buttonStyle,
+                        background: "#7f1d1d",
+                        borderColor: "#991b1b",
+                      }}
+                      disabled={saving}
+                      onClick={() => void deleteCollection(collection)}
+                    >
+                      Delete
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    style={{
+                      ...buttonStyle,
+                      width: "100%",
+                      marginTop: 12,
+                    }}
+                    onClick={() =>
+                      setExpandedCollection((current) =>
+                        current === collection.id ? null : collection.id
+                      )
+                    }
+                  >
+                    {expandedCollection === collection.id
+                      ? "Hide Product Management ↑"
+                      : "Manage Products ↓"}
+                  </button>
+
+                  {expandedCollection === collection.id && (
+                    <div
+                      style={{
+                        marginTop: 15,
+                        paddingTop: 14,
+                        borderTop: "1px solid #26384d",
+                      }}
+                    >
+                      <strong>Assigned Products</strong>
+
+                      {collection.products.length === 0 ? (
+                        <p style={{ color: "#94a3b8" }}>
+                          এই Collection-এ কোনো Product নেই।
+                        </p>
+                      ) : (
+                        <div style={{ display: "grid", gap: 9, marginTop: 10 }}>
+                          {collection.products.map((item, productIndex) => (
+                            <div
+                              key={item.id}
+                              style={{
+                                display: "flex",
+                                justifyContent: "space-between",
+                                gap: 10,
+                                alignItems: "center",
+                                padding: 10,
+                                borderRadius: 9,
+                                background: "#07111f",
+                              }}
                             >
-                              ↑
-                            </button>
-                            <button
-                              type="button"
-                              className="mini"
-                              disabled={
-                                saving ||
-                                productIndex === collection.products.length - 1
-                              }
-                              onClick={() =>
-                                void reorderProducts(collection, productIndex, 1)
-                              }
-                            >
-                              ↓
-                            </button>
-                          </div>
-                 
+                              <span>{item.product.name}</span>
+                              <div style={{ display: "flex", gap: 6 }}>
+                                <button
+                                  type="button"
+                                  style={buttonStyle}
+                                  disabled={saving || productIndex === 0}
+                                  onClick={() =>
+                                    void reorderProducts(
+                                      collection,
+                                      productIndex,
+                                      -1
+                                    )
+                                  }
+                                >
+                                  ↑
+                                </button>
+                                <button
+                                  type="button"
+                                  style={buttonStyle}
+                                  disabled={
+                                    saving ||
+                                    productIndex === collection.products.length - 1
+                                  }
+                                  onClick={() =>
+                                    void reorderProducts(
+                                      collection,
+                                      productIndex,
+                                      1
+                                    )
+                                  }
+                                >
+                                  ↓
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        style={{
+                          ...buttonStyle,
+                          width: "100%",
+                          marginTop: 12,
+                          background: "#0e7490",
+                        }}
+                        disabled={saving}
+                        onClick={() => {
+                          setEditingId(collection.id);
+                          setSelectedProducts(
+                            collection.products.map((item) => item.productId)
+                          );
+                          setSearch("");
+                          window.scrollTo({ top: 0, behavior: "smooth" });
+                        }}
+                      >
+                        Edit Product Assignment
+                      </button>
+                    </div>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+}
