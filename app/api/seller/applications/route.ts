@@ -1,10 +1,14 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@/app/generated/prisma/client";
+import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const RATE_LIMIT_MAX = 5;
+const RATE_LIMIT_WINDOW = 24 * 60 * 60 * 1000;
 
 type ApplicationInput = {
   applicantName: string;
@@ -21,10 +25,12 @@ type ApplicationInput = {
   country: string;
 };
 
-function json(
-  data: Record<string, unknown>,
-  status = 200
-) {
+type RateLimitRecord = {
+  windowStartedAt: number;
+  count: number;
+};
+
+function json(data: Record<string, unknown>, status = 200) {
   return NextResponse.json(data, {
     status,
     headers: {
@@ -35,6 +41,97 @@ function json(
 
 function getText(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
+}
+
+function getClientIp(request: NextRequest): string {
+  const realIp = request.headers.get("x-real-ip")?.trim();
+
+  if (realIp) return realIp;
+
+  const forwardedFor = request.headers.get("x-forwarded-for");
+
+  if (forwardedFor) {
+    const firstIp = forwardedFor.split(",")[0]?.trim();
+    if (firstIp) return firstIp;
+  }
+
+  return "unavailable";
+}
+
+function getRateLimitKey(ip: string): string {
+  const hash = createHash("sha256")
+    .update(ip)
+    .digest("hex");
+
+  return `seller_application_rate_${hash}`;
+}
+
+async function consumeRateLimit(ip: string): Promise<boolean> {
+  const key = getRateLimitKey(ip);
+  const now = Date.now();
+
+  return prisma.$transaction(
+    async (tx) => {
+      const existing = await tx.siteSetting.findUnique({
+        where: { key },
+        select: { value: true },
+      });
+
+      let record: RateLimitRecord = {
+        windowStartedAt: now,
+        count: 0,
+      };
+
+      if (existing) {
+        try {
+          const parsed = JSON.parse(existing.value) as RateLimitRecord;
+
+          if (
+            typeof parsed.windowStartedAt === "number" &&
+            typeof parsed.count === "number" &&
+            now - parsed.windowStartedAt < RATE_LIMIT_WINDOW &&
+            now >= parsed.windowStartedAt
+          ) {
+            record = parsed;
+          }
+        } catch {
+          record = {
+            windowStartedAt: now,
+            count: 0,
+          };
+        }
+      }
+
+      if (record.count >= RATE_LIMIT_MAX) {
+        return false;
+      }
+
+      const nextRecord: RateLimitRecord = {
+        windowStartedAt: record.windowStartedAt,
+        count: record.count + 1,
+      };
+
+      await tx.siteSetting.upsert({
+        where: { key },
+        create: {
+          key,
+          value: JSON.stringify(nextRecord),
+          group: "seller-application-security",
+          description: "Hashed-IP seller application rate limit",
+        },
+        update: {
+          value: JSON.stringify(nextRecord),
+          group: "seller-application-security",
+          description: "Hashed-IP seller application rate limit",
+        },
+      });
+
+      return true;
+    },
+    {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    }
+  );
 }
 
 function isValidHttpUrl(value: string): boolean {
@@ -57,10 +154,7 @@ function parseSocialLinks(
     return { success: true, data: {} };
   }
 
-  if (
-    typeof value !== "object" ||
-    Array.isArray(value)
-  ) {
+  if (typeof value !== "object" || Array.isArray(value)) {
     return { success: false };
   }
 
@@ -100,11 +194,7 @@ function parseApplication(
 ):
   | { success: true; data: ApplicationInput }
   | { success: false; message: string } {
-  if (
-    !body ||
-    typeof body !== "object" ||
-    Array.isArray(body)
-  ) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
     return {
       success: false,
       message: "Invalid application data.",
@@ -113,7 +203,6 @@ function parseApplication(
 
   const value = body as Record<string, unknown>;
 
-  // Honeypot field for basic automated spam filtering.
   if (getText(value.website)) {
     return {
       success: false,
@@ -133,10 +222,7 @@ function parseApplication(
   const state = getText(value.state);
   const country = getText(value.country) || "India";
 
-  if (
-    applicantName.length < 2 ||
-    applicantName.length > 100
-  ) {
+  if (applicantName.length < 2 || applicantName.length > 100) {
     return {
       success: false,
       message: "Enter a valid applicant name.",
@@ -164,10 +250,7 @@ function parseApplication(
     };
   }
 
-  if (
-    businessName.length < 2 ||
-    businessName.length > 150
-  ) {
+  if (businessName.length < 2 || businessName.length > 150) {
     return {
       success: false,
       message: "Enter a valid business or brand name.",
@@ -181,20 +264,14 @@ function parseApplication(
     };
   }
 
-  if (
-    websiteUrl.length > 500 ||
-    !isValidHttpUrl(websiteUrl)
-  ) {
+  if (websiteUrl.length > 500 || !isValidHttpUrl(websiteUrl)) {
     return {
       success: false,
       message: "Enter a valid business website URL.",
     };
   }
 
-  if (
-    description.length < 30 ||
-    description.length > 4000
-  ) {
+  if (description.length < 30 || description.length > 4000) {
     return {
       success: false,
       message:
@@ -289,6 +366,19 @@ export async function POST(request: NextRequest) {
   const data = parsed.data;
 
   try {
+    const allowed = await consumeRateLimit(getClientIp(request));
+
+    if (!allowed) {
+      return json(
+        {
+          success: false,
+          message:
+            "Too many applications from this connection. Please try again after 24 hours.",
+        },
+        429
+      );
+    }
+
     const existingApplication =
       await prisma.sellerApplication.findFirst({
         where: {
@@ -311,34 +401,33 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const application =
-      await prisma.sellerApplication.create({
-        data: {
-          applicantName: data.applicantName,
-          email: data.email,
-          phone: data.phone,
-          businessName: data.businessName,
-          businessType: data.businessType || null,
-          websiteUrl: data.websiteUrl || null,
-          socialLinks:
-            Object.keys(data.socialLinks).length > 0
-              ? (data.socialLinks as Prisma.InputJsonObject)
-              : Prisma.JsonNull,
-          description: data.description,
-          address: data.address || null,
-          city: data.city || null,
-          state: data.state || null,
-          country: data.country,
-          status: "PENDING",
-        },
-        select: {
-          id: true,
-          applicantName: true,
-          businessName: true,
-          status: true,
-          submittedAt: true,
-        },
-      });
+    const application = await prisma.sellerApplication.create({
+      data: {
+        applicantName: data.applicantName,
+        email: data.email,
+        phone: data.phone,
+        businessName: data.businessName,
+        businessType: data.businessType || null,
+        websiteUrl: data.websiteUrl || null,
+        socialLinks:
+          Object.keys(data.socialLinks).length > 0
+            ? (data.socialLinks as Prisma.InputJsonObject)
+            : Prisma.JsonNull,
+        description: data.description,
+        address: data.address || null,
+        city: data.city || null,
+        state: data.state || null,
+        country: data.country,
+        status: "PENDING",
+      },
+      select: {
+        id: true,
+        applicantName: true,
+        businessName: true,
+        status: true,
+        submittedAt: true,
+      },
+    });
 
     return json(
       {
