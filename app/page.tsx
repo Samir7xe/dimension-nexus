@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -519,7 +518,7 @@ export default function Home() {
                 </div>
 
                 <a
-                  href="/seller/dashboard"
+                  href="/sell"
                   className="seller-entry-link"
                   onClick={closeMenu}
                 >
