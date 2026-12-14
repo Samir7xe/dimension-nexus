@@ -1,5 +1,8 @@
+
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import ProductGalleryViewer from "@/components/ProductGalleryViewer";
 
 type FashionMediaItem = {
   id: string;
@@ -28,195 +31,274 @@ type Props = {
   comingSoon: boolean;
 };
 
+type LikeResponse = {
+  success: boolean;
+  count?: number;
+  liked?: boolean;
+  message?: string;
+};
+
 export default function FashionProductDetails({
   name,
   slug,
-  typeLabel,
-  categoryName,
-  subcategoryName,
-  status,
-  shortDescription,
-  descriptionPreview,
   logoUrl,
   logoAlt,
   imageGalleryItems,
-  videoGalleryItems,
   actionUrl,
-  actionLabel,
   comingSoon,
 }: Props) {
+  const images = [
+    ...(logoUrl
+      ? [
+          {
+            id: "main-product-image",
+            url: logoUrl,
+            alt: logoAlt || name,
+          },
+        ]
+      : []),
+    ...imageGalleryItems
+      .filter((item) => Boolean(item.url))
+      .map((item) => ({
+        id: item.id,
+        url: item.url as string,
+        alt: item.altText || item.name || name,
+      })),
+  ].filter(
+    (item, index, array) =>
+      array.findIndex((candidate) => candidate.url === item.url) === index
+  );
+
+  const [activeImage, setActiveImage] = useState(0);
+  const [likeCount, setLikeCount] = useState(0);
+  const [liked, setLiked] = useState(false);
+  const [likeLoading, setLikeLoading] = useState(false);
+  const [likeError, setLikeError] = useState("");
+
+  const likeEndpoint = `/api/fashion/products/${encodeURIComponent(slug)}/like`;
+  const goEndpoint = `/api/fashion/products/${encodeURIComponent(slug)}/go`;
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadLikes() {
+      try {
+        const response = await fetch(likeEndpoint, {
+          method: "GET",
+          cache: "no-store",
+          credentials: "same-origin",
+        });
+
+        const data: LikeResponse = await response.json();
+
+        if (!response.ok || !data.success || cancelled) return;
+
+        setLikeCount(data.count || 0);
+        setLiked(Boolean(data.liked));
+      } catch {
+        // Like status will remain unavailable until the API responds.
+      }
+    }
+
+    void loadLikes();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [likeEndpoint]);
+
+  async function toggleLike() {
+    if (liked || likeLoading) return;
+
+    setLikeLoading(true);
+    setLikeError("");
+
+    try {
+      const response = await fetch(likeEndpoint, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+        },
+      });
+
+      const data: LikeResponse = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Like করা যায়নি।");
+      }
+
+      setLikeCount(data.count ?? likeCount + 1);
+      setLiked(Boolean(data.liked ?? true));
+    } catch (error) {
+      setLikeError(
+        error instanceof Error ? error.message : "Like করা যায়নি।"
+      );
+    } finally {
+      setLikeLoading(false);
+    }
+  }
+
+  function trackShopClick() {
+    if (!actionUrl) return;
+
+    void fetch(goEndpoint, {
+      method: "POST",
+      credentials: "same-origin",
+      keepalive: true,
+      headers: {
+        "Content-Type": "application/json",
+      },
+    }).catch(() => {
+      // Analytics failure must never block the Affiliate URL.
+    });
+  }
+
+  function showPreviousImage() {
+    setActiveImage((current) =>
+      current === 0 ? images.length - 1 : current - 1
+    );
+  }
+
+  function showNextImage() {
+    setActiveImage((current) =>
+      current === images.length - 1 ? 0 : current + 1
+    );
+  }
+
   return (
-    <main className="fashion-detail-page">
-      <header className="fashion-detail-header">
-        <nav className="fashion-detail-nav">
-          <Link href="/fashion" className="fashion-detail-brand">
-            DIMENSION <span>NEXUS</span>
-          </Link>
+    <main className="fashion-product-detail">
+      <header className="fashion-detail-nav">
+        <Link href="/fashion" className="fashion-brand">
+          DIMENSION <span>NEXUS</span>
+        </Link>
 
-          <Link href="/fashion" className="fashion-back-link">
-            ← FASHION COLLECTIONS
-          </Link>
-        </nav>
-
-        <div className="fashion-detail-hero">
-          <div className="fashion-detail-copy">
-            <span className="fashion-detail-eyebrow">
-              DIMENSION NEXUS / FASHION
-            </span>
-
-            <span className="fashion-detail-status">{status}</span>
-
-            <h1>{name}</h1>
-
-            <p className="fashion-detail-category">
-              {categoryName}
-              {subcategoryName ? ` / ${subcategoryName}` : ""}
-            </p>
-
-            {shortDescription && (
-              <p className="fashion-detail-summary">
-                {shortDescription}
-              </p>
-            )}
-
-            <div className="fashion-detail-actions">
-              {comingSoon ? (
-                <span className="fashion-detail-disabled">
-                  {actionLabel}
-                </span>
-              ) : actionUrl ? (
-                <a
-                  href={actionUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="fashion-detail-primary"
-                >
-                  {actionLabel} <span>↗</span>
-                </a>
-              ) : null}
-
-              <Link
-                href="/fashion"
-                className="fashion-detail-secondary"
-              >
-                Explore Fashion
-              </Link>
-            </div>
-          </div>
-
-          <div className="fashion-detail-art">
-            {logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={logoUrl}
-                alt={logoAlt || `${name} image`}
-              />
-            ) : (
-              <div className="fashion-detail-placeholder">✦</div>
-            )}
-            <span>STYLE / EXPRESSION / IDENTITY</span>
-          </div>
-        </div>
+        <Link href="/fashion" className="fashion-back">
+          ← FASHION
+        </Link>
       </header>
 
-      <section className="fashion-detail-content">
-        <div className="fashion-detail-section-heading">
-          <span>01 / PRODUCT INFORMATION</span>
-          <h2>Discover the Details</h2>
+      <section className="fashion-detail-main">
+        <div className="fashion-detail-title">
+          <span className="fashion-eyebrow">
+            DIMENSION NEXUS / FASHION
+          </span>
+          <h1>{name}</h1>
         </div>
 
-        <section className="fashion-description-section">
-          <h3>About this Product</h3>
+        <div className="fashion-image-area">
+          {images.length > 0 ? (
+            <>
+              <div className="fashion-main-image">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={images[activeImage]?.url || images[0].url}
+                  alt={images[activeImage]?.alt || name}
+                />
 
-          <div className="fashion-description-frame">
-            <iframe
-              title={`${name} description`}
-              srcDoc={descriptionPreview}
-              sandbox="allow-scripts"
-              referrerPolicy="no-referrer"
-              loading="lazy"
-            />
-          </div>
-        </section>
+                {images.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      className="gallery-arrow previous"
+                      onClick={showPreviousImage}
+                      aria-label="Previous image"
+                    >
+                      ‹
+                    </button>
 
-        {imageGalleryItems.length > 0 && (
-          <section className="fashion-gallery-section">
-            <div className="fashion-detail-section-heading">
-              <span>02 / VISUAL COLLECTION</span>
-              <h2>Product Gallery</h2>
+                    <button
+                      type="button"
+                      className="gallery-arrow next"
+                      onClick={showNextImage}
+                      aria-label="Next image"
+                    >
+                      ›
+                    </button>
+                  </>
+                )}
+
+                <button
+                  type="button"
+                  className={`fashion-like ${liked ? "liked" : ""}`}
+                  onClick={() => void toggleLike()}
+                  disabled={liked || likeLoading}
+                  aria-label={liked ? "Already liked" : "Like product"}
+                  aria-pressed={liked}
+                >
+                  <span>{liked ? "♥" : "♡"}</span>
+                  <small>{likeCount.toLocaleString()}</small>
+                </button>
+              </div>
+
+              {images.length > 1 && (
+                <div className="fashion-gallery-dots">
+                  {images.map((image, index) => (
+                    <button
+                      type="button"
+                      key={image.id}
+                      className={activeImage === index ? "active" : ""}
+                      onClick={() => setActiveImage(index)}
+                      aria-label={`Show image ${index + 1}`}
+                      aria-current={activeImage === index}
+                    />
+                  ))}
+                </div>
+              )}
+
+              {images.length > 1 && (
+                <div className="fashion-gallery-thumbnails">
+                  {images.map((image, index) => (
+                    <button
+                      type="button"
+                      key={image.id}
+                      className={activeImage === index ? "selected" : ""}
+                      onClick={() => setActiveImage(index)}
+                      aria-label={`Select image ${index + 1}`}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={image.url} alt={image.alt} />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="fashion-image-placeholder">
+              <span>✦</span>
             </div>
-
-            <ProductGalleryViewer
-              items={imageGalleryItems}
-              productName={name}
-            />
-          </section>
-        )}
-
-        {videoGalleryItems.length > 0 && (
-          <section className="fashion-video-section">
-            <div className="fashion-detail-section-heading">
-              <span>03 / VIDEO COLLECTION</span>
-              <h2>Product Videos</h2>
-            </div>
-
-            <div className="fashion-video-grid">
-              {videoGalleryItems.map((item) => (
-                <article className="fashion-video-card" key={item.id}>
-                  <video
-                    src={item.url || undefined}
-                    controls
-                    playsInline
-                    preload="metadata"
-                    aria-label={
-                      item.altText ||
-                      item.name ||
-                      `${name} video`
-                    }
-                  />
-                  {item.name && <span>{item.name}</span>}
-                </article>
-              ))}
-            </div>
-          </section>
-        )}
-
-        <section className="fashion-product-overview">
-          <span>PRODUCT OVERVIEW</span>
-          <div>
-            <p>
-              <small>Product</small>
-              <strong>{name}</strong>
-            </p>
-
-            <p>
-              <small>Category</small>
-              <strong>{categoryName}</strong>
-            </p>
-
-            {subcategoryName && (
-              <p>
-                <small>Subcategory</small>
-                <strong>{subcategoryName}</strong>
-              </p>
-            )}
-
-            <p>
-              <small>Product Type</small>
-              <strong>{typeLabel}</strong>
-            </p>
-
-            <p>
-              <small>Product ID</small>
-              <strong>{slug}</strong>
-            </p>
-          </div>
-        </section>
-
-        <div className="fashion-detail-bottom">
-          <Link href="/fashion">← Back to Fashion</Link>
-          <Link href="/products">Explore All Products ↗</Link>
+          )}
         </div>
+
+        {likeError && (
+          <p className="fashion-like-error" role="alert">
+            {likeError}
+          </p>
+        )}
+
+        <div className="fashion-detail-actions">
+          {comingSoon ? (
+            <span className="fashion-shop-disabled">Coming Soon</span>
+          ) : actionUrl ? (
+            <a
+              href={actionUrl}
+              target="_blank"
+              rel="noopener noreferrer sponsored"
+              className="fashion-shop-button"
+              onClick={trackShopClick}
+            >
+              Go to Shop <span>↗</span>
+            </a>
+          ) : (
+            <span className="fashion-shop-disabled">
+              Affiliate Link Unavailable
+            </span>
+          )}
+        </div>
+
+        <Link href="/fashion" className="fashion-back-bottom">
+          ← Back to Fashion Collections
+        </Link>
       </section>
 
       <footer className="fashion-detail-footer">
@@ -225,374 +307,313 @@ export default function FashionProductDetails({
       </footer>
 
       <style>{`
-        .fashion-detail-page {
+        .fashion-product-detail {
           min-height: 100vh;
           overflow: hidden;
           background: #04131b;
           color: #effafa;
         }
 
-        .fashion-detail-header {
-          padding: 0 max(20px, calc((100% - 1180px) / 2));
-          border-bottom: 1px solid rgba(169,220,220,.13);
-          background:
-            radial-gradient(ellipse at 80% 45%, rgba(14,106,113,.25), transparent 40%),
-            linear-gradient(125deg, #092631, #04131b 75%);
-        }
-
         .fashion-detail-nav {
+          min-height: 68px;
+          padding: 0 20px;
           display: flex;
           align-items: center;
           justify-content: space-between;
           gap: 15px;
-          min-height: 72px;
-          border-bottom: 1px solid rgba(169,220,220,.12);
+          border-bottom: 1px solid rgba(103,232,249,.15);
+          background: #071b27;
         }
 
-        .fashion-detail-brand {
-          color: #f0fbfa;
-          font-size: 12px;
+        .fashion-brand {
+          color: #f0fdff;
+          text-decoration: none;
+          font-size: 13px;
           font-weight: 900;
-          letter-spacing: .12em;
+          letter-spacing: 2px;
         }
 
-        .fashion-detail-brand span {
+        .fashion-brand span {
           color: #38dff5;
         }
 
-        .fashion-back-link {
-          color: #9fc2c5;
-          font-size: 9px;
-          font-weight: 850;
-          letter-spacing: .08em;
+        .fashion-back {
+          color: #a5f3fc;
+          font-size: 10px;
+          font-weight: 800;
+          text-decoration: none;
+          letter-spacing: 1px;
         }
 
-        .fashion-detail-hero {
-          display: grid;
-          grid-template-columns: minmax(0, 1.2fr) minmax(260px, .8fr);
-          align-items: center;
-          gap: 40px;
-          min-height: 440px;
-          padding: 55px 0;
+        .fashion-detail-main {
+          width: min(850px, 100%);
+          margin: 0 auto;
+          padding: 35px 20px 65px;
         }
 
-        .fashion-detail-copy {
-          min-width: 0;
+        .fashion-detail-title {
+          text-align: center;
+          margin-bottom: 22px;
         }
 
-        .fashion-detail-eyebrow,
-        .fashion-detail-section-heading > span,
-        .fashion-product-overview > span {
-          display: block;
-          color: #70d5cb;
+        .fashion-eyebrow {
+          color: #67e8f9;
           font-size: 9px;
           font-weight: 900;
-          letter-spacing: .18em;
+          letter-spacing: 3px;
         }
 
-        .fashion-detail-status {
-          display: inline-flex;
-          margin-top: 18px;
-          padding: 6px 9px;
-          border: 1px solid rgba(56,223,245,.3);
-          border-radius: 5px;
-          background: rgba(56,223,245,.08);
-          color: #a8edf1;
-          font-size: 8px;
-          font-weight: 900;
-          letter-spacing: .1em;
-        }
-
-        .fashion-detail-copy h1 {
-          margin: 17px 0 10px;
-          font-size: clamp(34px, 6vw, 58px);
-          line-height: 1.08;
-          letter-spacing: -.055em;
+        .fashion-detail-title h1 {
+          margin: 12px 0 0;
+          font-size: clamp(27px, 5vw, 43px);
+          line-height: 1.2;
           overflow-wrap: anywhere;
         }
 
-        .fashion-detail-category {
-          color: #70d5cb;
+        .fashion-image-area {
+          width: 100%;
+        }
+
+        .fashion-main-image {
+          position: relative;
+          display: grid;
+          place-items: center;
+          min-height: 280px;
+          max-height: 720px;
+          aspect-ratio: 4 / 5;
+          overflow: hidden;
+          border: 1px solid rgba(103,232,249,.18);
+          border-radius: 16px;
+          background: #0a202c;
+        }
+
+        .fashion-main-image > img {
+          width: 100%;
+          height: 100%;
+          position: absolute;
+          inset: 0;
+          object-fit: contain;
+        }
+
+        .fashion-image-placeholder {
+          display: grid;
+          place-items: center;
+          aspect-ratio: 4 / 5;
+          width: 100%;
+          border-radius: 16px;
+          background: #0a202c;
+          color: #67e8f9;
+          font-size: 80px;
+        }
+
+        .gallery-arrow {
+          position: absolute;
+          top: 50%;
+          z-index: 2;
+          width: 40px;
+          height: 40px;
+          transform: translateY(-50%);
+          border: 1px solid rgba(255,255,255,.3);
+          border-radius: 50%;
+          background: rgba(4,19,27,.75);
+          color: white;
+          font-size: 28px;
+          cursor: pointer;
+        }
+
+        .gallery-arrow.previous {
+          left: 12px;
+        }
+
+        .gallery-arrow.next {
+          right: 12px;
+        }
+
+        .fashion-like {
+          position: absolute;
+          top: 14px;
+          right: 14px;
+          z-index: 3;
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          min-width: 54px;
+          min-height: 43px;
+          padding: 7px 11px;
+          border: 1px solid rgba(255,255,255,.25);
+          border-radius: 30px;
+          background: rgba(4,19,27,.82);
+          color: white;
+          cursor: pointer;
+        }
+
+        .fashion-like span {
+          font-size: 22px;
+          line-height: 1;
+        }
+
+        .fashion-like small {
           font-size: 11px;
           font-weight: 800;
         }
 
-        .fashion-detail-summary {
-          max-width: 540px;
-          margin-top: 20px;
-          color: #a1b9bd;
+        .fashion-like.liked {
+          color: #fb7185;
+          border-color: #fb7185;
+        }
+
+        .fashion-like:disabled {
+          cursor: default;
+          opacity: .95;
+        }
+
+        .fashion-gallery-dots {
+          display: flex;
+          justify-content: center;
+          align-items: center;
+          gap: 9px;
+          padding: 17px 0 5px;
+        }
+
+        .fashion-gallery-dots button {
+          width: 7px;
+          height: 7px;
+          padding: 0;
+          border: 0;
+          border-radius: 20px;
+          background: #49616d;
+          cursor: pointer;
+        }
+
+        .fashion-gallery-dots button.active {
+          width: 22px;
+          background: #67e8f9;
+        }
+
+        .fashion-gallery-thumbnails {
+          display: flex;
+          justify-content: center;
+          gap: 10px;
+          overflow-x: auto;
+          padding: 12px 2px;
+        }
+
+        .fashion-gallery-thumbnails button {
+          flex: 0 0 65px;
+          width: 65px;
+          height: 78px;
+          padding: 3px;
+          overflow: hidden;
+          border: 1px solid #294b5c;
+          border-radius: 8px;
+          background: #0a202c;
+          cursor: pointer;
+        }
+
+        .fashion-gallery-thumbnails button.selected {
+          border: 2px solid #67e8f9;
+        }
+
+        .fashion-gallery-thumbnails img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          border-radius: 5px;
+        }
+
+        .fashion-like-error {
+          color: #fca5a5;
+          text-align: center;
           font-size: 12px;
-          line-height: 1.9;
-          overflow-wrap: anywhere;
         }
 
         .fashion-detail-actions {
           display: flex;
-          flex-wrap: wrap;
-          gap: 10px;
-          margin-top: 25px;
+          justify-content: center;
+          margin-top: 22px;
         }
 
-        .fashion-detail-primary,
-        .fashion-detail-secondary,
-        .fashion-detail-disabled {
+        .fashion-shop-button,
+        .fashion-shop-disabled {
           display: inline-flex;
           align-items: center;
           justify-content: center;
           gap: 10px;
-          min-height: 43px;
-          padding: 0 15px;
-          border-radius: 6px;
-          font-size: 10px;
+          width: min(100%, 360px);
+          min-height: 52px;
+          padding: 12px 20px;
+          border: 1px solid #38dff5;
+          border-radius: 9px;
+          background: #38dff5;
+          color: #04131b;
+          text-decoration: none;
+          font-size: 13px;
           font-weight: 900;
         }
 
-        .fashion-detail-primary {
-          border: 1px solid #38dff5;
-          background: #38dff5;
-          color: #04131b;
+        .fashion-shop-disabled {
+          border-color: #334155;
+          background: #172533;
+          color: #94a3b8;
         }
 
-        .fashion-detail-secondary,
-        .fashion-detail-disabled {
-          border: 1px solid rgba(56,223,245,.3);
-          background: rgba(56,223,245,.07);
-          color: #a8edf1;
-        }
-
-        .fashion-detail-disabled {
-          opacity: .7;
-        }
-
-        .fashion-detail-art {
-          position: relative;
-          display: grid;
-          place-items: center;
-          min-height: 300px;
-          padding: 20px;
-          border: 1px solid rgba(56,223,245,.2);
-          border-radius: 18px;
-          background: linear-gradient(145deg, #103440, #071923);
-          box-shadow: 0 20px 70px rgba(0,0,0,.18);
-        }
-
-        .fashion-detail-art img {
+        .fashion-back-bottom {
           display: block;
-          width: 100%;
-          max-height: 330px;
-          object-fit: contain;
-          border-radius: 10px;
-        }
-
-        .fashion-detail-placeholder {
-          color: #38dff5;
-          font-size: 100px;
-        }
-
-        .fashion-detail-art > span {
-          position: absolute;
-          right: 12px;
-          bottom: 12px;
-          left: 12px;
-          color: #78aeb2;
-          font-size: 8px;
-          text-align: center;
-          letter-spacing: .15em;
-        }
-
-        .fashion-detail-content {
-          width: min(1180px, 100%);
-          margin: 0 auto;
-          padding: 65px 20px 80px;
-        }
-
-        .fashion-detail-section-heading {
-          margin-bottom: 22px;
-        }
-
-        .fashion-detail-section-heading h2 {
-          margin: 9px 0 0;
-          font-size: clamp(24px, 4vw, 34px);
-          letter-spacing: -.04em;
-        }
-
-        .fashion-description-section,
-        .fashion-gallery-section,
-        .fashion-video-section {
-          margin-top: 35px;
-        }
-
-        .fashion-description-section h3 {
-          margin: 0 0 13px;
-          font-size: 16px;
-        }
-
-        .fashion-description-frame {
-          width: 100%;
-          overflow: hidden;
-          border: 1px solid #29465d;
-          border-radius: 12px;
-          background: #fff;
-        }
-
-        .fashion-description-frame iframe {
-          display: block;
-          width: 100%;
-          min-height: 420px;
-          border: 0;
-          background: #fff;
-        }
-
-        .fashion-video-grid {
-          display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-          gap: 15px;
-        }
-
-        .fashion-video-card {
-          min-width: 0;
-          overflow: hidden;
-          border: 1px solid rgba(169,220,220,.15);
-          border-radius: 11px;
-          background: #091e29;
-        }
-
-        .fashion-video-card video {
-          display: block;
-          width: 100%;
-          max-height: 420px;
-          background: #020b12;
-          object-fit: contain;
-        }
-
-        .fashion-video-card span {
-          display: block;
-          padding: 10px;
-          color: #a8c7ca;
-          font-size: 10px;
-          overflow-wrap: anywhere;
-        }
-
-        .fashion-product-overview {
-          margin-top: 45px;
-          padding: 20px;
-          border: 1px solid rgba(56,223,245,.2);
-          border-radius: 12px;
-          background: linear-gradient(145deg, #0b2631, #071923);
-        }
-
-        .fashion-product-overview > div {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 12px;
-          margin-top: 17px;
-        }
-
-        .fashion-product-overview p {
-          display: grid;
-          gap: 6px;
-          min-width: 0;
-          margin: 0;
-          padding: 12px;
-          border: 1px solid rgba(169,220,220,.1);
-          border-radius: 8px;
-          background: rgba(2,13,20,.35);
-        }
-
-        .fashion-product-overview small {
-          color: #70b6b7;
-          font-size: 8px;
-          font-weight: 850;
-          letter-spacing: .1em;
-          text-transform: uppercase;
-        }
-
-        .fashion-product-overview strong {
-          color: #e5f7f6;
+          width: fit-content;
+          margin: 28px auto 0;
+          color: #a5f3fc;
+          text-decoration: none;
           font-size: 11px;
-          overflow-wrap: anywhere;
-        }
-
-        .fashion-detail-bottom {
-          display: flex;
-          justify-content: space-between;
-          flex-wrap: wrap;
-          gap: 15px;
-          margin-top: 35px;
-        }
-
-        .fashion-detail-bottom a {
-          color: #8ce8e3;
-          font-size: 10px;
-          font-weight: 850;
         }
 
         .fashion-detail-footer {
           display: flex;
           justify-content: space-between;
-          gap: 15px;
-          padding: 23px max(20px, calc((100% - 1180px) / 2));
-          border-top: 1px solid rgba(169,220,220,.12);
-          color: #9bb4b9;
+          flex-wrap: wrap;
+          gap: 12px;
+          padding: 22px 20px;
+          border-top: 1px solid rgba(103,232,249,.15);
+          color: #7895a3;
           font-size: 10px;
         }
 
         .fashion-detail-footer a {
-          color: #7ce0ce;
+          color: #a5f3fc;
+          text-decoration: none;
           font-weight: 900;
+          letter-spacing: 1px;
         }
 
-        @media (max-width: 700px) {
-          .fashion-detail-hero {
-            grid-template-columns: 1fr;
-            gap: 25px;
-            padding: 45px 0;
-          }
-
-          .fashion-detail-art {
-            min-height: 240px;
-          }
-
-          .fashion-detail-art img {
-            max-height: 260px;
-          }
-
-          .fashion-detail-content {
-            padding: 45px 16px 60px;
-          }
-
-          .fashion-description-frame iframe {
-            min-height: 360px;
-          }
-        }
-
-        @media (max-width: 430px) {
+        @media (max-width: 600px) {
           .fashion-detail-nav {
-            min-height: 62px;
+            min-height: 60px;
+            padding: 0 14px;
           }
 
-          .fashion-back-link {
-            font-size: 8px;
+          .fashion-detail-main {
+            padding: 28px 13px 50px;
           }
 
-          .fashion-detail-copy h1 {
-            font-size: 36px;
-          }
-
-          .fashion-product-overview {
-            padding: 14px;
-          }
-
-          .fashion-product-overview > div {
-            grid-template-columns: 1fr;
+          .fashion-main-image {
+            min-height: 240px;
+            border-radius: 11px;
           }
 
           .fashion-detail-footer {
             flex-direction: column;
-            padding: 20px 16px;
+            padding: 20px 14px;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          *,
+          *::before,
+          *::after {
+            scroll-behavior: auto !important;
+            transition-duration: .01ms !important;
           }
         }
       `}</style>
     </main>
   );
-      }
+}
