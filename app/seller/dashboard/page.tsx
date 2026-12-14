@@ -1,15 +1,25 @@
+
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
+type Product = {
+  id: string;
+  name: string;
+  slug: string;
+  type: string;
+  status: string;
+  publishStatus: string;
+  isVisible: boolean;
+  isVerified: boolean;
+  createdAt: string;
+  category?: { id: string; name: string } | null;
+};
+
 type SellerData = {
-  user: {
-    id: string;
-    name: string | null;
-    email: string;
-  };
+  user: { id: string; name: string | null; email: string };
   sellerProfile: {
     id: string;
     sellerName: string;
@@ -20,9 +30,7 @@ type SellerData = {
     isVerified: boolean;
     approvedAt: string | null;
     suspendedAt: string | null;
-    _count: {
-      products: number;
-    };
+    _count: { products: number };
   } | null;
   application: {
     id: string;
@@ -34,6 +42,15 @@ type SellerData = {
   } | null;
 };
 
+const types = [
+  ["ANDROID_APK", "Android APK"],
+  ["PLAY_STORE_APP", "Play Store App"],
+  ["WEBSITE", "Website"],
+  ["WEB_APP", "Web App"],
+  ["ONLINE_TOOL", "Online Tool"],
+  ["DIGITAL_PRODUCT", "Digital Product"],
+];
+
 const statusLabels: Record<string, string> = {
   PENDING: "Pending Review",
   APPROVED: "Approved",
@@ -42,25 +59,73 @@ const statusLabels: Record<string, string> = {
   SUSPENDED: "Suspended",
 };
 
-function getStatusColor(status: string) {
-  switch (status) {
-    case "APPROVED":
-      return "approved";
-    case "REJECTED":
-    case "SUSPENDED":
-      return "rejected";
-    default:
-      return "pending";
-  }
+function makeSlug(value: string) {
+  return value
+    .toLowerCase()
+    .trim()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 140);
+}
+
+function labelType(value: string) {
+  return types.find(([key]) => key === value)?.[1] || value;
 }
 
 export default function SellerDashboardPage() {
   const router = useRouter();
 
   const [data, setData] = useState<SellerData | null>(null);
+  const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const [productsLoading, setProductsLoading] = useState(false);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [showForm, setShowForm] = useState(false);
+
+  const [name, setName] = useState("");
+  const [slug, setSlug] = useState("");
+  const [slugEdited, setSlugEdited] = useState(false);
+  const [type, setType] = useState("DIGITAL_PRODUCT");
+  const [shortDescription, setShortDescription] = useState("");
+  const [description, setDescription] = useState("");
+  const [websiteUrl, setWebsiteUrl] = useState("");
+  const [accessUrl, setAccessUrl] = useState("");
+  const [developerName, setDeveloperName] = useState("");
+  const [developerUrl, setDeveloperUrl] = useState("");
+  const [documentationUrl, setDocumentationUrl] = useState("");
+  const [supportUrl, setSupportUrl] = useState("");
+  const [pricingModel, setPricingModel] = useState("FREE");
+  const [licenseType, setLicenseType] = useState("");
+
+  const approved =
+    data?.sellerProfile?.status === "APPROVED" &&
+    data.sellerProfile.isActive;
+
+  const loadProducts = useCallback(async () => {
+    setProductsLoading(true);
+    try {
+      const response = await fetch("/api/seller/products", {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Could not load products.");
+      }
+
+      setProducts(Array.isArray(result.products) ? result.products : []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load products.");
+    } finally {
+      setProductsLoading(false);
+    }
+  }, []);
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -81,34 +146,100 @@ export default function SellerDashboardPage() {
       }
 
       if (!response.ok || !result.success || !result.user) {
-        throw new Error(
-          result.message || "Could not load your dashboard."
-        );
+        throw new Error(result.message || "Could not load your dashboard.");
       }
 
-      setData({
+      const nextData: SellerData = {
         user: result.user,
         sellerProfile: result.sellerProfile || null,
         application: result.application || null,
-      });
+      };
+
+      setData(nextData);
+
+      if (
+        nextData.sellerProfile?.status === "APPROVED" &&
+        nextData.sellerProfile.isActive
+      ) {
+        await loadProducts();
+      }
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Something went wrong. Please try again."
-      );
+      setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
       setLoading(false);
     }
-  }, [router]);
+  }, [router, loadProducts]);
 
   useEffect(() => {
     void loadDashboard();
   }, [loadDashboard]);
 
+  function resetForm() {
+    setName("");
+    setSlug("");
+    setSlugEdited(false);
+    setType("DIGITAL_PRODUCT");
+    setShortDescription("");
+    setDescription("");
+    setWebsiteUrl("");
+    setAccessUrl("");
+    setDeveloperName("");
+    setDeveloperUrl("");
+    setDocumentationUrl("");
+    setSupportUrl("");
+    setPricingModel("FREE");
+    setLicenseType("");
+  }
+
+  async function handleProductSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting) return;
+
+    setSubmitting(true);
+    setError("");
+    setSuccess("");
+
+    try {
+      const response = await fetch("/api/seller/products", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          slug,
+          type,
+          shortDescription,
+          description,
+          websiteUrl,
+          accessUrl,
+          developerName,
+          developerUrl,
+          documentationUrl,
+          supportUrl,
+          pricingModel,
+          licenseType,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Product submission failed.");
+      }
+
+      setSuccess(result.message || "Product submitted successfully.");
+      resetForm();
+      setShowForm(false);
+      await loadProducts();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Product submission failed.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function handleLogout() {
     if (loggingOut) return;
-
     setLoggingOut(true);
 
     try {
@@ -117,23 +248,19 @@ export default function SellerDashboardPage() {
         credentials: "same-origin",
       });
 
-      if (!response.ok) {
-        throw new Error("Logout failed. Please try again.");
-      }
+      if (!response.ok) throw new Error("Logout failed. Please try again.");
 
       router.replace("/sell");
       router.refresh();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Logout failed."
-      );
+      setError(err instanceof Error ? err.message : "Logout failed.");
       setLoggingOut(false);
     }
   }
 
   if (loading) {
     return (
-      <main className="dashboard-loading">
+      <main className="loading">
         <div className="loader" />
         <p>Loading Seller Dashboard...</p>
         <style jsx>{styles}</style>
@@ -143,13 +270,11 @@ export default function SellerDashboardPage() {
 
   if (error && !data) {
     return (
-      <main className="dashboard-loading">
-        <div className="error-panel">
+      <main className="loading">
+        <div className="notice error">
           <h2>Unable to load dashboard</h2>
           <p>{error}</p>
-          <button onClick={() => void loadDashboard()}>
-            Try Again
-          </button>
+          <button onClick={() => void loadDashboard()}>Try Again</button>
           <Link href="/sell">Back to Seller Registration</Link>
         </div>
         <style jsx>{styles}</style>
@@ -161,115 +286,83 @@ export default function SellerDashboardPage() {
 
   const profile = data.sellerProfile;
   const application = data.application;
-
   const status = profile?.status || application?.status || "PENDING";
-
-  const productCount = profile?._count.products ?? 0;
+  const productCount = profile?._count.products ?? products.length;
 
   return (
-    <main className="dashboard-page">
-      <header className="dashboard-header">
+    <main className="page">
+      <header className="header">
         <Link href="/" className="brand">
           DIMENSION <span>NEXUS</span>
         </Link>
-
-        <button
-          className="logout-button"
-          onClick={handleLogout}
-          disabled={loggingOut}
-        >
+        <button className="logout" onClick={handleLogout} disabled={loggingOut}>
           {loggingOut ? "Signing out..." : "Sign Out"}
         </button>
       </header>
 
-      <section className="welcome-section">
+      <section className="welcome">
         <span className="eyebrow">SELLER CONTROL CENTER</span>
-
-        <h1>
-          Welcome back, <span>{data.user.name || "Seller"}</span>
-        </h1>
-
-        <p>
-          Manage your seller account and track your marketplace application.
-        </p>
+        <h1>Welcome back, <span>{data.user.name || "Seller"}</span></h1>
+        <p>Manage your seller account and marketplace products.</p>
       </section>
 
-      {error && (
-        <div className="error-message" role="alert">
-          {error}
-        </div>
-      )}
+      {error && <div className="notice error" role="alert">{error}</div>}
+      {success && <div className="notice success" role="status">{success}</div>}
 
-      <section className="account-card">
-        <div className="account-avatar">
+      <section className="account">
+        <div className="avatar">
           {(data.user.name || data.user.email).charAt(0).toUpperCase()}
         </div>
-
         <div className="account-info">
           <strong>{data.user.name || "Seller Account"}</strong>
           <span>{data.user.email}</span>
           <small>Google Account Connected</small>
         </div>
-
-        <span className="connected-badge">Connected</span>
+        <span className="connected">Connected</span>
       </section>
 
-      <section className="stats-grid">
-        <article className="stat-card">
+      <section className="stats">
+        <article className="stat">
           <span>APPLICATION STATUS</span>
-          <strong className={`status-text ${getStatusColor(status)}`}>
-            {statusLabels[status] || status}
-          </strong>
+          <strong>{statusLabels[status] || status}</strong>
         </article>
-
-        <article className="stat-card">
+        <article className="stat">
           <span>YOUR PRODUCTS</span>
           <strong>{productCount}</strong>
         </article>
-
-        <article className="stat-card">
+        <article className="stat">
           <span>SELLER VERIFICATION</span>
-          <strong className={profile?.isVerified ? "approved" : "pending"}>
-            {profile?.isVerified ? "Verified" : "Not Verified"}
-          </strong>
+          <strong>{profile?.isVerified ? "Verified" : "Not Verified"}</strong>
         </article>
       </section>
 
-      <section className="content-card">
-        <div className="section-heading">
+      <section className="panel">
+        <div className="panel-heading">
           <div>
             <span className="eyebrow">ACCOUNT OVERVIEW</span>
             <h2>Seller Application</h2>
           </div>
-
-          <span className={`status-pill ${getStatusColor(status)}`}>
+          <span className={`pill ${status.toLowerCase()}`}>
             {statusLabels[status] || status}
           </span>
         </div>
 
         {application ? (
           <>
-            <div className="detail-row">
+            <div className="detail">
               <span>Business Name</span>
               <strong>{application.businessName}</strong>
             </div>
-
-            <div className="detail-row">
+            <div className="detail">
               <span>Submitted On</span>
-              <strong>
-                {new Date(application.submittedAt).toLocaleDateString()}
-              </strong>
+              <strong>{new Date(application.submittedAt).toLocaleDateString()}</strong>
             </div>
-
             {application.reviewedAt && (
-              <div className="detail-row">
+              <div className="detail">
                 <span>Reviewed On</span>
-                <strong>
-                  {new Date(application.reviewedAt).toLocaleDateString()}
-                </strong>
+                <strong>{new Date(application.reviewedAt).toLocaleDateString()}</strong>
               </div>
             )}
-
             {application.adminNote && (
               <div className="admin-note">
                 <strong>Admin Review Note</strong>
@@ -279,87 +372,245 @@ export default function SellerDashboardPage() {
           </>
         ) : profile ? (
           <>
-            <div className="detail-row">
+            <div className="detail">
               <span>Business Name</span>
               <strong>{profile.businessName}</strong>
             </div>
-            <div className="detail-row">
+            <div className="detail">
               <span>Seller Name</span>
               <strong>{profile.sellerName}</strong>
             </div>
           </>
         ) : (
-          <div className="empty-state">
+          <div className="empty">
             <h3>No application found</h3>
-            <p>
-              You have not submitted a seller application yet.
-            </p>
-            <Link href="/sell" className="primary-button">
-              Apply as a Seller
-            </Link>
+            <p>You have not submitted a seller application yet.</p>
+            <Link href="/sell" className="primary">Apply as a Seller</Link>
           </div>
         )}
       </section>
 
       {profile && (
-        <section className="content-card">
+        <section className="panel">
           <span className="eyebrow">SELLER PROFILE</span>
           <h2>{profile.businessName}</h2>
-
-          <div className="detail-row">
+          <div className="detail">
             <span>Account Status</span>
-            <strong className={profile.isActive ? "approved" : "rejected"}>
-              {profile.isActive ? "Active" : "Inactive"}
-            </strong>
+            <strong>{profile.isActive ? "Active" : "Inactive"}</strong>
           </div>
-
-          <div className="detail-row">
+          <div className="detail">
             <span>Marketplace Access</span>
-            <strong>
-              {profile.status === "APPROVED" && profile.isActive
-                ? "Enabled"
-                : "Not Available"}
-            </strong>
+            <strong>{approved ? "Enabled" : "Not Available"}</strong>
           </div>
-
           {profile.suspendedAt && (
             <div className="admin-note">
               <strong>Account Suspended</strong>
-              <p>
-                Your seller account is currently suspended.
-                Please contact Dimension Nexus support.
-              </p>
+              <p>Your seller account is currently suspended. Please contact Dimension Nexus support.</p>
             </div>
           )}
         </section>
       )}
 
-      <section className="content-card product-section">
-        <span className="eyebrow">PRODUCT MANAGEMENT</span>
-        <h2>Your Products</h2>
-
-        <p>
-          Your product management area will be available here.
-          Product publishing remains subject to Admin review.
-        </p>
-
-        <div className="product-summary">
-          <strong>{productCount}</strong>
-          <span>Total Products</span>
+      <section className="panel">
+        <div className="panel-heading">
+          <div>
+            <span className="eyebrow">PRODUCT MANAGEMENT</span>
+            <h2>Your Products</h2>
+            <p className="muted">Submitted products remain Draft until Admin review.</p>
+          </div>
+          {approved && (
+            <button className="primary" onClick={() => {
+              setShowForm((value) => !value);
+              setError("");
+              setSuccess("");
+            }}>
+              {showForm ? "Close Form" : "+ Add Product"}
+            </button>
+          )}
         </div>
 
-        {profile?.status === "APPROVED" && profile.isActive ? (
-          <span className="availability-note">
-            Your seller account is approved and active.
-          </span>
+        {!approved ? (
+          <div className="empty">
+            Product submission will become available after your seller application is approved and your account is active.
+          </div>
         ) : (
-          <span className="availability-note">
-            Product management becomes available after seller approval.
-          </span>
+          <>
+            {showForm && (
+              <form className="product-form" onSubmit={handleProductSubmit}>
+                <label>
+                  Product Name *
+                  <input
+                    required
+                    maxLength={120}
+                    value={name}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setName(value);
+                      if (!slugEdited) setSlug(makeSlug(value));
+                    }}
+                    placeholder="Enter product name"
+                  />
+                </label>
+
+                <label>
+                  Product URL Slug *
+                  <input
+                    required
+                    maxLength={140}
+                    pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                    value={slug}
+                    onChange={(event) => {
+                      setSlug(event.target.value.toLowerCase());
+                      setSlugEdited(true);
+                    }}
+                    placeholder="product-url-slug"
+                  />
+                </label>
+
+                <label>
+                  Product Type *
+                  <select value={type} onChange={(event) => setType(event.target.value)}>
+                    {types.map(([value, label]) => (
+                      <option value={value} key={value}>{label}</option>
+                    ))}
+                  </select>
+                </label>
+
+                <label>
+                  Short Description
+                  <textarea
+                    rows={2}
+                    maxLength={2000}
+                    value={shortDescription}
+                    onChange={(event) => setShortDescription(event.target.value)}
+                    placeholder="Brief product summary"
+                  />
+                </label>
+
+                <label>
+                  Full Description
+                  <textarea
+                    rows={5}
+                    maxLength={20000}
+                    value={description}
+                    onChange={(event) => setDescription(event.target.value)}
+                    placeholder="Describe your product"
+                  />
+                </label>
+
+                {type === "WEBSITE" && (
+                  <label>
+                    Website URL *
+                    <input required type="url" value={websiteUrl} onChange={(event) => setWebsiteUrl(event.target.value)} placeholder="https://example.com" />
+                  </label>
+                )}
+
+                {["WEB_APP", "ONLINE_TOOL", "DIGITAL_PRODUCT"].includes(type) && (
+                  <label>
+                    Product Access URL *
+                    <input required type="url" value={accessUrl} onChange={(event) => setAccessUrl(event.target.value)} placeholder="https://example.com" />
+                  </label>
+                )}
+
+                {type === "ANDROID_APK" && (
+                  <p className="hint">
+                    APK file and download configuration will be handled through the Admin review and media workflow.
+                  </p>
+                )}
+
+                {type === "PLAY_STORE_APP" && (
+                  <p className="hint">
+                    Play Store link and download configuration will be reviewed by Admin.
+                  </p>
+                )}
+
+                <label>
+                  Developer / Creator Name
+                  <input maxLength={150} value={developerName} onChange={(event) => setDeveloperName(event.target.value)} />
+                </label>
+
+                <label>
+                  Developer Website
+                  <input type="url" value={developerUrl} onChange={(event) => setDeveloperUrl(event.target.value)} placeholder="https://example.com" />
+                </label>
+
+                <label>
+                  Documentation URL
+                  <input type="url" value={documentationUrl} onChange={(event) => setDocumentationUrl(event.target.value)} />
+                </label>
+
+                <label>
+                  Support URL
+                  <input type="url" value={supportUrl} onChange={(event) => setSupportUrl(event.target.value)} />
+                </label>
+
+                <label>
+                  Pricing Model
+                  <select value={pricingModel} onChange={(event) => setPricingModel(event.target.value)}>
+                    <option value="FREE">Free</option>
+                    <option value="FREEMIUM">Freemium</option>
+                    <option value="PAID">Paid</option>
+                    <option value="SUBSCRIPTION">Subscription</option>
+                    <option value="ONE_TIME">One-time Purchase</option>
+                  </select>
+                </label>
+
+                <label>
+                  License Type
+                  <input maxLength={100} value={licenseType} onChange={(event) => setLicenseType(event.target.value)} placeholder="e.g. Proprietary, MIT" />
+                </label>
+
+                <div className="form-actions">
+                  <button type="button" className="secondary" onClick={() => {
+                    resetForm();
+                    setShowForm(false);
+                  }}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="primary" disabled={submitting}>
+                    {submitting ? "Submitting..." : "Submit Product for Review"}
+                  </button>
+                </div>
+                <p className="hint full">
+                  Product will be saved as Draft. Only Admin can approve and publish it.
+                </p>
+              </form>
+            )}
+
+            <div className="product-list">
+              {productsLoading ? (
+                <p className="muted">Loading your products...</p>
+              ) : products.length === 0 ? (
+                <div className="empty">
+                  <h3>No products submitted yet</h3>
+                  <p>Use Add Product to submit your first product for Admin review.</p>
+                </div>
+              ) : (
+                products.map((product) => (
+                  <article className="product-item" key={product.id}>
+                    <div className="product-info">
+                      <strong>{product.name}</strong>
+                      <span>{labelType(product.type)} · /{product.slug}</span>
+                      <small>{new Date(product.createdAt).toLocaleDateString()}</small>
+                    </div>
+                    <div className="product-status">
+                      <span className={`pill ${product.publishStatus}`}>
+                        {product.publishStatus}
+                      </span>
+                      <small>{product.isVisible ? "Visible" : "Hidden"}</small>
+                    </div>
+                  </article>
+                ))
+              )}
+            </div>
+            <button className="secondary refresh" onClick={() => void loadProducts()} disabled={productsLoading}>
+              Refresh Products
+            </button>
+          </>
         )}
       </section>
 
-      <footer className="dashboard-footer">
+      <footer className="footer">
         <Link href="/">DIMENSION NEXUS</Link>
         <span>Seller Control Center</span>
       </footer>
@@ -370,351 +621,150 @@ export default function SellerDashboardPage() {
 }
 
 const styles = `
-  .dashboard-page {
+  .page {
     min-height: 100vh;
     padding: 0 18px 45px;
     color: #f0fbfa;
-    background:
-      radial-gradient(ellipse at 85% 10%, rgba(20,160,170,.12), transparent 35%),
-      #04131b;
+    background: radial-gradient(ellipse at 85% 10%, rgba(20,160,170,.12), transparent 35%), #04131b;
   }
-
-  .dashboard-header {
-    max-width: 1100px;
-    min-height: 72px;
-    margin: auto;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+  .header {
+    max-width: 1100px; min-height: 72px; margin: auto;
+    display: flex; align-items: center; justify-content: space-between;
     border-bottom: 1px solid rgba(169,220,220,.14);
   }
-
-  .brand {
-    font-size: 13px;
-    font-weight: 900;
-    letter-spacing: 1px;
-  }
-
+  .brand { font-size: 13px; font-weight: 900; letter-spacing: 1px; }
   .brand span { color: #38dff5; }
-
-  .logout-button {
-    border: 1px solid rgba(56,223,245,.3);
-    border-radius: 25px;
-    padding: 10px 17px;
-    color: #8ce9f1;
-    background: rgba(56,223,245,.06);
+  button, input, textarea, select { font: inherit; }
+  button { cursor: pointer; }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  .logout, .secondary {
+    border: 1px solid rgba(56,223,245,.3); border-radius: 25px;
+    padding: 10px 17px; color: #8ce9f1; background: rgba(56,223,245,.06);
     font-size: 12px;
   }
-
-  .logout-button:disabled { opacity: .5; }
-
-  .welcome-section {
-    max-width: 1100px;
-    margin: 48px auto 28px;
-  }
-
-  .eyebrow {
-    color: #53dbe5;
-    font-size: 9px;
-    font-weight: 800;
-    letter-spacing: 1.8px;
-  }
-
-  .welcome-section h1 {
-    margin: 13px 0 9px;
-    font-size: clamp(26px,5vw,42px);
-    font-weight: 800;
-  }
-
-  .welcome-section h1 span { color: #38dff5; }
-
-  .welcome-section p,
-  .product-section > p {
-    color: #9bb4b9;
-    font-size: 13px;
-    line-height: 1.8;
-  }
-
-  .account-card,
-  .content-card,
-  .stat-card {
-    border: 1px solid rgba(169,220,220,.14);
-    border-radius: 16px;
+  .welcome { max-width: 1100px; margin: 48px auto 28px; }
+  .eyebrow { color: #53dbe5; font-size: 9px; font-weight: 800; letter-spacing: 1.8px; }
+  .welcome h1 { margin: 13px 0 9px; font-size: clamp(26px,5vw,42px); font-weight: 800; }
+  .welcome h1 span { color: #38dff5; }
+  .welcome p, .muted { color: #9bb4b9; font-size: 13px; line-height: 1.8; }
+  .account, .panel, .stat {
+    border: 1px solid rgba(169,220,220,.14); border-radius: 16px;
     background: linear-gradient(145deg,#0a2631,#071d27);
   }
-
-  .account-card {
-    max-width: 1100px;
-    margin: 0 auto 18px;
-    padding: 20px;
-    display: flex;
-    align-items: center;
-    gap: 14px;
+  .account {
+    max-width: 1100px; margin: 0 auto 18px; padding: 20px;
+    display: flex; align-items: center; gap: 14px;
   }
-
-  .account-avatar {
-    width: 46px;
-    height: 46px;
-    flex-shrink: 0;
-    display: grid;
-    place-items: center;
-    border-radius: 50%;
-    color: #04131b;
-    background: linear-gradient(135deg,#38dff5,#4ce3a0);
-    font-size: 19px;
-    font-weight: 900;
+  .avatar {
+    width: 46px; height: 46px; flex-shrink: 0; display: grid; place-items: center;
+    border-radius: 50%; color: #04131b; background: linear-gradient(135deg,#38dff5,#4ce3a0);
+    font-size: 19px; font-weight: 900;
   }
-
-  .account-info {
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
+  .account-info { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
   .account-info strong { font-size: 14px; }
-  .account-info span {
-    color: #a6c4c8;
-    font-size: 12px;
-    overflow-wrap: anywhere;
+  .account-info span { color: #a6c4c8; font-size: 12px; overflow-wrap: anywhere; }
+  .account-info small { color: #4ce3a0; font-size: 10px; }
+  .connected { margin-left: auto; color: #4ce3a0; font-size: 10px; white-space: nowrap; }
+  .stats {
+    max-width: 1100px; margin: 0 auto 18px;
+    display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px;
   }
-  .account-info small {
-    color: #4ce3a0;
-    font-size: 10px;
+  .stat { min-width: 0; padding: 19px; }
+  .stat span { display: block; margin-bottom: 12px; color: #91afb5; font-size: 9px; letter-spacing: 1px; }
+  .stat strong { font-size: clamp(14px,2vw,19px); overflow-wrap: anywhere; }
+  .panel { max-width: 1100px; margin: 0 auto 18px; padding: 24px; }
+  .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 20px; }
+  .panel h2 { margin: 9px 0 15px; font-size: 21px; }
+  .panel-heading h2 { margin-bottom: 5px; }
+  .panel-heading p { margin: 0; }
+  .pill {
+    display: inline-block; padding: 7px 11px; border-radius: 30px;
+    color: #f5c66a; background: rgba(245,198,106,.1);
+    font-size: 10px; white-space: nowrap; text-transform: capitalize;
   }
-
-  .connected-badge {
-    margin-left: auto;
-    color: #4ce3a0;
-    font-size: 10px;
-    white-space: nowrap;
+  .pill.approved, .pill.published { color: #4ce3a0; background: rgba(76,227,160,.1); }
+  .pill.rejected, .pill.suspended, .pill.archived { color: #ff8585; background: rgba(255,133,133,.1); }
+  .detail {
+    min-height: 48px; display: flex; justify-content: space-between; align-items: center;
+    gap: 15px; border-bottom: 1px solid rgba(169,220,220,.09); font-size: 12px;
   }
-
-  .stats-grid {
-    max-width: 1100px;
-    margin: 0 auto 18px;
-    display: grid;
-    grid-template-columns: repeat(3,minmax(0,1fr));
-    gap: 14px;
+  .detail span { color: #91afb5; }
+  .detail strong { text-align: right; overflow-wrap: anywhere; }
+  .admin-note, .hint {
+    margin-top: 15px; padding: 14px; border-left: 3px solid #38dff5;
+    border-radius: 8px; color: #b6ced1; background: rgba(56,223,245,.06);
+    font-size: 12px; line-height: 1.7;
   }
-
-  .stat-card {
-    min-width: 0;
-    padding: 19px;
+  .admin-note p { margin-bottom: 0; overflow-wrap: anywhere; }
+  .empty { padding: 20px 0; color: #a6c4c8; text-align: center; font-size: 13px; line-height: 1.7; }
+  .empty h3 { color: #e5fafa; }
+  .primary {
+    display: inline-block; padding: 12px 18px; border: 0; border-radius: 25px;
+    color: #04131b; background: #38dff5; font-size: 12px; font-weight: 800;
   }
-
-  .stat-card > span {
-    display: block;
-    margin-bottom: 12px;
-    color: #91afb5;
-    font-size: 9px;
-    letter-spacing: 1px;
+  .product-form {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 15px;
+    margin: 20px 0 26px; padding: 18px; border: 1px solid rgba(56,223,245,.16);
+    border-radius: 13px; background: rgba(0,0,0,.12);
   }
-
-  .stat-card > strong {
-    font-size: clamp(14px,2vw,19px);
-    overflow-wrap: anywhere;
+  .product-form label { display: flex; flex-direction: column; gap: 7px; color: #b8d1d4; font-size: 11px; }
+  .product-form input, .product-form textarea, .product-form select {
+    width: 100%; min-width: 0; padding: 12px; border: 1px solid rgba(169,220,220,.18);
+    border-radius: 9px; outline: none; color: #efffff; background: #061a23; font-size: 12px;
   }
-
-  .approved { color: #4ce3a0 !important; }
-  .pending { color: #f5c66a !important; }
-  .rejected { color: #ff8585 !important; }
-
-  .content-card {
-    max-width: 1100px;
-    margin: 0 auto 18px;
-    padding: 24px;
+  .product-form input:focus, .product-form textarea:focus, .product-form select:focus { border-color: #38dff5; }
+  .product-form textarea { resize: vertical; }
+  .product-form option { background: #061a23; }
+  .form-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+  .hint { grid-column: 1 / -1; margin: 0; }
+  .product-list { display: grid; gap: 10px; }
+  .product-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 15px;
+    padding: 15px; border: 1px solid rgba(169,220,220,.12); border-radius: 11px;
+    background: rgba(0,0,0,.12);
   }
-
-  .section-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 22px;
+  .product-info { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+  .product-info strong { font-size: 13px; overflow-wrap: anywhere; }
+  .product-info span, .product-info small, .product-status small { color: #91afb5; font-size: 10px; overflow-wrap: anywhere; }
+  .product-status { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .refresh { margin-top: 15px; }
+  .footer {
+    max-width: 1100px; margin: 35px auto 0; padding-top: 20px;
+    display: flex; justify-content: space-between; border-top: 1px solid rgba(169,220,220,.12);
+    color: #77969d; font-size: 10px;
   }
-
-  .content-card h2 {
-    margin: 9px 0 18px;
-    font-size: 21px;
+  .footer a { color: #53dbe5; }
+  .notice {
+    max-width: 1100px; margin: 15px auto; padding: 14px;
+    border: 1px solid rgba(169,220,220,.16); border-radius: 10px;
+    font-size: 12px; line-height: 1.7; overflow-wrap: anywhere;
   }
-
-  .section-heading h2 { margin-bottom: 0; }
-
-  .status-pill {
-    padding: 7px 11px;
-    border-radius: 30px;
-    font-size: 10px;
-    white-space: nowrap;
-    background: rgba(255,255,255,.06);
+  .notice.error { color: #ffaaaa; border-color: rgba(255,133,133,.3); background: rgba(255,80,80,.07); }
+  .notice.success { color: #8ce9b9; border-color: rgba(76,227,160,.25); background: rgba(76,227,160,.07); }
+  .notice button { display: block; margin: 12px auto; }
+  .notice a { display: block; text-align: center; }
+  .loading {
+    min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 15px; padding: 20px; color: #a6c4c8;
+    background: #04131b; text-align: center;
   }
-
-  .status-pill.approved {
-    background: rgba(76,227,160,.1);
-  }
-
-  .status-pill.pending {
-    background: rgba(245,198,106,.1);
-  }
-
-  .status-pill.rejected {
-    background: rgba(255,133,133,.1);
-  }
-
-  .detail-row {
-    min-height: 48px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 15px;
-    border-bottom: 1px solid rgba(169,220,220,.09);
-    font-size: 12px;
-  }
-
-  .detail-row > span { color: #91afb5; }
-  .detail-row strong {
-    text-align: right;
-    overflow-wrap: anywhere;
-  }
-
-  .admin-note {
-    margin-top: 19px;
-    padding: 15px;
-    border-left: 3px solid #38dff5;
-    border-radius: 8px;
-    background: rgba(56,223,245,.06);
-  }
-
-  .admin-note strong { font-size: 12px; }
-  .admin-note p {
-    margin-bottom: 0;
-    color: #b6ced1;
-    font-size: 12px;
-    line-height: 1.7;
-    overflow-wrap: anywhere;
-  }
-
-  .empty-state {
-    padding: 20px 0 5px;
-    text-align: center;
-  }
-
-  .empty-state p,
-  .empty-state h3 {
-    color: #a6c4c8;
-    font-size: 13px;
-  }
-
-  .primary-button {
-    display: inline-block;
-    margin-top: 12px;
-    padding: 12px 18px;
-    border-radius: 25px;
-    color: #04131b;
-    background: #38dff5;
-    font-size: 12px;
-    font-weight: 800;
-  }
-
-  .product-summary {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-    margin: 20px 0 12px;
-  }
-
-  .product-summary strong {
-    color: #38dff5;
-    font-size: 34px;
-  }
-
-  .product-summary span {
-    color: #9bb4b9;
-    font-size: 12px;
-  }
-
-  .availability-note {
-    display: block;
-    color: #a6c4c8;
-    font-size: 11px;
-    line-height: 1.7;
-  }
-
-  .dashboard-footer {
-    max-width: 1100px;
-    margin: 35px auto 0;
-    padding-top: 20px;
-    display: flex;
-    justify-content: space-between;
-    border-top: 1px solid rgba(169,220,220,.12);
-    color: #77969d;
-    font-size: 10px;
-  }
-
-  .dashboard-footer a { color: #53dbe5; }
-
-  .error-message,
-  .error-panel {
-    max-width: 1100px;
-    margin: 15px auto;
-    padding: 16px;
-    border: 1px solid rgba(255,133,133,.3);
-    border-radius: 10px;
-    color: #ffaaaa;
-    background: rgba(255,80,80,.07);
-    font-size: 12px;
-  }
-
-  .dashboard-loading {
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 15px;
-    padding: 20px;
-    color: #a6c4c8;
-    background: #04131b;
-    text-align: center;
-  }
-
   .loader {
-    width: 34px;
-    height: 34px;
-    border: 3px solid rgba(56,223,245,.15);
-    border-top-color: #38dff5;
-    border-radius: 50%;
-    animation: spin .8s linear infinite;
+    width: 34px; height: 34px; border: 3px solid rgba(56,223,245,.15);
+    border-top-color: #38dff5; border-radius: 50%; animation: spin .8s linear infinite;
   }
-
-  .error-panel button {
-    display: block;
-    margin: 15px auto;
-    padding: 10px 17px;
-    border: 0;
-    border-radius: 20px;
-    color: #04131b;
-    background: #38dff5;
-  }
-
-  .error-panel a {
-    display: block;
-    margin-top: 12px;
-    font-size: 12px;
-  }
-
-  @keyframes spin {
-    to { transform: rotate(360deg); }
-  }
-
+  @keyframes spin { to { transform: rotate(360deg); } }
   @media (max-width: 650px) {
-    .stats-grid { grid-template-columns: 1fr; }
-    .stat-card { padding: 16px; }
-    .content-card { padding: 19px; }
-    .account-card { padding: 15px; }
-    .connected-badge { font-size: 9px; }
-    .detail-row { align-items: flex-start; padding: 12px 0; }
-    .dashboard-footer { gap: 12px; }
+    .stats { grid-template-columns: 1fr; }
+    .stat { padding: 16px; }
+    .panel { padding: 18px; }
+    .account { padding: 15px; }
+    .detail { align-items: flex-start; padding: 12px 0; }
+    .product-form { grid-template-columns: 1fr; padding: 13px; }
+    .form-actions { flex-direction: column-reverse; align-items: stretch; }
+    .form-actions button { width: 100%; }
+    .panel-heading { align-items: flex-start; flex-direction: column; }
+    .product-item { align-items: flex-start; }
+    .product-status { flex-shrink: 0; }
+    .footer { gap: 12px; }
   }
 `;
-  
