@@ -1,3 +1,4 @@
+
 import type { MetadataRoute } from "next";
 import { prisma } from "@/lib/prisma";
 
@@ -26,6 +27,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const staticRoutes = [
     "",
+    "/fashion",
     "/products",
     "/discover",
     "/trending",
@@ -39,7 +41,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       url: `${baseUrl}${route}`,
       lastModified: new Date(),
       changeFrequency: route === "" ? "daily" : "weekly",
-      priority: route === "" ? 1 : 0.8,
+      priority:
+        route === ""
+          ? 1
+          : route === "/fashion"
+            ? 0.9
+            : 0.8,
     })
   );
 
