@@ -14,7 +14,9 @@ type JsonRecord = Record<string, unknown>;
 function json(data: Record<string, unknown>, status = 200) {
   return NextResponse.json(data, {
     status,
-    headers: { "Cache-Control": "no-store, max-age=0" },
+    headers: {
+      "Cache-Control": "no-store, max-age=0",
+    },
   });
 }
 
@@ -49,33 +51,52 @@ async function getApprovedSeller() {
   }
 
   const user = await prisma.user.findUnique({
-    where: { id: session.userId },
+    where: {
+      id: session.userId,
+    },
     select: {
       id: true,
       email: true,
       googleId: true,
+      facebookId: true,
     },
   });
 
+  if (!user || user.email.toLowerCase() !== session.email.toLowerCase()) {
+    return { error: "UNAUTHORIZED" as const };
+  }
+
+  const linkedProviderId =
+    session.provider === "google"
+      ? user.googleId
+      : session.provider === "facebook"
+        ? user.facebookId
+        : null;
+
   if (
-    !user ||
-    !user.googleId ||
-    user.googleId !== session.googleId ||
-    user.email.toLowerCase() !== session.email.toLowerCase()
+    !linkedProviderId ||
+    linkedProviderId !== session.providerId
   ) {
     return { error: "UNAUTHORIZED" as const };
   }
 
   const seller = await prisma.sellerProfile.findUnique({
-    where: { userId: user.id },
+    where: {
+      userId: user.id,
+    },
     select: {
       id: true,
       status: true,
       isActive: true,
+      autoPublishFashionProducts: true,
     },
   });
 
-  if (!seller || seller.status !== "APPROVED" || !seller.isActive) {
+  if (
+    !seller ||
+    seller.status !== "APPROVED" ||
+    !seller.isActive
+  ) {
     return { error: "NOT_APPROVED" as const };
   }
 
@@ -96,7 +117,8 @@ function authError(error: "UNAUTHORIZED" | "NOT_APPROVED") {
   return json(
     {
       success: false,
-      message: "Fashion seller access is available only to approved and active sellers.",
+      message:
+        "Fashion seller access is available only to approved and active sellers.",
     },
     403
   );
@@ -106,7 +128,7 @@ export async function GET() {
   try {
     const auth = await getApprovedSeller();
 
-    if (auth.error) {
+    if ("error" in auth && auth.error) {
       return authError(auth.error);
     }
 
@@ -115,7 +137,9 @@ export async function GET() {
         slug: "fashion",
         isVisible: true,
       },
-      select: { id: true },
+      select: {
+        id: true,
+      },
     });
 
     if (!fashionCategory) {
@@ -136,17 +160,22 @@ export async function GET() {
         id: true,
         name: true,
         slug: true,
+        description: true,
+        shortDescription: true,
         fashionAffiliateUrl: true,
         fashionAvailability: true,
+        fashionSeason: true,
         status: true,
         publishStatus: true,
         isVisible: true,
         createdAt: true,
         updatedAt: true,
+        publishedAt: true,
         logo: {
           select: {
             id: true,
             fileName: true,
+            fileUrl: true,
             altText: true,
           },
         },
@@ -154,6 +183,7 @@ export async function GET() {
           select: {
             id: true,
             name: true,
+            slug: true,
           },
         },
         fashionCollectionItems: {
@@ -162,6 +192,7 @@ export async function GET() {
               select: {
                 id: true,
                 name: true,
+                slug: true,
               },
             },
           },
@@ -179,13 +210,16 @@ export async function GET() {
               select: {
                 id: true,
                 fileName: true,
+                fileUrl: true,
                 altText: true,
               },
             },
           },
         },
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: {
+        createdAt: "desc",
+      },
     });
 
     return json({
@@ -209,7 +243,7 @@ export async function POST(request: NextRequest) {
   try {
     const auth = await getApprovedSeller();
 
-    if (auth.error) {
+    if ("error" in auth && auth.error) {
       return authError(auth.error);
     }
 
@@ -251,6 +285,8 @@ export async function POST(request: NextRequest) {
 
     const name = clean(data.name, 120);
     const slug = clean(data.slug, 140).toLowerCase();
+    const description = clean(data.description, 10000);
+    const shortDescription = clean(data.shortDescription, 500);
     const affiliateUrl = clean(data.affiliateUrl, 2000);
     const mainImageId = clean(data.mainImageId, 100);
     const collectionId = clean(data.collectionId, 100);
@@ -272,7 +308,8 @@ export async function POST(request: NextRequest) {
       return json(
         {
           success: false,
-          message: "Enter a valid URL slug using lowercase letters, numbers and hyphens.",
+          message:
+            "Enter a valid URL slug using lowercase letters, numbers and hyphens.",
         },
         400
       );
@@ -378,13 +415,15 @@ export async function POST(request: NextRequest) {
       }
 
       const mediaId = clean(item.mediaId, 100);
-      const colorName = clean(item.colorName, 80) || "Gallery image";
+      const colorName =
+        clean(item.colorName, 80) || "Gallery image";
 
       if (!mediaId) {
         return json(
           {
             success: false,
-            message: "Every gallery image must have a valid Media ID.",
+            message:
+              "Every gallery image must have a valid Media ID.",
           },
           400
         );
@@ -417,7 +456,9 @@ export async function POST(request: NextRequest) {
         slug: "fashion",
         isVisible: true,
       },
-      select: { id: true },
+      select: {
+        id: true,
+      },
     });
 
     if (!fashionCategory) {
@@ -436,14 +477,17 @@ export async function POST(request: NextRequest) {
         categoryId: fashionCategory.id,
         isVisible: true,
       },
-      select: { id: true },
+      select: {
+        id: true,
+      },
     });
 
     if (!subcategory) {
       return json(
         {
           success: false,
-          message: "The selected Fashion Category is not active or valid.",
+          message:
+            "The selected Fashion Category is not active or valid.",
         },
         400
       );
@@ -454,14 +498,17 @@ export async function POST(request: NextRequest) {
         id: collectionId,
         isActive: true,
       },
-      select: { id: true },
+      select: {
+        id: true,
+      },
     });
 
     if (!collection) {
       return json(
         {
           success: false,
-          message: "The selected Fashion Collection is not active or valid.",
+          message:
+            "The selected Fashion Collection is not active or valid.",
         },
         400
       );
@@ -469,10 +516,14 @@ export async function POST(request: NextRequest) {
 
     const mediaItems = await prisma.mediaAsset.findMany({
       where: {
-        id: { in: allMediaIds },
+        id: {
+          in: allMediaIds,
+        },
         folder: `seller:${auth.seller.id}`,
         mediaType: "IMAGE",
-        storageKey: { not: null },
+        storageKey: {
+          not: null,
+        },
       },
       select: {
         id: true,
@@ -483,49 +534,63 @@ export async function POST(request: NextRequest) {
       return json(
         {
           success: false,
-          message: "One or more images are invalid or do not belong to your Seller account.",
+          message:
+            "One or more images are invalid or do not belong to your Seller account.",
         },
         403
       );
     }
 
     const duplicate = await prisma.product.findUnique({
-      where: { slug },
-      select: { id: true },
+      where: {
+        slug,
+      },
+      select: {
+        id: true,
+      },
     });
 
     if (duplicate) {
       return json(
         {
           success: false,
-          message: "This product URL slug is already in use. Choose another slug.",
+          message:
+            "This product URL slug is already in use. Choose another slug.",
         },
         409
       );
     }
+
+    const autoPublish =
+      auth.seller.autoPublishFashionProducts;
 
     const product = await prisma.$transaction(async (tx) => {
       return tx.product.create({
         data: {
           name,
           slug,
+          description: description || null,
+          shortDescription: shortDescription || null,
+
           type: ProductType.FASHION,
           categoryId: fashionCategory.id,
           subcategoryId: subcategory.id,
           logoMediaId: mainImageId,
+
           fashionAffiliateUrl: affiliateUrl,
           fashionAvailability: availability,
           fashionSeason: season || null,
+
           sellerId: auth.seller.id,
 
-          status: "published",
-          publishStatus: "published",
-          isVisible: true,
+          status: autoPublish ? "published" : "draft",
+          publishStatus: autoPublish ? "published" : "draft",
+          isVisible: autoPublish,
           isFeatured: false,
           isVerified: false,
           displayOrder: 0,
           priority: 0,
-          publishedAt: new Date(),
+          publishedAt: autoPublish ? new Date() : null,
 
           fashionCollectionItems: {
             create: {
@@ -553,6 +618,7 @@ export async function POST(request: NextRequest) {
           publishStatus: true,
           isVisible: true,
           createdAt: true,
+          publishedAt: true,
         },
       });
     });
@@ -560,7 +626,9 @@ export async function POST(request: NextRequest) {
     return json(
       {
         success: true,
-        message: "Fashion product published successfully.",
+        message: autoPublish
+          ? "Fashion product published successfully."
+          : "Fashion product submitted successfully. It will remain hidden until it is approved by Admin.",
         product,
       },
       201
@@ -571,7 +639,8 @@ export async function POST(request: NextRequest) {
     return json(
       {
         success: false,
-        message: "Could not submit your Fashion product. Please try again.",
+        message:
+          "Could not submit your Fashion product. Please try again.",
       },
       500
     );
