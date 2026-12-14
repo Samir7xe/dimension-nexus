@@ -302,6 +302,30 @@ export default async function ProductDetailsPage({
         },
       },
 
+      fashionColorImages: {
+        orderBy: [
+          { displayOrder: "asc" },
+          { createdAt: "asc" },
+        ],
+        select: {
+          id: true,
+          colorName: true,
+          displayOrder: true,
+          media: {
+            select: {
+              id: true,
+              name: true,
+              fileUrl: true,
+              storageKey: true,
+              folder: true,
+              altText: true,
+              mediaType: true,
+              mimeType: true,
+            },
+          },
+        },
+      },
+
       downloadConfig: {
         select: {
           mode: true,
@@ -386,7 +410,7 @@ export default async function ProductDetailsPage({
     product.category?.slug?.toLowerCase() === "fashion" ||
     product.category?.name?.toLowerCase() === "fashion";
 
-  const [logoUrl, galleryItems] = await Promise.all([
+  const [logoUrl, galleryItems, colorGalleryItems] = await Promise.all([
     product.logo
       ? getMediaUrl(product.logo)
       : Promise.resolve(null),
@@ -394,6 +418,20 @@ export default async function ProductDetailsPage({
     Promise.all(
       product.mediaItems.map(async (item) => ({
         id: item.id,
+        name: item.media.name,
+        altText: item.media.altText,
+        mediaType: item.media.mediaType,
+        mimeType: item.media.mimeType,
+        url: await getMediaUrl(item.media),
+      }))
+    ),
+
+    Promise.all(
+      product.fashionColorImages.map(async (item) => ({
+        id: item.id,
+        mediaId: item.media.id,
+        colorName: item.colorName,
+        displayOrder: item.displayOrder,
         name: item.media.name,
         altText: item.media.altText,
         mediaType: item.media.mediaType,
@@ -409,6 +447,10 @@ export default async function ProductDetailsPage({
 
   const videoGalleryItems = galleryItems.filter(
     (item) => item.mediaType === "VIDEO" && item.url
+  );
+
+  const publicColorGalleryItems = colorGalleryItems.filter(
+    (item) => item.mediaType === "IMAGE" && item.url
   );
 
   const descriptionPreview = createSandboxDocument(description);
@@ -438,6 +480,7 @@ export default async function ProductDetailsPage({
             logoUrl={logoUrl}
             logoAlt={product.logo?.altText || null}
             imageGalleryItems={imageGalleryItems}
+            colorGalleryItems={publicColorGalleryItems}
             videoGalleryItems={videoGalleryItems}
             actionUrl={actionUrl}
             actionLabel={actionLabel}
