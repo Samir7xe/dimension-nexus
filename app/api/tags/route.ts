@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
@@ -16,15 +17,22 @@ function parseLimit(value: string | null) {
   return Math.min(parsed, 200);
 }
 
-/**
- * GET /api/tags
- *
- * Returns tags currently assigned to published and visible products.
- *
- * Optional query parameters:
- * q     - Search tags by name.
- * limit - Maximum number of tags (1-200).
- */
+const publicProductFilter = {
+  publishStatus: "published" as const,
+  isVisible: true,
+  OR: [
+    { sellerId: null },
+    {
+      seller: {
+        is: {
+          status: "APPROVED" as const,
+          isActive: true,
+        },
+      },
+    },
+  ],
+};
+
 export async function GET(request: NextRequest) {
   const query = (
     request.nextUrl.searchParams.get("q") || ""
@@ -51,16 +59,13 @@ export async function GET(request: NextRequest) {
           ? {
               name: {
                 contains: query,
-                mode: "insensitive",
+                mode: "insensitive" as const,
               },
             }
           : {}),
         products: {
           some: {
-            product: {
-              publishStatus: "published",
-              isVisible: true,
-            },
+            product: publicProductFilter,
           },
         },
       },
@@ -70,10 +75,7 @@ export async function GET(request: NextRequest) {
         slug: true,
         products: {
           where: {
-            product: {
-              publishStatus: "published",
-              isVisible: true,
-            },
+            product: publicProductFilter,
           },
           select: {
             productId: true,
