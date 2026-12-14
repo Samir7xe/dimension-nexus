@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 
 type FashionMediaItem = {
@@ -11,6 +11,12 @@ type FashionMediaItem = {
   mediaType: string;
   mimeType: string | null;
   url: string | null;
+};
+
+type FashionColorGalleryItem = FashionMediaItem & {
+  mediaId: string;
+  colorName: string;
+  displayOrder: number;
 };
 
 type Props = {
@@ -25,6 +31,7 @@ type Props = {
   logoUrl: string | null;
   logoAlt: string | null;
   imageGalleryItems: FashionMediaItem[];
+  colorGalleryItems: FashionColorGalleryItem[];
   videoGalleryItems: FashionMediaItem[];
   actionUrl: string | null;
   actionLabel: string;
@@ -44,6 +51,7 @@ export default function FashionProductDetails({
   logoUrl,
   logoAlt,
   imageGalleryItems,
+  colorGalleryItems,
   actionUrl,
   comingSoon,
 }: Props) {
@@ -57,10 +65,20 @@ export default function FashionProductDetails({
           },
         ]
       : []),
+
     ...imageGalleryItems
-      .filter((item) => Boolean(item.url))
+      .filter((item) => item.mediaType === "IMAGE" && Boolean(item.url))
       .map((item) => ({
         id: item.id,
+        url: item.url as string,
+        alt: item.altText || item.name || name,
+      })),
+
+    ...colorGalleryItems
+      .filter((item) => item.mediaType === "IMAGE" && Boolean(item.url))
+      .sort((a, b) => a.displayOrder - b.displayOrder)
+      .map((item) => ({
+        id: `fashion-color-${item.id}`,
         url: item.url as string,
         alt: item.altText || item.name || name,
       })),
@@ -74,6 +92,9 @@ export default function FashionProductDetails({
   const [liked, setLiked] = useState(false);
   const [likeLoading, setLikeLoading] = useState(false);
   const [likeError, setLikeError] = useState("");
+
+  const touchStartX = useRef<number | null>(null);
+  const touchStartY = useRef<number | null>(null);
 
   const likeEndpoint = `/api/fashion/products/${encodeURIComponent(slug)}/like`;
   const goEndpoint = `/api/fashion/products/${encodeURIComponent(slug)}/go`;
@@ -166,6 +187,36 @@ export default function FashionProductDetails({
     );
   }
 
+  function handleTouchStart(event: React.TouchEvent<HTMLDivElement>) {
+    touchStartX.current = event.touches[0]?.clientX ?? null;
+    touchStartY.current = event.touches[0]?.clientY ?? null;
+  }
+
+  function handleTouchEnd(event: React.TouchEvent<HTMLDivElement>) {
+    if (touchStartX.current === null || touchStartY.current === null) return;
+
+    const endX = event.changedTouches[0]?.clientX;
+    const endY = event.changedTouches[0]?.clientY;
+
+    if (endX === undefined || endY === undefined) return;
+
+    const deltaX = endX - touchStartX.current;
+    const deltaY = endY - touchStartY.current;
+
+    touchStartX.current = null;
+    touchStartY.current = null;
+
+    if (Math.abs(deltaX) < 45 || Math.abs(deltaX) < Math.abs(deltaY)) {
+      return;
+    }
+
+    if (deltaX > 0) {
+      showPreviousImage();
+    } else {
+      showNextImage();
+    }
+  }
+
   return (
     <main className="fashion-product-detail">
       <header className="fashion-detail-nav">
@@ -189,11 +240,16 @@ export default function FashionProductDetails({
         <div className="fashion-image-area">
           {images.length > 0 ? (
             <>
-              <div className="fashion-main-image">
+              <div
+                className="fashion-main-image"
+                onTouchStart={handleTouchStart}
+                onTouchEnd={handleTouchEnd}
+              >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={images[activeImage]?.url || images[0].url}
                   alt={images[activeImage]?.alt || name}
+                  draggable={false}
                 />
 
                 {images.length > 1 && (
@@ -385,6 +441,8 @@ export default function FashionProductDetails({
           border: 1px solid rgba(103,232,249,.18);
           border-radius: 16px;
           background: #0a202c;
+          touch-action: pan-y;
+          user-select: none;
         }
 
         .fashion-main-image > img {
@@ -393,6 +451,7 @@ export default function FashionProductDetails({
           position: absolute;
           inset: 0;
           object-fit: contain;
+          pointer-events: none;
         }
 
         .fashion-image-placeholder {
@@ -496,6 +555,7 @@ export default function FashionProductDetails({
           gap: 10px;
           overflow-x: auto;
           padding: 12px 2px;
+          scrollbar-width: thin;
         }
 
         .fashion-gallery-thumbnails button {
