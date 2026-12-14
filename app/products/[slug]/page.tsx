@@ -261,6 +261,7 @@ export default async function ProductDetailsPage({
       description: true,
       shortDescription: true,
       type: true,
+      fashionAffiliateUrl: true,
       websiteUrl: true,
       accessUrl: true,
 
@@ -340,6 +341,10 @@ export default async function ProductDetailsPage({
 
   if (!product) notFound();
 
+  const isFashionProduct =
+    product.category?.slug?.toLowerCase() === "fashion" ||
+    product.category?.name?.toLowerCase() === "fashion";
+
   const config = product.downloadConfig;
   const downloadEnabled = Boolean(config?.isEnabled);
 
@@ -347,7 +352,14 @@ export default async function ProductDetailsPage({
   let actionLabel = "";
   let comingSoon = false;
 
-  if (product.type === "ANDROID_APK" && downloadEnabled && config) {
+  if (isFashionProduct) {
+    actionUrl = getSafeUrl(product.fashionAffiliateUrl);
+    actionLabel = "Go to Shop";
+  } else if (
+    product.type === "ANDROID_APK" &&
+    downloadEnabled &&
+    config
+  ) {
     if (config.mode === "APK") {
       actionUrl = getSafeUrl(config.apkUrl);
       actionLabel = "Download APK";
@@ -406,11 +418,11 @@ export default async function ProductDetailsPage({
     product.category?.name ||
     getProductTypeLabel(product.type);
 
-  const isFashionProduct =
-    product.category?.slug?.toLowerCase() === "fashion" ||
-    product.category?.name?.toLowerCase() === "fashion";
-
-  const [logoUrl, galleryItems, colorGalleryItems] = await Promise.all([
+  const [
+    logoUrl,
+    galleryItems,
+    colorGalleryItems,
+  ] = await Promise.all([
     product.logo
       ? getMediaUrl(product.logo)
       : Promise.resolve(null),
