@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
@@ -9,7 +10,6 @@ const MAX_LIMIT = 50;
 
 function cleanText(value: unknown, maxLength: number) {
   if (typeof value !== "string") return "";
-
   return value.trim().slice(0, maxLength);
 }
 
@@ -61,6 +61,17 @@ export async function GET(
         slug,
         publishStatus: "published",
         isVisible: true,
+        OR: [
+          { sellerId: null },
+          {
+            seller: {
+              is: {
+                status: "APPROVED",
+                isActive: true,
+              },
+            },
+          },
+        ],
       },
       select: { id: true },
     });
@@ -125,7 +136,6 @@ export async function GET(
     );
   } catch (error) {
     console.error("Public review loading failed:", error);
-
     return jsonError("Could not load product reviews.", 500);
   }
 }
@@ -193,6 +203,17 @@ export async function POST(
         slug,
         publishStatus: "published",
         isVisible: true,
+        OR: [
+          { sellerId: null },
+          {
+            seller: {
+              is: {
+                status: "APPROVED",
+                isActive: true,
+              },
+            },
+          },
+        ],
       },
       select: { id: true },
     });
@@ -233,7 +254,6 @@ export async function POST(
     );
   } catch (error) {
     console.error("Public review submission failed:", error);
-
     return jsonError("Could not submit your review.", 500);
   }
 }
