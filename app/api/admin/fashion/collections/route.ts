@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
@@ -9,10 +10,7 @@ const MAX_COLLECTION_NAME = 100;
 const MAX_DESCRIPTION = 2000;
 const MAX_PRODUCTS = 100;
 
-function json(
-  data: Record<string, unknown>,
-  status = 200
-) {
+function json(data: Record<string, unknown>, status = 200) {
   return NextResponse.json(data, {
     status,
     headers: {
@@ -45,12 +43,16 @@ function validOrder(value: unknown): value is number {
 }
 
 function parseProductIds(value: unknown): string[] | null {
-  if (!Array.isArray(value)) return null;
+  if (!Array.isArray(value) || value.length > MAX_PRODUCTS) {
+    return null;
+  }
 
   if (
-    value.length > MAX_PRODUCTS ||
     !value.every(
-      (item) => typeof item === "string" && item.trim().length > 0
+      (item) =>
+        typeof item === "string" &&
+        item.trim().length > 0 &&
+        item.trim().length <= 100
     )
   ) {
     return null;
@@ -97,7 +99,9 @@ const FASHION_PRODUCT_FILTER = {
 };
 
 async function validateFashionProducts(productIds: string[]) {
-  if (productIds.length === 0) return null;
+  if (productIds.length === 0) {
+    return null;
+  }
 
   const products = await prisma.product.findMany({
     where: {
@@ -110,7 +114,10 @@ async function validateFashionProducts(productIds: string[]) {
   });
 
   if (products.length !== productIds.length) {
-    return "One or more products are unavailable, unpublished, or do not belong to the Fashion category.";
+    return (
+      "One or more products are unavailable, unpublished, " +
+      "or do not belong to the Fashion category."
+    );
   }
 
   return null;
@@ -125,27 +132,19 @@ function parseCollectionInput(body: Record<string, unknown>) {
     body.isActive === undefined ? true : body.isActive;
 
   if (!name) {
-    return {
-      error: "Collection name is required.",
-    };
+    return { error: "Collection name is required." };
   }
 
   if (!validSlug(slug)) {
-    return {
-      error: "Enter a valid collection slug.",
-    };
+    return { error: "Enter a valid collection slug." };
   }
 
   if (!validOrder(displayOrder)) {
-    return {
-      error: "Invalid collection display order.",
-    };
+    return { error: "Invalid collection display order." };
   }
 
   if (typeof isActive !== "boolean") {
-    return {
-      error: "Invalid collection active status.",
-    };
+    return { error: "Invalid collection active status." };
   }
 
   let productIds: string[] | undefined;
@@ -155,7 +154,8 @@ function parseCollectionInput(body: Record<string, unknown>) {
 
     if (!parsed) {
       return {
-        error: "Invalid product selection. Duplicate IDs are not allowed and the maximum is 100.",
+        error:
+          "Invalid product selection. Duplicate IDs are not allowed and the maximum is 100.",
       };
     }
 
@@ -172,6 +172,61 @@ function parseCollectionInput(body: Record<string, unknown>) {
       productIds,
     },
   };
+}
+
+async function readJsonBody(request: NextRequest) {
+  try {
+    const body: unknown = await request.json();
+
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body)
+    ) {
+      return null;
+    }
+
+    return body as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+async function getCollectionWithProducts(id: string) {
+  return prisma.fashionCollection.findUnique({
+    where: { id },
+    include: {
+      products: {
+        include: {
+          product: {
+            include: {
+              logo: true,
+              mediaItems: {
+                include: {
+                  media: true,
+                },
+                orderBy: {
+                  displayOrder: "asc",
+                },
+              },
+              seller: {
+                select: {
+                  id: true,
+                  businessName: true,
+                  status: true,
+                  isActive: true,
+                },
+              },
+            },
+          },
+        },
+        orderBy: [
+          { displayOrder: "asc" },
+          { createdAt: "asc" },
+        ],
+      },
+    },
+  });
 }
 
 export async function GET() {
@@ -299,33 +354,19 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  let body: unknown;
+  const body = await readJsonBody(request);
 
-  try {
-    body = await request.json();
-  } catch {
+  if (!body) {
     return json(
       {
         success: false,
-        message: "Invalid JSON request.",
+        message: "Invalid JSON or collection data.",
       },
       400
     );
   }
 
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return json(
-      {
-        success: false,
-        message: "Invalid collection data.",
-      },
-      400
-    );
-  }
-
-  const parsed = parseCollectionInput(
-    body as Record<string, unknown>
-  );
+  const parsed = parseCollectionInput(body);
 
   if ("error" in parsed) {
     return json(
@@ -341,7 +382,6 @@ export async function POST(request: NextRequest) {
 
   try {
     const productIds = data.productIds ?? [];
-
     const productError = await validateFashionProducts(productIds);
 
     if (productError) {
@@ -425,34 +465,22 @@ export async function PATCH(request: NextRequest) {
     );
   }
 
-  let body: unknown;
+  const record = await readJsonBody(request);
 
-  try {
-    body = await request.json();
-  } catch {
+  if (!record) {
     return json(
       {
         success: false,
-        message: "Invalid JSON request.",
+        message: "Invalid JSON or request data.",
       },
       400
     );
   }
 
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return json(
-      {
-        success: false,
-        message: "Invalid request data.",
-      },
-      400
-    );
-  }
-
-  const record = body as Record<string, unknown>;
   const action = text(record.action, 40);
 
   try {
+    // Reorder all collections.
     if (action === "reorder-collections") {
       const collectionIds = parseProductIds(record.collectionIds);
 
@@ -525,6 +553,7 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
+    // Activate or deactivate a collection.
     if (action === "toggle-active") {
       if (typeof record.isActive !== "boolean") {
         return json(
@@ -552,6 +581,7 @@ export async function PATCH(request: NextRequest) {
       });
     }
 
+    // Reorder products already assigned to a collection.
     if (action === "reorder-products") {
       const productIds = parseProductIds(record.productIds);
 
@@ -611,7 +641,93 @@ export async function PATCH(request: NextRequest) {
       });
     }
 
-    if (action === "update" || action === "assign-products") {
+    // Assign or remove products without requiring collection fields.
+    if (action === "assign-products") {
+      const productIds = parseProductIds(record.productIds);
+
+      if (!productIds) {
+        return json(
+          {
+            success: false,
+            message:
+              "Invalid product selection. Duplicate IDs are not allowed and the maximum is 100.",
+          },
+          400
+        );
+      }
+
+      const productError = await validateFashionProducts(productIds);
+
+      if (productError) {
+        return json(
+          {
+            success: false,
+            message: productError,
+          },
+          400
+        );
+      }
+
+      const collection = await prisma.$transaction(async (tx) => {
+        await tx.fashionCollectionProduct.deleteMany({
+          where: { collectionId: id },
+        });
+
+        if (productIds.length > 0) {
+          await tx.fashionCollectionProduct.createMany({
+            data: productIds.map((productId, index) => ({
+              collectionId: id,
+              productId,
+              displayOrder: index,
+            })),
+          });
+        }
+
+        return tx.fashionCollection.findUnique({
+          where: { id },
+          include: {
+            products: {
+              include: {
+                product: {
+                  include: {
+                    logo: true,
+                    mediaItems: {
+                      include: {
+                        media: true,
+                      },
+                      orderBy: {
+                        displayOrder: "asc",
+                      },
+                    },
+                    seller: {
+                      select: {
+                        id: true,
+                        businessName: true,
+                        status: true,
+                        isActive: true,
+                      },
+                    },
+                  },
+                },
+              },
+              orderBy: [
+                { displayOrder: "asc" },
+                { createdAt: "asc" },
+              ],
+            },
+          },
+        });
+      });
+
+      return json({
+        success: true,
+        message: "Collection products updated successfully.",
+        collection,
+      });
+    }
+
+    // Update collection information and optionally its product list.
+    if (action === "update") {
       const parsed = parseCollectionInput(record);
 
       if ("error" in parsed) {
@@ -625,22 +741,10 @@ export async function PATCH(request: NextRequest) {
       }
 
       const data = parsed.data;
-
-      if (action === "assign-products" && data.productIds === undefined) {
-        return json(
-          {
-            success: false,
-            message: "Product IDs are required.",
-          },
-          400
-        );
-      }
-
       const productIds = data.productIds;
 
       if (productIds !== undefined) {
-        const productError =
-          await validateFashionProducts(productIds);
+        const productError = await validateFashionProducts(productIds);
 
         if (productError) {
           return json(
@@ -657,15 +761,11 @@ export async function PATCH(request: NextRequest) {
         await tx.fashionCollection.update({
           where: { id },
           data: {
-            ...(action === "update"
-              ? {
-                  name: data.name,
-                  slug: data.slug,
-                  description: data.description || null,
-                  displayOrder: data.displayOrder,
-                  isActive: data.isActive,
-                }
-              : {}),
+            name: data.name,
+            slug: data.slug,
+            description: data.description || null,
+            displayOrder: data.displayOrder,
+            isActive: data.isActive,
           },
         });
 
@@ -685,39 +785,12 @@ export async function PATCH(request: NextRequest) {
           }
         }
 
-        return tx.fashionCollection.findUnique({
-          where: { id },
-          include: {
-            products: {
-              include: {
-                product: {
-                  include: {
-                    logo: true,
-                    mediaItems: {
-                      include: {
-                        media: true,
-                      },
-                      orderBy: {
-                        displayOrder: "asc",
-                      },
-                    },
-                  },
-                },
-              },
-              orderBy: {
-                displayOrder: "asc",
-              },
-            },
-          },
-        });
+        return getCollectionWithProducts(id);
       });
 
       return json({
         success: true,
-        message:
-          action === "assign-products"
-            ? "Collection products updated successfully."
-            : "Fashion collection updated successfully.",
+        message: "Fashion collection updated successfully.",
         collection,
       });
     }
@@ -738,7 +811,7 @@ export async function PATCH(request: NextRequest) {
         message:
           "Could not update the collection. Check the submitted data.",
       },
-      409
+      500
     );
   }
 }
@@ -754,34 +827,19 @@ export async function DELETE(request: NextRequest) {
     );
   }
 
-  let body: unknown;
+  const body = await readJsonBody(request);
 
-  try {
-    body = await request.json();
-  } catch {
+  if (!body) {
     return json(
       {
         success: false,
-        message: "Invalid JSON request.",
+        message: "Invalid JSON or request data.",
       },
       400
     );
   }
 
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return json(
-      {
-        success: false,
-        message: "Invalid request data.",
-      },
-      400
-    );
-  }
-
-  const id = text(
-    (body as Record<string, unknown>).id,
-    100
-  );
+  const id = text(body.id, 100);
 
   if (!id) {
     return json(
@@ -823,5 +881,4 @@ export async function DELETE(request: NextRequest) {
       500
     );
   }
-    }
-                                 
+}
