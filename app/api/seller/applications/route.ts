@@ -1,26 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getSellerSession } from "@/lib/seller-auth";
-import { createHash, randomUUID } from "node:crypto";
+import { getAdminSession } from "@/lib/admin-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type ApplicationInput = {
-  applicantName: string;
-  email: string;
-  phone: string;
-  businessName: string;
-  businessType: string;
-  websiteUrl: string;
-  socialLinks: Record<string, string>;
-  description: string;
-  address: string;
-  city: string;
-  state: string;
-  country: string;
-};
+const APPLICATION_STATUSES = ["PENDING", "APPROVED", "REJECTED", "WITHDRAWN"] as const;
+const REVIEW_ACTIONS = ["APPROVED", "REJECTED"] as const;
+
+type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
+type ReviewAction = (typeof REVIEW_ACTIONS)[number];
+
+function text(value: unknown, maxLength = 2000): string {
+  return typeof value === "string" ? value.trim().slice(0, maxLength) : "";
+}
 
 function json(data: Record<string, unknown>, status = 200) {
   return NextResponse.json(data, {
@@ -29,277 +22,249 @@ function json(data: Record<string, unknown>, status = 200) {
   });
 }
 
-function getText(value: unknown): string {
-  return typeof value === "string" ? value.trim() : "";
+function validStatus(value: string): value is ApplicationStatus {
+  return APPLICATION_STATUSES.includes(value as ApplicationStatus);
 }
 
-function isValidHttpUrl(value: string): boolean {
-  if (!value) return true;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:";
-  } catch {
-    return false;
-  }
+function validAction(value: string): value is ReviewAction {
+  return REVIEW_ACTIONS.includes(value as ReviewAction);
 }
 
-function parseSocialLinks(
-  value: unknown
-): { success: true; data: Record<string, string> } | { success: false } {
-  if (value === undefined || value === null || value === "") {
-    return { success: true, data: {} };
-  }
-
-  if (typeof value !== "object" || Array.isArray(value)) {
-    return { success: false };
-  }
-
-  const input = value as Record<string, unknown>;
-  const result: Record<string, string> = {};
-  const allowedKeys = ["instagram", "facebook", "youtube", "linkedin", "twitter", "other"];
-
-  for (const key of Object.keys(input)) {
-    if (!allowedKeys.includes(key)) return { success: false };
-
-    const url = getText(input[key]);
-    if (url.length > 500 || !isValidHttpUrl(url)) return { success: false };
-    if (url) result[key] = url;
-  }
-
-  return { success: true, data: result };
+function unauthorized() {
+  return json({ success: false, message: "Admin authentication required." }, 401);
 }
 
-function parseApplication(
-  body: unknown
-): { success: true; data: ApplicationInput } | { success: false; message: string } {
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return { success: false, message: "Invalid application data." };
+export async function GET(request: NextRequest) {
+  const session = await getAdminSession();
+  if (!session) return unauthorized();
+
+  const params = request.nextUrl.searchParams;
+  const requestedStatus = text(params.get("status"), 30).toUpperCase();
+  const search = text(params.get("search"), 100);
+
+  const pageValue = Number(params.get("page") || 1);
+  const limitValue = Number(params.get("limit") || 20);
+  const page = Number.isInteger(pageValue) && pageValue > 0 ? Math.min(pageValue, 100000) : 1;
+  const limit = Number.isInteger(limitValue) && limitValue > 0 ? Math.min(limitValue, 100) : 20;
+
+  if (requestedStatus && !validStatus(requestedStatus)) {
+    return json({ success: false, message: "Invalid application status." }, 400);
   }
 
-  const value = body as Record<string, unknown>;
+  const status: ApplicationStatus | undefined = requestedStatus
+    ? requestedStatus as ApplicationStatus
+    : undefined;
 
-  if (getText(value.website)) {
-    return { success: false, message: "Application could not be submitted." };
-  }
-
-  const data: ApplicationInput = {
-    applicantName: getText(value.applicantName),
-    email: getText(value.email).toLowerCase(),
-    phone: getText(value.phone),
-    businessName: getText(value.businessName),
-    businessType: getText(value.businessType),
-    websiteUrl: getText(value.websiteUrl),
-    socialLinks: {},
-    description: getText(value.description),
-    address: getText(value.address),
-    city: getText(value.city),
-    state: getText(value.state),
-    country: getText(value.country) || "India",
+  const where = {
+    ...(status ? { status } : {}),
+    ...(search ? {
+      OR: [
+        { applicantName: { contains: search, mode: "insensitive" as const } },
+        { email: { contains: search, mode: "insensitive" as const } },
+        { businessName: { contains: search, mode: "insensitive" as const } },
+        { phone: { contains: search } },
+        { city: { contains: search, mode: "insensitive" as const } },
+      ],
+    } : {}),
   };
 
-  if (data.applicantName.length < 2 || data.applicantName.length > 100) {
-    return { success: false, message: "Enter a valid applicant name." };
-  }
-  if (data.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
-    return { success: false, message: "Enter a valid email address." };
-  }
-  if (data.phone.length < 7 || data.phone.length > 25 || !/^[+()\d\s.-]+$/.test(data.phone)) {
-    return { success: false, message: "Enter a valid phone number." };
-  }
-  if (data.businessName.length < 2 || data.businessName.length > 150) {
-    return { success: false, message: "Enter a valid business or brand name." };
-  }
-  if (data.businessType.length > 100) {
-    return { success: false, message: "Business type is too long." };
-  }
-  if (data.websiteUrl.length > 500 || !isValidHttpUrl(data.websiteUrl)) {
-    return { success: false, message: "Enter a valid business website URL." };
-  }
-  if (data.description.length < 30 || data.description.length > 4000) {
-    return { success: false, message: "Business description must contain 30 to 4000 characters." };
-  }
-  if (
-    data.address.length > 500 ||
-    data.city.length > 100 ||
-    data.state.length > 100 ||
-    data.country.length > 100
-  ) {
-    return { success: false, message: "Location information is too long." };
-  }
+  try {
+    const [applications, total, pending, approved, rejected, withdrawn] = await Promise.all([
+      prisma.sellerApplication.findMany({
+        where,
+        include: {
+          user: { select: { id: true, name: true, email: true } },
+          reviewedBy: { select: { id: true, name: true, email: true } },
+          sellerProfile: {
+            select: { id: true, status: true, isActive: true, isVerified: true },
+          },
+        },
+        orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.sellerApplication.count({ where }),
+      prisma.sellerApplication.count({ where: { status: "PENDING" } }),
+      prisma.sellerApplication.count({ where: { status: "APPROVED" } }),
+      prisma.sellerApplication.count({ where: { status: "REJECTED" } }),
+      prisma.sellerApplication.count({ where: { status: "WITHDRAWN" } }),
+    ]);
 
-  const socialResult = parseSocialLinks(value.socialLinks);
-  if (!socialResult.success) {
-    return { success: false, message: "One or more social media URLs are invalid." };
+    return json({
+      success: true,
+      applications,
+      pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+      stats: { total: pending + approved + rejected + withdrawn, pending, approved, rejected, withdrawn },
+    });
+  } catch (error) {
+    console.error("Admin seller application list failed:", error);
+    return json({ success: false, message: "Could not load seller applications." }, 500);
   }
-
-  data.socialLinks = socialResult.data;
-  return { success: true, data };
 }
 
-async function consumeEmailRateLimit(email: string): Promise<boolean> {
-  const emailHash = createHash("sha256").update(email).digest("hex");
-  const key = `seller_application_rate_${emailHash}`;
-  const now = Math.floor(Date.now() / 1000);
-  const windowSeconds = 24 * 60 * 60;
-
-  const rows = await prisma.$queryRaw<Array<{ count: number }>>(
-    Prisma.sql`
-      INSERT INTO "SiteSetting"
-        ("id", "key", "value", "group", "description", "updatedAt")
-      VALUES (
-        ${randomUUID()},
-        ${key},
-        ${JSON.stringify({ windowStartedAt: now, count: 1 })},
-        'seller-security',
-        'Seller application email rate limit',
-        CURRENT_TIMESTAMP
-      )
-      ON CONFLICT ("key")
-      DO UPDATE SET
-        "value" = CASE
-          WHEN COALESCE(
-            (("SiteSetting"."value"::jsonb ->> 'windowStartedAt')::bigint),
-            0
-          ) <= ${now - windowSeconds}
-          THEN ${JSON.stringify({ windowStartedAt: now, count: 1 })}
-          ELSE jsonb_set(
-            "SiteSetting"."value"::jsonb,
-            '{count}',
-            to_jsonb(
-              LEAST(
-                4,
-                COALESCE((("SiteSetting"."value"::jsonb ->> 'count')::int), 0) + 1
-              )
-            ),
-            true
-          )::text
-        END,
-        "updatedAt" = CURRENT_TIMESTAMP
-      RETURNING (("value"::jsonb ->> 'count')::int) AS count
-    `
-  );
-
-  return Number(rows[0]?.count ?? 4) <= 3;
-}
-
-export async function POST(request: NextRequest) {
-  const session = await getSellerSession();
-
-  if (!session) {
-    return json({ success: false, message: "Please sign in with Google before submitting your seller application." }, 401);
-  }
+export async function PATCH(request: NextRequest) {
+  const session = await getAdminSession();
+  if (!session) return unauthorized();
 
   let body: unknown;
-
   try {
-    const contentLength = Number(request.headers.get("content-length") || 0);
-    if (Number.isFinite(contentLength) && contentLength > 20000) {
-      return json({ success: false, message: "Application data is too large." }, 413);
-    }
     body = await request.json();
   } catch {
     return json({ success: false, message: "Invalid JSON request." }, 400);
   }
 
-  const parsed = parseApplication(body);
-  if (!parsed.success) {
-    return json({ success: false, message: parsed.message }, 400);
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json({ success: false, message: "Invalid application data." }, 400);
   }
 
-  const data = parsed.data;
-  const authenticatedEmail = String(session.email || "").trim().toLowerCase();
+  const record = body as Record<string, unknown>;
+  const id = text(record.id, 100);
+  const requestedStatus = text(record.status, 30).toUpperCase();
+  const adminNote = text(record.adminNote, 2000);
 
-  if (!session.userId || !authenticatedEmail) {
-    return json({ success: false, message: "Your Google session is invalid. Please sign in again." }, 401);
+  if (!id) return json({ success: false, message: "Application ID is required." }, 400);
+  if (!validAction(requestedStatus)) {
+    return json({ success: false, message: "Choose APPROVED or REJECTED." }, 400);
   }
 
-  if (data.email !== authenticatedEmail) {
-    return json({
-      success: false,
-      message: "The application email must match the Google account you signed in with.",
-    }, 403);
-  }
+  const nextStatus: ReviewAction = requestedStatus;
 
   try {
-    const user = await prisma.user.findUnique({
-      where: { id: session.userId },
-      select: { id: true, email: true },
-    });
-
-    if (!user || user.email.toLowerCase() !== authenticatedEmail) {
-      return json({ success: false, message: "Your account could not be verified. Please sign in again." }, 401);
-    }
-
-    const existingApplication = await prisma.sellerApplication.findFirst({
-      where: {
-        email: authenticatedEmail,
-        status: "PENDING",
-      },
+    const admin = await prisma.adminAccount.findUnique({
+      where: { email: session.email },
       select: { id: true },
     });
 
-    if (existingApplication) {
-      return json({
-        success: false,
-        message: "An application with this Google account is already pending review.",
-      }, 409);
-    }
+    const result = await prisma.$transaction(async (tx) => {
+      const application = await tx.sellerApplication.findUnique({ where: { id } });
 
-    const existingProfile = await prisma.sellerProfile.findUnique({
-      where: { userId: user.id },
-      select: { id: true, status: true },
+      if (!application) return { error: "NOT_FOUND" as const };
+      if (application.status === "WITHDRAWN") return { error: "WITHDRAWN" as const };
+
+      /*
+       * Older applications may have no userId.
+       * Only link them to an existing User with the exact same verified
+       * Google email. Google verification is performed by the sign-in API.
+       */
+      let linkedUserId = application.userId;
+
+      if (!linkedUserId) {
+        const matchingUser = await tx.user.findUnique({
+          where: { email: application.email.trim().toLowerCase() },
+          select: { id: true, email: true },
+        });
+
+        if (matchingUser && matchingUser.email.toLowerCase() === application.email.toLowerCase()) {
+          linkedUserId = matchingUser.id;
+        }
+      }
+
+      const updatedApplication = await tx.sellerApplication.update({
+        where: { id },
+        data: {
+          status: nextStatus,
+          adminNote: adminNote || null,
+          reviewedAt: new Date(),
+          reviewedById: admin?.id || null,
+          ...(linkedUserId ? { userId: linkedUserId } : {}),
+        },
+        include: {
+          user: { select: { id: true, name: true, email: true } },
+          reviewedBy: { select: { id: true, name: true, email: true } },
+          sellerProfile: {
+            select: { id: true, status: true, isActive: true, isVerified: true },
+          },
+        },
+      });
+
+      let profileCreated = false;
+      let profileUpdated = false;
+
+      if (nextStatus === "APPROVED" && linkedUserId) {
+        const existingProfile = await tx.sellerProfile.findUnique({
+          where: { userId: linkedUserId },
+          select: { id: true, applicationId: true },
+        });
+
+        if (!existingProfile) {
+          await tx.sellerProfile.create({
+            data: {
+              userId: linkedUserId,
+              applicationId: application.id,
+              sellerName: application.applicantName,
+              businessName: application.businessName,
+              email: application.email,
+              phone: application.phone,
+              description: application.description,
+              websiteUrl: application.websiteUrl,
+              socialLinks: application.socialLinks ?? undefined,
+              status: "APPROVED",
+              isActive: true,
+              isVerified: false,
+              approvedAt: new Date(),
+            },
+          });
+          profileCreated = true;
+        } else if (!existingProfile.applicationId || existingProfile.applicationId === application.id) {
+          await tx.sellerProfile.update({
+            where: { id: existingProfile.id },
+            data: {
+              applicationId: application.id,
+              sellerName: application.applicantName,
+              businessName: application.businessName,
+              email: application.email,
+              phone: application.phone,
+              description: application.description,
+              websiteUrl: application.websiteUrl,
+              socialLinks: application.socialLinks ?? undefined,
+              status: "APPROVED",
+              isActive: true,
+              approvedAt: new Date(),
+            },
+          });
+          profileUpdated = true;
+        }
+      }
+
+      return {
+        application: updatedApplication,
+        profileCreated,
+        profileUpdated,
+        linkedUserId,
+      };
     });
 
-    if (existingProfile?.status === "APPROVED") {
-      return json({ success: false, message: "You already have an approved seller account. Open your Seller Dashboard." }, 409);
+    if ("error" in result) {
+      if (result.error === "NOT_FOUND") {
+        return json({ success: false, message: "Seller application not found." }, 404);
+      }
+      return json({ success: false, message: "A withdrawn application cannot be reviewed." }, 409);
     }
 
-    const allowed = await consumeEmailRateLimit(authenticatedEmail);
-    if (!allowed) {
-      return json({
-        success: false,
-        message: "You have reached the application limit. Please try again after 24 hours.",
-      }, 429);
-    }
+    let message: string;
 
-    const application = await prisma.sellerApplication.create({
-      data: {
-        userId: user.id,
-        applicantName: data.applicantName,
-        email: authenticatedEmail,
-        phone: data.phone,
-        businessName: data.businessName,
-        businessType: data.businessType || null,
-        websiteUrl: data.websiteUrl || null,
-        socialLinks: Object.keys(data.socialLinks).length
-          ? (data.socialLinks as Prisma.InputJsonObject)
-          : Prisma.JsonNull,
-        description: data.description,
-        address: data.address || null,
-        city: data.city || null,
-        state: data.state || null,
-        country: data.country,
-        status: "PENDING",
-      },
-      select: {
-        id: true,
-        applicantName: true,
-        businessName: true,
-        status: true,
-        submittedAt: true,
-      },
-    });
+    if (nextStatus === "REJECTED") {
+      message = "Seller application rejected successfully.";
+    } else if (result.profileCreated) {
+      message = "Application approved and seller profile created successfully.";
+    } else if (result.profileUpdated) {
+      message = "Application approved and the existing seller profile was updated.";
+    } else if (!result.linkedUserId) {
+      message = "Application approved, but no matching Google account was found. Seller account linking is still required.";
+    } else {
+      message = "Application approved. The account already has a seller profile linked to another application. Please review that profile.";
+    }
 
     return json({
       success: true,
-      message: "Your seller application has been submitted successfully. It is waiting for admin review.",
-      application,
-    }, 201);
+      message,
+      application: result.application,
+      sellerProfileCreated: result.profileCreated,
+      sellerProfileUpdated: result.profileUpdated,
+      requiresAccountLinking: nextStatus === "APPROVED" && !result.linkedUserId,
+    });
   } catch (error) {
-    console.error("Seller application submission failed:", error);
-    return json({
-      success: false,
-      message: "Could not submit your application right now. Please try again later.",
-    }, 500);
+    console.error("Seller application review failed:", error);
+    return json({ success: false, message: "Could not update the seller application." }, 500);
   }
 }
