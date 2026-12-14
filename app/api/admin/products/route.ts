@@ -327,6 +327,21 @@ function parseProductInput(
     };
   }
 
+  // Server-side validation: client-side checks cannot be trusted alone.
+  if (downloadMode === "APK" && !apkUrl) {
+    return {
+      success: false,
+      message: "APK Download URL দিন।",
+    };
+  }
+
+  if (downloadMode === "PLAY_STORE" && !playStoreUrl) {
+    return {
+      success: false,
+      message: "Google Play Store URL দিন।",
+    };
+  }
+
   return {
     success: true,
     data: {
