@@ -34,6 +34,21 @@ type Product = {
   subcategory?: { id: string; name: string } | null;
 };
 
+type ProductDetails = Product & {
+  description: string | null;
+  shortDescription: string | null;
+  categoryId: string | null;
+  subcategoryId: string | null;
+  websiteUrl: string | null;
+  accessUrl: string | null;
+  developerName: string | null;
+  developerUrl: string | null;
+  documentationUrl: string | null;
+  supportUrl: string | null;
+  pricingModel: string | null;
+  licenseType: string | null;
+};
+
 type SellerData = {
   user: { id: string; name: string | null; email: string };
   sellerProfile: {
@@ -90,6 +105,14 @@ function labelType(value: string) {
   return types.find(([key]) => key === value)?.[1] || value;
 }
 
+function canSellerManage(product: Product) {
+  return (
+    product.publishStatus === "draft" &&
+    product.status === "draft" &&
+    !product.isVisible
+  );
+}
+
 export default function SellerDashboardPage() {
   const router = useRouter();
 
@@ -105,6 +128,8 @@ export default function SellerDashboardPage() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [archivingId, setArchivingId] = useState<string | null>(null);
 
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
@@ -142,13 +167,10 @@ export default function SellerDashboardPage() {
         credentials: "same-origin",
         cache: "no-store",
       });
-
       const result = await response.json();
 
       if (!response.ok || !result.success) {
-        throw new Error(
-          result.message || "Could not load product categories."
-        );
+        throw new Error(result.message || "Could not load categories.");
       }
 
       setCategories(
@@ -156,9 +178,7 @@ export default function SellerDashboardPage() {
       );
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Could not load product categories."
+        err instanceof Error ? err.message : "Could not load categories."
       );
     } finally {
       setCategoriesLoading(false);
@@ -173,21 +193,16 @@ export default function SellerDashboardPage() {
         credentials: "same-origin",
         cache: "no-store",
       });
-
       const result = await response.json();
 
       if (!response.ok || !result.success) {
         throw new Error(result.message || "Could not load products.");
       }
 
-      setProducts(
-        Array.isArray(result.products) ? result.products : []
-      );
+      setProducts(Array.isArray(result.products) ? result.products : []);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Could not load products."
+        err instanceof Error ? err.message : "Could not load products."
       );
     } finally {
       setProductsLoading(false);
@@ -204,7 +219,6 @@ export default function SellerDashboardPage() {
         credentials: "same-origin",
         cache: "no-store",
       });
-
       const result = await response.json();
 
       if (response.status === 401) {
@@ -213,9 +227,7 @@ export default function SellerDashboardPage() {
       }
 
       if (!response.ok || !result.success || !result.user) {
-        throw new Error(
-          result.message || "Could not load your dashboard."
-        );
+        throw new Error(result.message || "Could not load your dashboard.");
       }
 
       const nextData: SellerData = {
@@ -230,17 +242,10 @@ export default function SellerDashboardPage() {
         nextData.sellerProfile?.status === "APPROVED" &&
         nextData.sellerProfile.isActive
       ) {
-        await Promise.all([
-          loadProducts(),
-          loadCategories(),
-        ]);
+        await Promise.all([loadProducts(), loadCategories()]);
       }
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Something went wrong."
-      );
+      setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
       setLoading(false);
     }
@@ -267,6 +272,106 @@ export default function SellerDashboardPage() {
     setSupportUrl("");
     setPricingModel("FREE");
     setLicenseType("");
+    setEditingId(null);
+  }
+
+  function closeForm() {
+    resetForm();
+    setShowForm(false);
+    setError("");
+  }
+
+  async function handleEdit(productId: string) {
+    if (submitting) return;
+
+    setError("");
+    setSuccess("");
+
+    try {
+      const response = await fetch(
+        `/api/seller/products/${encodeURIComponent(productId)}`,
+        {
+          credentials: "same-origin",
+          cache: "no-store",
+        }
+      );
+      const result = await response.json();
+
+      if (!response.ok || !result.success || !result.product) {
+        throw new Error(result.message || "Could not load product details.");
+      }
+
+      const product: ProductDetails = result.product;
+
+      if (!canSellerManage(product)) {
+        throw new Error("This product is now managed by Admin.");
+      }
+
+      setEditingId(product.id);
+      setName(product.name || "");
+      setSlug(product.slug || "");
+      setSlugEdited(true);
+      setType(product.type || "DIGITAL_PRODUCT");
+      setCategoryId(product.categoryId || "");
+      setSubcategoryId(product.subcategoryId || "");
+      setShortDescription(product.shortDescription || "");
+      setDescription(product.description || "");
+      setWebsiteUrl(product.websiteUrl || "");
+      setAccessUrl(product.accessUrl || "");
+      setDeveloperName(product.developerName || "");
+      setDeveloperUrl(product.developerUrl || "");
+      setDocumentationUrl(product.documentationUrl || "");
+      setSupportUrl(product.supportUrl || "");
+      setPricingModel(product.pricingModel || "FREE");
+      setLicenseType(product.licenseType || "");
+      setShowForm(true);
+
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not open product editor."
+      );
+    }
+  }
+
+  async function handleArchive(product: Product) {
+    if (archivingId) return;
+
+    const confirmed = window.confirm(
+      `Archive "${product.name}"? This action cannot be undone from the Seller Dashboard.`
+    );
+
+    if (!confirmed) return;
+
+    setArchivingId(product.id);
+    setError("");
+    setSuccess("");
+
+    try {
+      const response = await fetch(
+        `/api/seller/products/${encodeURIComponent(product.id)}`,
+        {
+          method: "PATCH",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "archive" }),
+        }
+      );
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Could not archive product.");
+      }
+
+      setSuccess(result.message || "Product archived successfully.");
+      await loadProducts();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not archive product."
+      );
+    } finally {
+      setArchivingId(null);
+    }
   }
 
   async function handleProductSubmit(
@@ -281,52 +386,56 @@ export default function SellerDashboardPage() {
     setSuccess("");
 
     try {
-      const response = await fetch("/api/seller/products", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          name,
-          slug,
-          type,
-          categoryId,
-          subcategoryId,
-          shortDescription,
-          description,
-          websiteUrl,
-          accessUrl,
-          developerName,
-          developerUrl,
-          documentationUrl,
-          supportUrl,
-          pricingModel,
-          licenseType,
-        }),
-      });
+      const payload = {
+        name,
+        slug,
+        type,
+        categoryId,
+        subcategoryId,
+        shortDescription,
+        description,
+        websiteUrl,
+        accessUrl,
+        developerName,
+        developerUrl,
+        documentationUrl,
+        supportUrl,
+        pricingModel,
+        licenseType,
+      };
+
+      const response = await fetch(
+        editingId
+          ? `/api/seller/products/${encodeURIComponent(editingId)}`
+          : "/api/seller/products",
+        {
+          method: editingId ? "PATCH" : "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            editingId
+              ? { ...payload, action: "update" }
+              : payload
+          ),
+        }
+      );
 
       const result = await response.json();
 
       if (!response.ok || !result.success) {
-        throw new Error(
-          result.message || "Product submission failed."
-        );
+        throw new Error(result.message || "Product submission failed.");
       }
 
       setSuccess(
-        result.message || "Product submitted successfully."
+        result.message ||
+          (editingId ? "Product updated." : "Product submitted.")
       );
 
-      resetForm();
-      setShowForm(false);
-
+      closeForm();
       await loadProducts();
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Product submission failed."
+        err instanceof Error ? err.message : "Product submission failed."
       );
     } finally {
       setSubmitting(false);
@@ -351,9 +460,7 @@ export default function SellerDashboardPage() {
       router.replace("/sell");
       router.refresh();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Logout failed."
-      );
+      setError(err instanceof Error ? err.message : "Logout failed.");
       setLoggingOut(false);
     }
   }
@@ -374,12 +481,8 @@ export default function SellerDashboardPage() {
         <div className="notice error">
           <h2>Unable to load dashboard</h2>
           <p>{error}</p>
-          <button onClick={() => void loadDashboard()}>
-            Try Again
-          </button>
-          <Link href="/sell">
-            Back to Seller Registration
-          </Link>
+          <button onClick={() => void loadDashboard()}>Try Again</button>
+          <Link href="/sell">Back to Seller Registration</Link>
         </div>
         <style jsx>{styles}</style>
       </main>
@@ -390,10 +493,8 @@ export default function SellerDashboardPage() {
 
   const profile = data.sellerProfile;
   const application = data.application;
-  const status =
-    profile?.status || application?.status || "PENDING";
-  const productCount =
-    profile?._count.products ?? products.length;
+  const status = profile?.status || application?.status || "PENDING";
+  const productCount = profile?._count.products ?? products.length;
 
   return (
     <main className="page">
@@ -412,80 +513,49 @@ export default function SellerDashboardPage() {
       </header>
 
       <section className="welcome">
-        <span className="eyebrow">
-          SELLER CONTROL CENTER
-        </span>
-
+        <span className="eyebrow">SELLER CONTROL CENTER</span>
         <h1>
-          Welcome back,{" "}
-          <span>{data.user.name || "Seller"}</span>
+          Welcome back, <span>{data.user.name || "Seller"}</span>
         </h1>
-
-        <p>
-          Manage your seller account and marketplace products.
-        </p>
+        <p>Manage your seller account and marketplace products.</p>
       </section>
 
-      {error && (
-        <div className="notice error" role="alert">
-          {error}
-        </div>
-      )}
-
-      {success && (
-        <div className="notice success" role="status">
-          {success}
-        </div>
-      )}
+      {error && <div className="notice error" role="alert">{error}</div>}
+      {success && <div className="notice success" role="status">{success}</div>}
 
       <section className="account">
         <div className="avatar">
-          {(data.user.name || data.user.email)
-            .charAt(0)
-            .toUpperCase()}
+          {(data.user.name || data.user.email).charAt(0).toUpperCase()}
         </div>
-
         <div className="account-info">
-          <strong>
-            {data.user.name || "Seller Account"}
-          </strong>
+          <strong>{data.user.name || "Seller Account"}</strong>
           <span>{data.user.email}</span>
           <small>Google Account Connected</small>
         </div>
-
         <span className="connected">Connected</span>
       </section>
 
       <section className="stats">
         <article className="stat">
           <span>APPLICATION STATUS</span>
-          <strong>
-            {statusLabels[status] || status}
-          </strong>
+          <strong>{statusLabels[status] || status}</strong>
         </article>
-
         <article className="stat">
           <span>YOUR PRODUCTS</span>
           <strong>{productCount}</strong>
         </article>
-
         <article className="stat">
           <span>SELLER VERIFICATION</span>
-          <strong>
-            {profile?.isVerified ? "Verified" : "Not Verified"}
-          </strong>
+          <strong>{profile?.isVerified ? "Verified" : "Not Verified"}</strong>
         </article>
       </section>
 
       <section className="panel">
         <div className="panel-heading">
           <div>
-            <span className="eyebrow">
-              ACCOUNT OVERVIEW
-            </span>
+            <span className="eyebrow">ACCOUNT OVERVIEW</span>
             <h2>Seller Application</h2>
           </div>
-
           <span className={`pill ${status.toLowerCase()}`}>
             {statusLabels[status] || status}
           </span>
@@ -497,27 +567,16 @@ export default function SellerDashboardPage() {
               <span>Business Name</span>
               <strong>{application.businessName}</strong>
             </div>
-
             <div className="detail">
               <span>Submitted On</span>
-              <strong>
-                {new Date(
-                  application.submittedAt
-                ).toLocaleDateString()}
-              </strong>
+              <strong>{new Date(application.submittedAt).toLocaleDateString()}</strong>
             </div>
-
             {application.reviewedAt && (
               <div className="detail">
                 <span>Reviewed On</span>
-                <strong>
-                  {new Date(
-                    application.reviewedAt
-                  ).toLocaleDateString()}
-                </strong>
+                <strong>{new Date(application.reviewedAt).toLocaleDateString()}</strong>
               </div>
             )}
-
             {application.adminNote && (
               <div className="admin-note">
                 <strong>Admin Review Note</strong>
@@ -531,7 +590,6 @@ export default function SellerDashboardPage() {
               <span>Business Name</span>
               <strong>{profile.businessName}</strong>
             </div>
-
             <div className="detail">
               <span>Seller Name</span>
               <strong>{profile.sellerName}</strong>
@@ -540,12 +598,8 @@ export default function SellerDashboardPage() {
         ) : (
           <div className="empty">
             <h3>No application found</h3>
-            <p>
-              You have not submitted a seller application yet.
-            </p>
-            <Link href="/sell" className="primary">
-              Apply as a Seller
-            </Link>
+            <p>You have not submitted a seller application yet.</p>
+            <Link href="/sell" className="primary">Apply as a Seller</Link>
           </div>
         )}
       </section>
@@ -554,28 +608,18 @@ export default function SellerDashboardPage() {
         <section className="panel">
           <span className="eyebrow">SELLER PROFILE</span>
           <h2>{profile.businessName}</h2>
-
           <div className="detail">
             <span>Account Status</span>
-            <strong>
-              {profile.isActive ? "Active" : "Inactive"}
-            </strong>
+            <strong>{profile.isActive ? "Active" : "Inactive"}</strong>
           </div>
-
           <div className="detail">
             <span>Marketplace Access</span>
-            <strong>
-              {approved ? "Enabled" : "Not Available"}
-            </strong>
+            <strong>{approved ? "Enabled" : "Not Available"}</strong>
           </div>
-
           {profile.suspendedAt && (
             <div className="admin-note">
               <strong>Account Suspended</strong>
-              <p>
-                Your seller account is currently suspended.
-                Please contact Dimension Nexus support.
-              </p>
+              <p>Your seller account is currently suspended. Please contact Dimension Nexus support.</p>
             </div>
           )}
         </section>
@@ -584,12 +628,10 @@ export default function SellerDashboardPage() {
       <section className="panel">
         <div className="panel-heading">
           <div>
-            <span className="eyebrow">
-              PRODUCT MANAGEMENT
-            </span>
+            <span className="eyebrow">PRODUCT MANAGEMENT</span>
             <h2>Your Products</h2>
             <p className="muted">
-              Submitted products remain Draft until Admin review.
+              Products remain Draft until Admin review and publication.
             </p>
           </div>
 
@@ -597,9 +639,14 @@ export default function SellerDashboardPage() {
             <button
               className="primary"
               onClick={() => {
-                setShowForm((value) => !value);
-                setError("");
-                setSuccess("");
+                if (showForm) {
+                  closeForm();
+                } else {
+                  resetForm();
+                  setError("");
+                  setSuccess("");
+                  setShowForm(true);
+                }
               }}
             >
               {showForm ? "Close Form" : "+ Add Product"}
@@ -609,16 +656,17 @@ export default function SellerDashboardPage() {
 
         {!approved ? (
           <div className="empty">
-            Product submission will become available after your
-            seller application is approved and your account is active.
+            Product submission becomes available after your seller application is approved and your account is active.
           </div>
         ) : (
           <>
             {showForm && (
-              <form
-                className="product-form"
-                onSubmit={handleProductSubmit}
-              >
+              <form className="product-form" onSubmit={handleProductSubmit}>
+                <div className="form-title">
+                  <h3>{editingId ? "Edit Product" : "Submit a New Product"}</h3>
+                  {editingId && <span className="pill">Draft Editing</span>}
+                </div>
+
                 <label>
                   Product Name *
                   <input
@@ -628,10 +676,7 @@ export default function SellerDashboardPage() {
                     onChange={(event) => {
                       const value = event.target.value;
                       setName(value);
-
-                      if (!slugEdited) {
-                        setSlug(makeSlug(value));
-                      }
+                      if (!slugEdited) setSlug(makeSlug(value));
                     }}
                     placeholder="Enter product name"
                   />
@@ -654,16 +699,9 @@ export default function SellerDashboardPage() {
 
                 <label>
                   Product Type *
-                  <select
-                    value={type}
-                    onChange={(event) =>
-                      setType(event.target.value)
-                    }
-                  >
+                  <select value={type} onChange={(event) => setType(event.target.value)}>
                     {types.map(([value, label]) => (
-                      <option value={value} key={value}>
-                        {label}
-                      </option>
+                      <option value={value} key={value}>{label}</option>
                     ))}
                   </select>
                 </label>
@@ -679,18 +717,10 @@ export default function SellerDashboardPage() {
                     }}
                   >
                     <option value="">
-                      {categoriesLoading
-                        ? "Loading categories..."
-                        : "Select Category"}
+                      {categoriesLoading ? "Loading categories..." : "Select Category"}
                     </option>
-
                     {categories.map((category) => (
-                      <option
-                        value={category.id}
-                        key={category.id}
-                      >
-                        {category.name}
-                      </option>
+                      <option value={category.id} key={category.id}>{category.name}</option>
                     ))}
                   </select>
                 </label>
@@ -700,9 +730,7 @@ export default function SellerDashboardPage() {
                   <select
                     value={subcategoryId}
                     disabled={!categoryId}
-                    onChange={(event) =>
-                      setSubcategoryId(event.target.value)
-                    }
+                    onChange={(event) => setSubcategoryId(event.target.value)}
                   >
                     <option value="">
                       {categoryId
@@ -711,12 +739,8 @@ export default function SellerDashboardPage() {
                           : "No subcategories available"
                         : "Select a category first"}
                     </option>
-
                     {availableSubcategories.map((subcategory) => (
-                      <option
-                        value={subcategory.id}
-                        key={subcategory.id}
-                      >
+                      <option value={subcategory.id} key={subcategory.id}>
                         {subcategory.name}
                       </option>
                     ))}
@@ -729,9 +753,7 @@ export default function SellerDashboardPage() {
                     rows={2}
                     maxLength={2000}
                     value={shortDescription}
-                    onChange={(event) =>
-                      setShortDescription(event.target.value)
-                    }
+                    onChange={(event) => setShortDescription(event.target.value)}
                     placeholder="Brief product summary"
                   />
                 </label>
@@ -742,9 +764,7 @@ export default function SellerDashboardPage() {
                     rows={5}
                     maxLength={20000}
                     value={description}
-                    onChange={(event) =>
-                      setDescription(event.target.value)
-                    }
+                    onChange={(event) => setDescription(event.target.value)}
                     placeholder="Describe your product"
                   />
                 </label>
@@ -756,28 +776,20 @@ export default function SellerDashboardPage() {
                       required
                       type="url"
                       value={websiteUrl}
-                      onChange={(event) =>
-                        setWebsiteUrl(event.target.value)
-                      }
+                      onChange={(event) => setWebsiteUrl(event.target.value)}
                       placeholder="https://example.com"
                     />
                   </label>
                 )}
 
-                {[
-                  "WEB_APP",
-                  "ONLINE_TOOL",
-                  "DIGITAL_PRODUCT",
-                ].includes(type) && (
+                {["WEB_APP", "ONLINE_TOOL", "DIGITAL_PRODUCT"].includes(type) && (
                   <label>
                     Product Access URL *
                     <input
                       required
                       type="url"
                       value={accessUrl}
-                      onChange={(event) =>
-                        setAccessUrl(event.target.value)
-                      }
+                      onChange={(event) => setAccessUrl(event.target.value)}
                       placeholder="https://example.com"
                     />
                   </label>
@@ -785,15 +797,13 @@ export default function SellerDashboardPage() {
 
                 {type === "ANDROID_APK" && (
                   <p className="hint">
-                    APK file and download configuration will be
-                    handled through the Admin review and media workflow.
+                    APK file and download configuration will be handled through the Admin review and media workflow.
                   </p>
                 )}
 
                 {type === "PLAY_STORE_APP" && (
                   <p className="hint">
-                    Play Store link and download configuration
-                    will be reviewed by Admin.
+                    Play Store link and download configuration will be reviewed by Admin.
                   </p>
                 )}
 
@@ -802,9 +812,7 @@ export default function SellerDashboardPage() {
                   <input
                     maxLength={150}
                     value={developerName}
-                    onChange={(event) =>
-                      setDeveloperName(event.target.value)
-                    }
+                    onChange={(event) => setDeveloperName(event.target.value)}
                   />
                 </label>
 
@@ -813,9 +821,7 @@ export default function SellerDashboardPage() {
                   <input
                     type="url"
                     value={developerUrl}
-                    onChange={(event) =>
-                      setDeveloperUrl(event.target.value)
-                    }
+                    onChange={(event) => setDeveloperUrl(event.target.value)}
                     placeholder="https://example.com"
                   />
                 </label>
@@ -825,9 +831,7 @@ export default function SellerDashboardPage() {
                   <input
                     type="url"
                     value={documentationUrl}
-                    onChange={(event) =>
-                      setDocumentationUrl(event.target.value)
-                    }
+                    onChange={(event) => setDocumentationUrl(event.target.value)}
                   />
                 </label>
 
@@ -836,29 +840,18 @@ export default function SellerDashboardPage() {
                   <input
                     type="url"
                     value={supportUrl}
-                    onChange={(event) =>
-                      setSupportUrl(event.target.value)
-                    }
+                    onChange={(event) => setSupportUrl(event.target.value)}
                   />
                 </label>
 
                 <label>
                   Pricing Model
-                  <select
-                    value={pricingModel}
-                    onChange={(event) =>
-                      setPricingModel(event.target.value)
-                    }
-                  >
+                  <select value={pricingModel} onChange={(event) => setPricingModel(event.target.value)}>
                     <option value="FREE">Free</option>
                     <option value="FREEMIUM">Freemium</option>
                     <option value="PAID">Paid</option>
-                    <option value="SUBSCRIPTION">
-                      Subscription
-                    </option>
-                    <option value="ONE_TIME">
-                      One-time Purchase
-                    </option>
+                    <option value="SUBSCRIPTION">Subscription</option>
+                    <option value="ONE_TIME">One-time Purchase</option>
                   </select>
                 </label>
 
@@ -867,98 +860,98 @@ export default function SellerDashboardPage() {
                   <input
                     maxLength={100}
                     value={licenseType}
-                    onChange={(event) =>
-                      setLicenseType(event.target.value)
-                    }
+                    onChange={(event) => setLicenseType(event.target.value)}
                     placeholder="e.g. Proprietary, MIT"
                   />
                 </label>
 
                 <div className="form-actions">
-                  <button
-                    type="button"
-                    className="secondary"
-                    onClick={() => {
-                      resetForm();
-                      setShowForm(false);
-                    }}
-                  >
+                  <button type="button" className="secondary" onClick={closeForm}>
                     Cancel
                   </button>
-
-                  <button
-                    type="submit"
-                    className="primary"
-                    disabled={submitting}
-                  >
+                  <button type="submit" className="primary" disabled={submitting}>
                     {submitting
-                      ? "Submitting..."
-                      : "Submit Product for Review"}
+                      ? "Saving..."
+                      : editingId
+                        ? "Save Changes"
+                        : "Submit Product for Review"}
                   </button>
                 </div>
 
                 <p className="hint full">
-                  Product will be saved as Draft. Only Admin can
-                  approve and publish it.
+                  {editingId
+                    ? "Only editable Draft details are changed. Admin moderation settings remain protected."
+                    : "Product will be saved as Draft. Only Admin can approve and publish it."}
                 </p>
               </form>
             )}
 
             <div className="product-list">
               {productsLoading ? (
-                <p className="muted">
-                  Loading your products...
-                </p>
+                <p className="muted">Loading your products...</p>
               ) : products.length === 0 ? (
                 <div className="empty">
                   <h3>No products submitted yet</h3>
-                  <p>
-                    Use Add Product to submit your first product
-                    for Admin review.
-                  </p>
+                  <p>Use Add Product to submit your first product for Admin review.</p>
                 </div>
               ) : (
-                products.map((product) => (
-                  <article
-                    className="product-item"
-                    key={product.id}
-                  >
-                    <div className="product-info">
-                      <strong>{product.name}</strong>
+                products.map((product) => {
+                  const manageable = canSellerManage(product);
 
-                      <span>
-                        {labelType(product.type)} · /{product.slug}
-                      </span>
+                  return (
+                    <article className="product-item" key={product.id}>
+                      <div className="product-info">
+                        <strong>{product.name}</strong>
+                        <span>{labelType(product.type)} · /{product.slug}</span>
 
-                      {product.category && (
+                        {product.category && (
+                          <small>
+                            Category: {product.category.name}
+                            {product.subcategory ? ` / ${product.subcategory.name}` : ""}
+                          </small>
+                        )}
+
                         <small>
-                          Category: {product.category.name}
-                          {product.subcategory
-                            ? ` / ${product.subcategory.name}`
-                            : ""}
+                          {new Date(product.createdAt).toLocaleDateString()}
                         </small>
-                      )}
 
-                      <small>
-                        {new Date(
-                          product.createdAt
-                        ).toLocaleDateString()}
-                      </small>
-                    </div>
+                        {product.isVerified && <small className="verified">Admin Verified</small>}
+                      </div>
 
-                    <div className="product-status">
-                      <span
-                        className={`pill ${product.publishStatus}`}
-                      >
-                        {product.publishStatus}
-                      </span>
+                      <div className="product-actions">
+                        <div className="product-status">
+                          <span className={`pill ${product.publishStatus}`}>
+                            {product.publishStatus}
+                          </span>
+                          <small>{product.isVisible ? "Visible" : "Hidden"}</small>
+                        </div>
 
-                      <small>
-                        {product.isVisible ? "Visible" : "Hidden"}
-                      </small>
-                    </div>
-                  </article>
-                ))
+                        {manageable ? (
+                          <div className="action-buttons">
+                            <button
+                              className="secondary small-button"
+                              onClick={() => void handleEdit(product.id)}
+                              disabled={!!archivingId || submitting}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              className="archive-button"
+                              onClick={() => void handleArchive(product)}
+                              disabled={!!archivingId}
+                            >
+                              {archivingId === product.id ? "Archiving..." : "Archive"}
+                            </button>
+                          </div>
+                        ) : (
+                          <small className="admin-managed">
+                            Managed by Admin
+                          </small>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })
               )}
             </div>
 
@@ -995,7 +988,7 @@ const styles = `
     display: flex; align-items: center; justify-content: space-between;
     border-bottom: 1px solid rgba(169,220,220,.14);
   }
-  .brand { font-size: 13px; font-weight: 900; letter-spacing: 1px; }
+  .brand { color: inherit; text-decoration: none; font-size: 13px; font-weight: 900; letter-spacing: 1px; }
   .brand span { color: #38dff5; }
   button, input, textarea, select { font: inherit; }
   button { cursor: pointer; }
@@ -1070,6 +1063,8 @@ const styles = `
     margin: 20px 0 26px; padding: 18px; border: 1px solid rgba(56,223,245,.16);
     border-radius: 13px; background: rgba(0,0,0,.12);
   }
+  .form-title { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .form-title h3 { margin: 0; font-size: 16px; }
   .product-form label { display: flex; flex-direction: column; gap: 7px; color: #b8d1d4; font-size: 11px; }
   .product-form input, .product-form textarea, .product-form select {
     width: 100%; min-width: 0; padding: 12px; border: 1px solid rgba(169,220,220,.18);
@@ -1078,7 +1073,7 @@ const styles = `
   .product-form input:focus, .product-form textarea:focus, .product-form select:focus { border-color: #38dff5; }
   .product-form textarea { resize: vertical; }
   .product-form option { background: #061a23; }
-  .form-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+  .form-actions { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
   .hint { grid-column: 1 / -1; margin: 0; }
   .product-list { display: grid; gap: 10px; }
   .product-item {
@@ -1090,6 +1085,15 @@ const styles = `
   .product-info strong { font-size: 13px; overflow-wrap: anywhere; }
   .product-info span, .product-info small, .product-status small { color: #91afb5; font-size: 10px; overflow-wrap: anywhere; }
   .product-status { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .product-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 9px; }
+  .action-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
+  .small-button, .archive-button { padding: 7px 12px; font-size: 10px; }
+  .archive-button {
+    border: 1px solid rgba(255,133,133,.3); border-radius: 25px;
+    color: #ffaaaa; background: rgba(255,80,80,.07);
+  }
+  .admin-managed { color: #91afb5; font-size: 10px; }
+  .verified { color: #4ce3a0 !important; }
   .refresh { margin-top: 15px; }
   .footer {
     max-width: 1100px; margin: 35px auto 0; padding-top: 20px;
@@ -1126,8 +1130,10 @@ const styles = `
     .form-actions { flex-direction: column-reverse; align-items: stretch; }
     .form-actions button { width: 100%; }
     .panel-heading { align-items: flex-start; flex-direction: column; }
-    .product-item { align-items: flex-start; }
-    .product-status { flex-shrink: 0; }
+    .product-item { align-items: flex-start; flex-direction: column; }
+    .product-actions { width: 100%; align-items: flex-start; }
+    .product-status { flex-direction: row; align-items: center; }
+    .action-buttons { justify-content: flex-start; }
     .footer { gap: 12px; }
   }
 `;
