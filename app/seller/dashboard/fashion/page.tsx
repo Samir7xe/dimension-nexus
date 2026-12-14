@@ -1,20 +1,52 @@
+
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
+type Option = {
+  id: string;
+  name: string;
+  slug: string;
+};
+
 type FashionProduct = {
   id: string;
   name: string;
   slug: string;
-  shortDescription: string | null;
+  fashionAvailability: string | null;
   status: string;
   publishStatus: string;
   isVisible: boolean;
   createdAt: string;
-  updatedAt: string;
+  logo: { fileName: string } | null;
+  subcategory: { name: string } | null;
+  fashionCollectionItems: {
+    collection: { name: string };
+  }[];
+  fashionColorImages: {
+    id: string;
+    colorName: string;
+    media: { fileName: string };
+  }[];
 };
+
+type UploadedMedia = {
+  id: string;
+  fileName: string;
+};
+
+const MAX_SIZE = 6 * 1024 * 1024;
+const MAX_GALLERY = 30;
+
+const ALLOWED_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+];
 
 function makeSlug(value: string) {
   return value
@@ -27,69 +59,202 @@ function makeSlug(value: string) {
     .slice(0, 140);
 }
 
+async function readResponse(response: Response) {
+  const result = await response.json().catch(() => null);
+
+  if (!response.ok || !result?.success) {
+    throw new Error(
+      result?.message || "Request could not be completed."
+    );
+  }
+
+  return result;
+}
+
 export default function FashionSellerProductsPage() {
   const router = useRouter();
 
   const [products, setProducts] = useState<FashionProduct[]>([]);
+  const [collections, setCollections] = useState<Option[]>([]);
+  const [categories, setCategories] = useState<Option[]>([]);
+
   const [loading, setLoading] = useState(true);
+  const [optionsLoading, setOptionsLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState("");
+
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
-  const [shortDescription, setShortDescription] = useState("");
   const [affiliateUrl, setAffiliateUrl] = useState("");
+
+  const [collectionId, setCollectionId] = useState("");
+  const [subcategoryId, setSubcategoryId] = useState("");
+  const [availability, setAvailability] = useState("AVAILABLE");
+  const [season, setSeason] = useState("ALL_SEASON");
+
+  const [mainImage, setMainImage] = useState<File | null>(null);
+  const [galleryImages, setGalleryImages] = useState<File[]>([]);
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
-    setError("");
 
     try {
       const response = await fetch("/api/seller/fashion-products", {
-        method: "GET",
         credentials: "same-origin",
         cache: "no-store",
       });
-
-      const result = await response.json();
 
       if (response.status === 401) {
         router.replace("/sell");
         return;
       }
 
-      if (response.status === 403) {
-        throw new Error(
-          result.message || "Fashion product submission is available only to approved sellers."
-        );
-      }
-
-      if (!response.ok || !result.success) {
-        throw new Error(result.message || "Could not load Fashion products.");
-      }
-
+      const result = await readResponse(response);
       setProducts(Array.isArray(result.products) ? result.products : []);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Could not load Fashion products."
+        err instanceof Error ? err.message : "Could not load products."
       );
     } finally {
       setLoading(false);
     }
   }, [router]);
 
+  const loadOptions = useCallback(async () => {
+    setOptionsLoading(true);
+
+    try {
+      const response = await fetch("/api/seller/fashion-options", {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+
+      if (response.status === 401) {
+        router.replace("/sell");
+        return;
+      }
+
+      const result = await readResponse(response);
+
+      setCollections(
+        Array.isArray(result.collections) ? result.collections : []
+      );
+
+      setCategories(
+        Array.isArray(result.categories) ? result.categories : []
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not load Fashion categories."
+      );
+    } finally {
+      setOptionsLoading(false);
+    }
+  }, [router]);
+
   useEffect(() => {
     void loadProducts();
-  }, [loadProducts]);
+    void loadOptions();
+  }, [loadProducts, loadOptions]);
 
   function resetForm() {
     setName("");
     setSlug("");
     setSlugEdited(false);
-    setShortDescription("");
     setAffiliateUrl("");
+    setCollectionId("");
+    setSubcategoryId("");
+    setAvailability("AVAILABLE");
+    setSeason("ALL_SEASON");
+    setMainImage(null);
+    setGalleryImages([]);
+
+    const mainInput = document.getElementById(
+      "main-fashion-image"
+    ) as HTMLInputElement | null;
+
+    const galleryInput = document.getElementById(
+      "gallery-fashion-images"
+    ) as HTMLInputElement | null;
+
+    if (mainInput) mainInput.value = "";
+    if (galleryInput) galleryInput.value = "";
+  }
+
+  function validateImage(file: File) {
+    if (!ALLOWED_TYPES.includes(file.type)) {
+      throw new Error(
+        `${file.name}: Only JPEG, PNG, WebP, GIF and AVIF images are allowed.`
+      );
+    }
+
+    if (file.size <= 0 || file.size > MAX_SIZE) {
+      throw new Error(`${file.name}: Image size must not exceed 6 MB.`);
+    }
+  }
+
+  async function uploadImage(file: File): Promise<UploadedMedia> {
+    validateImage(file);
+
+    const signResponse = await fetch("/api/seller/fashion-media", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "sign",
+        fileName: file.name,
+        mimeType: file.type,
+        fileSize: file.size,
+      }),
+    });
+
+    const signed = await readResponse(signResponse);
+
+    const uploadUrl = new URL(signed.signedUrl);
+    uploadUrl.searchParams.set("token", signed.token);
+
+    const uploadResponse = await fetch(uploadUrl.toString(), {
+      method: "PUT",
+      headers: {
+        "Content-Type": file.type,
+      },
+      body: file,
+    });
+
+    if (!uploadResponse.ok) {
+      throw new Error(`Could not upload ${file.name} to Storage.`);
+    }
+
+    const completeResponse = await fetch("/api/seller/fashion-media", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "complete",
+        storageKey: signed.storageKey,
+        fileName: file.name,
+        mimeType: file.type,
+        fileSize: file.size,
+        altText: file.name,
+      }),
+    });
+
+    const completed = await readResponse(completeResponse);
+
+    if (!completed.media?.id) {
+      throw new Error(`Could not register ${file.name}.`);
+    }
+
+    return {
+      id: completed.media.id,
+      fileName: completed.media.fileName,
+    };
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -105,12 +270,12 @@ export default function FashionSellerProductsPage() {
     const cleanAffiliateUrl = affiliateUrl.trim();
 
     if (cleanName.length < 2) {
-      setError("Product name must contain at least 2 characters.");
+      setError("Product Name must contain at least 2 characters.");
       return;
     }
 
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(cleanSlug)) {
-      setError("Enter a valid URL slug using lowercase letters, numbers and hyphens.");
+      setError("Enter a valid lowercase Product URL Slug.");
       return;
     }
 
@@ -118,37 +283,87 @@ export default function FashionSellerProductsPage() {
       const parsedUrl = new URL(cleanAffiliateUrl);
 
       if (!["http:", "https:"].includes(parsedUrl.protocol)) {
-        throw new Error("Invalid URL protocol.");
+        throw new Error("Invalid Affiliate URL.");
       }
     } catch {
       setError("Enter a valid HTTP or HTTPS Affiliate URL.");
       return;
     }
 
+    if (!mainImage) {
+      setError("Main Product Image is required.");
+      return;
+    }
+
+    if (!collectionId || !subcategoryId) {
+      setError("Select a Fashion Collection and Fashion Category.");
+      return;
+    }
+
+    if (galleryImages.length > MAX_GALLERY) {
+      setError(`You can add up to ${MAX_GALLERY} gallery images.`);
+      return;
+    }
+
+    const selectedFiles = [mainImage, ...galleryImages];
+
+    if (selectedFiles.some((file) => !ALLOWED_TYPES.includes(file.type))) {
+      setError("One or more selected files have an unsupported format.");
+      return;
+    }
+
+    if (selectedFiles.some((file) => file.size <= 0 || file.size > MAX_SIZE)) {
+      setError("Each image must be between 1 byte and 6 MB.");
+      return;
+    }
+
     setSubmitting(true);
 
     try {
+      setUploadProgress("Uploading Main Product Image...");
+
+      const uploadedMain = await uploadImage(mainImage);
+
+      const uploadedGallery: UploadedMedia[] = [];
+
+      for (let index = 0; index < galleryImages.length; index++) {
+        setUploadProgress(
+          `Uploading Gallery Image ${index + 1} of ${galleryImages.length}...`
+        );
+
+        uploadedGallery.push(
+          await uploadImage(galleryImages[index])
+        );
+      }
+
+      setUploadProgress("Submitting Fashion Product...");
+
       const response = await fetch("/api/seller/fashion-products", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          type: "FASHION",
           name: cleanName,
           slug: cleanSlug,
-          shortDescription,
           affiliateUrl: cleanAffiliateUrl,
+          mainImageId: uploadedMain.id,
+          collectionId,
+          subcategoryId,
+          availability,
+          season,
+          galleryImages: uploadedGallery.map((media, index) => ({
+            mediaId: media.id,
+            colorName: `Gallery image ${index + 1}`,
+          })),
         }),
       });
 
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        throw new Error(result.message || "Fashion product submission failed.");
-      }
+      const result = await readResponse(response);
 
       setSuccess(
         result.message ||
-          "Fashion product submitted successfully for Admin review."
+          "Fashion Product submitted successfully."
       );
 
       resetForm();
@@ -157,10 +372,11 @@ export default function FashionSellerProductsPage() {
       setError(
         err instanceof Error
           ? err.message
-          : "Could not submit Fashion product."
+          : "Fashion Product submission failed."
       );
     } finally {
       setSubmitting(false);
+      setUploadProgress("");
     }
   }
 
@@ -171,7 +387,7 @@ export default function FashionSellerProductsPage() {
           DIMENSION <span>NEXUS</span>
         </Link>
 
-        <Link href="/seller/dashboard" className="back-link">
+        <Link href="/seller/dashboard" className="back">
           ← Seller Dashboard
         </Link>
       </header>
@@ -179,131 +395,232 @@ export default function FashionSellerProductsPage() {
       <section className="hero">
         <span className="eyebrow">FASHION MARKETPLACE / SELLER CENTER</span>
         <h1>
-          Fashion <span>Affiliate Products</span>
+          Fashion <span>Products</span>
         </h1>
         <p>
-          Submit fashion products with their own Affiliate URL.
-          Approved products will be reviewed by Dimension Nexus Admin before publication.
+          Submit Fashion products with images, collection and category.
+          Products remain private until the applicable publishing approval.
         </p>
       </section>
 
-      {error && (
-        <div className="notice error" role="alert">
-          {error}
-        </div>
-      )}
-
-      {success && (
-        <div className="notice success" role="status">
-          {success}
-        </div>
-      )}
+      {error && <div className="notice error" role="alert">{error}</div>}
+      {success && <div className="notice success" role="status">{success}</div>}
 
       <section className="panel">
-        <div className="panel-heading">
+        <div className="heading">
           <div>
             <span className="eyebrow">NEW SUBMISSION</span>
-            <h2>Submit Fashion Product</h2>
+            <h2>Upload Fashion Product</h2>
           </div>
           <span className="tag">FASHION ONLY</span>
         </div>
 
-        <form onSubmit={handleSubmit} className="product-form">
-          <label>
-            Product Name *
-            <input
-              required
-              minLength={2}
-              maxLength={120}
-              value={name}
-              onChange={(event) => {
-                const value = event.target.value;
-                setName(value);
-                if (!slugEdited) setSlug(makeSlug(value));
-              }}
-              placeholder="Enter fashion product name"
-            />
-          </label>
-
-          <label>
-            Product URL Slug *
-            <input
-              required
-              maxLength={140}
-              pattern="[a-z0-9]+(-[a-z0-9]+)*"
-              value={slug}
-              onChange={(event) => {
-                setSlug(event.target.value.toLowerCase());
-                setSlugEdited(true);
-              }}
-              placeholder="fashion-product-name"
-            />
-            <small>Public product URL-এর জন্য ব্যবহার হবে।</small>
-          </label>
-
-          <label>
-            Short Description
-            <textarea
-              rows={3}
-              maxLength={2000}
-              value={shortDescription}
-              onChange={(event) => setShortDescription(event.target.value)}
-              placeholder="Brief product information"
-            />
-          </label>
-
-          <label>
-            Affiliate URL *
-            <input
-              required
-              type="url"
-              maxLength={2000}
-              value={affiliateUrl}
-              onChange={(event) => setAffiliateUrl(event.target.value)}
-              placeholder="Paste your Fashion Affiliate URL"
-            />
-            <small>
-              এই URL-ই Fashion Product-এর Go to Shop বাটনে ব্যবহার হবে।
-            </small>
-          </label>
-
-          <div className="info-note">
-            <strong>Admin Review</strong>
+        {optionsLoading ? (
+          <p className="muted">Loading Admin-configured options...</p>
+        ) : collections.length === 0 || categories.length === 0 ? (
+          <div className="empty">
+            <strong>Fashion upload options are not available yet.</strong>
             <p>
-              Submission-এর পরে Product Draft অবস্থায় থাকবে।
-              Admin অনুমোদন ও Publish না করা পর্যন্ত এটি Public Fashion Marketplace-এ দেখানো হবে না।
+              Admin must activate at least one Fashion Collection and
+              Fashion Category before product submission.
             </p>
+            <button type="button" className="secondary" onClick={() => void loadOptions()}>
+              Reload Options
+            </button>
           </div>
+        ) : (
+          <form className="form" onSubmit={handleSubmit}>
+            <label>
+              Product Name *
+              <input
+                required
+                minLength={2}
+                maxLength={120}
+                value={name}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setName(value);
+                  if (!slugEdited) setSlug(makeSlug(value));
+                }}
+                placeholder="Enter Fashion Product Name"
+              />
+            </label>
 
-          <button type="submit" className="primary" disabled={submitting}>
-            {submitting ? "Submitting..." : "Submit Fashion Product"}
-          </button>
-        </form>
+            <label>
+              Product URL Slug *
+              <input
+                required
+                maxLength={140}
+                pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                value={slug}
+                onChange={(event) => {
+                  setSlug(event.target.value.toLowerCase());
+                  setSlugEdited(true);
+                }}
+                placeholder="fashion-product-name"
+              />
+            </label>
+
+            <label>
+              Affiliate URL *
+              <input
+                required
+                type="url"
+                maxLength={2000}
+                value={affiliateUrl}
+                onChange={(event) => setAffiliateUrl(event.target.value)}
+                placeholder="https://example.com/product"
+              />
+              <small>This URL is used by the Go to Shop button.</small>
+            </label>
+
+            <label>
+              Main Product Image *
+              <input
+                id="main-fashion-image"
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                required
+                onChange={(event) => {
+                  const file = event.target.files?.[0] || null;
+                  setMainImage(file);
+                  setError("");
+                }}
+              />
+              <small>
+                Required. JPEG, PNG, WebP, GIF or AVIF. Maximum 6 MB.
+              </small>
+              {mainImage && (
+                <span className="file-name">Selected: {mainImage.name}</span>
+              )}
+            </label>
+
+            <label>
+              Additional Gallery Images
+              <input
+                id="gallery-fashion-images"
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                multiple
+                onChange={(event) => {
+                  const files = Array.from(event.target.files || []);
+                  setGalleryImages(files);
+                  setError("");
+                }}
+              />
+              <small>
+                Optional. Up to 30 additional images. Each image maximum 6 MB.
+              </small>
+              {galleryImages.length > 0 && (
+                <span className="file-name">
+                  {galleryImages.length} image(s) selected
+                </span>
+              )}
+            </label>
+
+            <label>
+              Fashion Collection *
+              <select
+                required
+                value={collectionId}
+                onChange={(event) => setCollectionId(event.target.value)}
+              >
+                <option value="">Select Active Collection</option>
+                {collections.map((item) => (
+                  <option value={item.id} key={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              Fashion Category / Type *
+              <select
+                required
+                value={subcategoryId}
+                onChange={(event) => setSubcategoryId(event.target.value)}
+              >
+                <option value="">Select Active Fashion Category</option>
+                {categories.map((item) => (
+                  <option value={item.id} key={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              Availability *
+              <select
+                value={availability}
+                onChange={(event) => setAvailability(event.target.value)}
+              >
+                <option value="AVAILABLE">Available</option>
+                <option value="OUT_OF_STOCK">Out of Stock</option>
+                <option value="PRE_ORDER">Pre-Order</option>
+              </select>
+            </label>
+
+            <label>
+              Season
+              <select
+                value={season}
+                onChange={(event) => setSeason(event.target.value)}
+              >
+                <option value="ALL_SEASON">All Season</option>
+                <option value="SPRING">Spring</option>
+                <option value="SUMMER">Summer</option>
+                <option value="AUTUMN">Autumn</option>
+                <option value="WINTER">Winter</option>
+                <option value="MONSOON">Monsoon</option>
+              </select>
+            </label>
+
+            <div className="info-note">
+              <strong>Admin Approval</strong>
+              <p>
+                Normal submissions remain Pending and are not publicly
+                visible until Admin approval and publishing. Auto-publishing
+                is possible only when Admin has enabled it for a verified seller.
+              </p>
+            </div>
+
+            {uploadProgress && (
+              <div className="progress" role="status">
+                {uploadProgress}
+              </div>
+            )}
+
+            <button className="primary" type="submit" disabled={submitting}>
+              {submitting ? "Please wait..." : "Submit Fashion Product"}
+            </button>
+          </form>
+        )}
       </section>
 
       <section className="panel">
-        <div className="panel-heading">
+        <div className="heading">
           <div>
             <span className="eyebrow">YOUR SUBMISSIONS</span>
             <h2>Your Fashion Products</h2>
           </div>
-
           <button
-            type="button"
             className="secondary"
-            onClick={() => void loadProducts()}
+            type="button"
             disabled={loading}
+            onClick={() => void loadProducts()}
           >
-            Refresh
+            {loading ? "Loading..." : "Refresh"}
           </button>
         </div>
 
         {loading ? (
-          <p className="muted">Loading Fashion products...</p>
+          <p className="muted">Loading your products...</p>
         ) : products.length === 0 ? (
           <div className="empty">
-            <h3>No Fashion products yet</h3>
-            <p>Your submitted Fashion products will appear here.</p>
+            <strong>No Fashion Products Yet</strong>
+            <p>Your submissions will appear here.</p>
           </div>
         ) : (
           <div className="product-list">
@@ -312,23 +629,33 @@ export default function FashionSellerProductsPage() {
                 <div className="product-info">
                   <strong>{product.name}</strong>
                   <span>/{product.slug}</span>
-                  {product.shortDescription && (
-                    <p>{product.shortDescription}</p>
-                  )}
+                  <small>
+                    Main Image: {product.logo?.fileName || "Uploaded"}
+                  </small>
+                  <small>
+                    Category: {product.subcategory?.name || "—"}
+                  </small>
+                  <small>
+                    Collection:{" "}
+                    {product.fashionCollectionItems
+                      ?.map((item) => item.collection.name)
+                      .join(", ") || "—"}
+                  </small>
+                  <small>
+                    Gallery Images: {product.fashionColorImages?.length || 0}
+                  </small>
                   <small>
                     Submitted: {new Date(product.createdAt).toLocaleDateString()}
                   </small>
                 </div>
 
                 <div className="product-status">
-                  <span
-                    className={`status ${
-                      product.publishStatus === "published" ? "published" : ""
-                    }`}
-                  >
-                    {product.publishStatus}
+                  <span className={`status ${product.isVisible ? "published" : ""}`}>
+                    {product.status}
                   </span>
-                  <small>{product.isVisible ? "Visible" : "Not Public"}</small>
+                  <small>
+                    {product.isVisible ? "Public" : "Not Public"}
+                  </small>
                 </div>
               </article>
             ))}
@@ -344,7 +671,7 @@ export default function FashionSellerProductsPage() {
       <style jsx>{`
         .page {
           min-height: 100vh;
-          padding: 0 17px 45px;
+          padding: 0 15px 45px;
           color: #eefbff;
           background:
             radial-gradient(ellipse at 85% 5%, #0b9ba51c, transparent 34%),
@@ -352,7 +679,7 @@ export default function FashionSellerProductsPage() {
         }
         .topbar {
           max-width: 1050px;
-          min-height: 70px;
+          min-height: 68px;
           margin: auto;
           display: flex;
           align-items: center;
@@ -367,29 +694,28 @@ export default function FashionSellerProductsPage() {
           text-decoration: none;
         }
         .brand span { color: #38dff5; }
-        .back-link {
+        .back {
           color: #91cbd1;
           font-size: 11px;
           text-decoration: none;
         }
         .hero {
           max-width: 1050px;
-          margin: 38px auto 25px;
-          padding: 30px;
+          margin: 28px auto 22px;
+          padding: 26px;
           border: 1px solid #24505c;
-          border-radius: 17px;
+          border-radius: 16px;
           background: linear-gradient(125deg, #102f3b, #071c27);
         }
         .eyebrow {
           color: #55dce5;
           font-size: 9px;
           font-weight: 850;
-          letter-spacing: 1.5px;
+          letter-spacing: 1.4px;
         }
         .hero h1 {
-          margin: 13px 0;
-          font-size: clamp(27px, 5vw, 43px);
-          line-height: 1.15;
+          margin: 12px 0;
+          font-size: clamp(27px, 5vw, 42px);
         }
         .hero h1 span { color: #38dff5; }
         .hero p, .muted {
@@ -400,21 +726,21 @@ export default function FashionSellerProductsPage() {
         .panel {
           max-width: 850px;
           margin: 0 auto 18px;
-          padding: 23px;
+          padding: 22px;
           border: 1px solid #1b414d;
           border-radius: 15px;
           background: #081e28;
         }
-        .panel-heading {
+        .heading {
           display: flex;
           align-items: center;
           justify-content: space-between;
           gap: 12px;
-          margin-bottom: 22px;
+          margin-bottom: 20px;
         }
-        .panel-heading h2 {
+        .heading h2 {
           margin: 8px 0 0;
-          font-size: 20px;
+          font-size: 19px;
         }
         .tag, .status {
           padding: 7px 10px;
@@ -425,10 +751,7 @@ export default function FashionSellerProductsPage() {
           font-weight: 800;
           white-space: nowrap;
         }
-        .product-form {
-          display: grid;
-          gap: 17px;
-        }
+        .form { display: grid; gap: 16px; }
         label {
           display: grid;
           gap: 8px;
@@ -436,7 +759,7 @@ export default function FashionSellerProductsPage() {
           font-size: 11px;
           font-weight: 750;
         }
-        input, textarea {
+        input, select {
           width: 100%;
           min-width: 0;
           padding: 13px;
@@ -448,13 +771,27 @@ export default function FashionSellerProductsPage() {
           font: inherit;
           font-size: 12px;
         }
-        input:focus, textarea:focus { border-color: #38dff5; }
-        input::placeholder, textarea::placeholder { color: #6f929b; }
-        textarea { resize: vertical; line-height: 1.7; }
+        input:focus, select:focus { border-color: #38dff5; }
+        input[type="file"] { padding: 10px; }
+        input::file-selector-button {
+          margin-right: 10px;
+          padding: 8px 10px;
+          border: 0;
+          border-radius: 6px;
+          color: #03151c;
+          background: #38dff5;
+          font-size: 10px;
+          font-weight: 800;
+        }
         label small {
           color: #7fa4ad;
           font-size: 9px;
           font-weight: 450;
+        }
+        .file-name {
+          color: #72e6a8;
+          font-size: 10px;
+          overflow-wrap: anywhere;
         }
         .info-note {
           padding: 14px;
@@ -462,10 +799,7 @@ export default function FashionSellerProductsPage() {
           border-radius: 8px;
           background: #38dff50b;
         }
-        .info-note strong {
-          color: #6ce2e9;
-          font-size: 11px;
-        }
+        .info-note strong { color: #6ce2e9; font-size: 11px; }
         .info-note p {
           margin: 6px 0 0;
           color: #a3c0c6;
@@ -492,10 +826,15 @@ export default function FashionSellerProductsPage() {
           background: #38dff50b;
           font-size: 10px;
         }
-        .product-list {
-          display: grid;
-          gap: 10px;
+        .progress {
+          padding: 12px;
+          border: 1px solid #28505b;
+          border-radius: 8px;
+          color: #80eaf0;
+          background: #041720;
+          font-size: 11px;
         }
+        .product-list { display: grid; gap: 10px; }
         .product-item {
           display: flex;
           justify-content: space-between;
@@ -506,11 +845,7 @@ export default function FashionSellerProductsPage() {
           border-radius: 10px;
           background: #041820;
         }
-        .product-info {
-          min-width: 0;
-          display: grid;
-          gap: 6px;
-        }
+        .product-info { min-width: 0; display: grid; gap: 6px; }
         .product-info strong {
           font-size: 13px;
           overflow-wrap: anywhere;
@@ -518,13 +853,6 @@ export default function FashionSellerProductsPage() {
         .product-info span, .product-info small {
           color: #8daeb6;
           font-size: 10px;
-          overflow-wrap: anywhere;
-        }
-        .product-info p {
-          margin: 0;
-          color: #aac2c8;
-          font-size: 11px;
-          line-height: 1.7;
           overflow-wrap: anywhere;
         }
         .product-status {
@@ -553,10 +881,10 @@ export default function FashionSellerProductsPage() {
           font-size: 12px;
           line-height: 1.8;
         }
-        .empty h3 { color: #eafaff; }
+        .empty strong { color: #eafaff; }
         .notice {
           max-width: 850px;
-          margin: 15px auto;
+          margin: 14px auto;
           padding: 13px;
           border-radius: 9px;
           font-size: 11px;
@@ -591,8 +919,8 @@ export default function FashionSellerProductsPage() {
         }
         @media (max-width: 600px) {
           .page { padding-inline: 12px; }
-          .hero { margin-top: 22px; padding: 22px 18px; }
-          .panel { padding: 17px; }
+          .hero { padding: 21px 17px; }
+          .panel { padding: 16px; }
           .product-item { flex-direction: column; }
           .product-status {
             display: flex;
@@ -603,4 +931,4 @@ export default function FashionSellerProductsPage() {
       `}</style>
     </main>
   );
-      }
+}
