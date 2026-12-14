@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSellerSession } from "@/lib/seller-auth";
@@ -65,7 +66,8 @@ function authError(error: "UNAUTHORIZED" | "NOT_APPROVED") {
     : json(
         {
           success: false,
-          message: "Fashion seller access is available only to approved and active sellers.",
+          message:
+            "Fashion seller access is available only to approved and active sellers.",
         },
         403
       );
@@ -99,7 +101,7 @@ export async function GET() {
         name: true,
         slug: true,
         shortDescription: true,
-        accessUrl: true,
+        fashionAffiliateUrl: true,
         status: true,
         publishStatus: true,
         isVisible: true,
@@ -125,6 +127,7 @@ export async function POST(request: NextRequest) {
     if ("error" in auth) return authError(auth.error);
 
     let body: unknown;
+
     try {
       body = await request.json();
     } catch {
@@ -132,7 +135,10 @@ export async function POST(request: NextRequest) {
     }
 
     if (!body || typeof body !== "object" || Array.isArray(body)) {
-      return json({ success: false, message: "Invalid Fashion product data." }, 400);
+      return json(
+        { success: false, message: "Invalid Fashion product data." },
+        400
+      );
     }
 
     const data = body as Record<string, unknown>;
@@ -143,21 +149,31 @@ export async function POST(request: NextRequest) {
 
     if (name.length < 2) {
       return json(
-        { success: false, message: "Product name must contain at least 2 characters." },
+        {
+          success: false,
+          message: "Product name must contain at least 2 characters.",
+        },
         400
       );
     }
 
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
       return json(
-        { success: false, message: "Enter a valid URL slug using lowercase letters, numbers and hyphens." },
+        {
+          success: false,
+          message:
+            "Enter a valid URL slug using lowercase letters, numbers and hyphens.",
+        },
         400
       );
     }
 
     if (!affiliateUrl || !isHttpUrl(affiliateUrl)) {
       return json(
-        { success: false, message: "Enter a valid HTTP or HTTPS Affiliate URL." },
+        {
+          success: false,
+          message: "Enter a valid HTTP or HTTPS Affiliate URL.",
+        },
         400
       );
     }
@@ -169,7 +185,10 @@ export async function POST(request: NextRequest) {
 
     if (!category) {
       return json(
-        { success: false, message: "Fashion Marketplace is not available right now." },
+        {
+          success: false,
+          message: "Fashion Marketplace is not available right now.",
+        },
         503
       );
     }
@@ -181,7 +200,11 @@ export async function POST(request: NextRequest) {
 
     if (duplicate) {
       return json(
-        { success: false, message: "This product URL slug is already in use. Choose another slug." },
+        {
+          success: false,
+          message:
+            "This product URL slug is already in use. Choose another slug.",
+        },
         409
       );
     }
@@ -193,7 +216,7 @@ export async function POST(request: NextRequest) {
         type: ProductType.DIGITAL_PRODUCT,
         categoryId: category.id,
         shortDescription: shortDescription || null,
-        accessUrl: affiliateUrl,
+        fashionAffiliateUrl: affiliateUrl,
         sellerId: auth.seller.id,
         status: "draft",
         publishStatus: "draft",
@@ -208,6 +231,7 @@ export async function POST(request: NextRequest) {
         name: true,
         slug: true,
         shortDescription: true,
+        fashionAffiliateUrl: true,
         status: true,
         publishStatus: true,
         isVisible: true,
@@ -218,7 +242,8 @@ export async function POST(request: NextRequest) {
     return json(
       {
         success: true,
-        message: "Fashion product submitted successfully. It is saved as a draft and requires Admin review before publishing.",
+        message:
+          "Fashion product submitted successfully. It is saved as a draft and requires Admin review before publishing.",
         product,
       },
       201
@@ -226,8 +251,12 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("Fashion seller product submission failed:", error);
     return json(
-      { success: false, message: "Could not submit your Fashion product. Please try again." },
+      {
+        success: false,
+        message:
+          "Could not submit your Fashion product. Please try again.",
+      },
       500
     );
   }
-      }
+}
