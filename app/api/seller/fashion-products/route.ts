@@ -36,7 +36,11 @@ async function getApprovedSeller() {
 
   const user = await prisma.user.findUnique({
     where: { id: session.userId },
-    select: { id: true, email: true, googleId: true },
+    select: {
+      id: true,
+      email: true,
+      googleId: true,
+    },
   });
 
   if (
@@ -50,7 +54,13 @@ async function getApprovedSeller() {
 
   const seller = await prisma.sellerProfile.findUnique({
     where: { userId: user.id },
-    select: { id: true, status: true, isActive: true },
+    select: {
+      id: true,
+      status: true,
+      isActive: true,
+      isVerified: true,
+      autoPublishFashionProducts: true,
+    },
   });
 
   if (!seller || seller.status !== "APPROVED" || !seller.isActive) {
@@ -61,22 +71,32 @@ async function getApprovedSeller() {
 }
 
 function authError(error: "UNAUTHORIZED" | "NOT_APPROVED") {
-  return error === "UNAUTHORIZED"
-    ? json(
-        {
-          success: false,
-          message: "Please sign in with your Google account.",
-        },
-        401
-      )
-    : json(
-        {
-          success: false,
-          message:
-            "Fashion seller access is available only to approved and active sellers.",
-        },
-        403
-      );
+  if (error === "UNAUTHORIZED") {
+    return json(
+      {
+        success: false,
+        message: "Please sign in with your seller account.",
+      },
+      401
+    );
+  }
+
+  return json(
+    {
+      success: false,
+      message:
+        "Fashion seller access is available only to approved and active sellers.",
+    },
+    403
+  );
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value)
+  );
 }
 
 export async function GET() {
@@ -88,7 +108,10 @@ export async function GET() {
     }
 
     const fashionCategory = await prisma.category.findFirst({
-      where: { slug: "fashion", isVisible: true },
+      where: {
+        slug: "fashion",
+        isVisible: true,
+      },
       select: { id: true },
     });
 
@@ -104,6 +127,7 @@ export async function GET() {
       where: {
         sellerId: auth.seller.id,
         categoryId: fashionCategory.id,
+        type: ProductType.FASHION,
       },
       select: {
         id: true,
@@ -111,16 +135,22 @@ export async function GET() {
         slug: true,
         shortDescription: true,
         fashionAffiliateUrl: true,
+        fashionAvailability: true,
         status: true,
         publishStatus: true,
         isVisible: true,
         createdAt: true,
         updatedAt: true,
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: {
+        createdAt: "desc",
+      },
     });
 
-    return json({ success: true, products });
+    return json({
+      success: true,
+      products,
+    });
   } catch (error) {
     console.error("Fashion seller products list failed:", error);
 
@@ -148,24 +178,47 @@ export async function POST(request: NextRequest) {
       body = await request.json();
     } catch {
       return json(
-        { success: false, message: "Invalid JSON request." },
+        {
+          success: false,
+          message: "Invalid JSON request.",
+        },
         400
       );
     }
 
-    if (!body || typeof body !== "object" || Array.isArray(body)) {
+    if (!isObject(body)) {
       return json(
-        { success: false, message: "Invalid Fashion product data." },
+        {
+          success: false,
+          message: "Invalid Fashion product data.",
+        },
         400
       );
     }
 
-    const data = body as Record<string, unknown>;
+    const data = body;
+
+    // Seller API accepts Fashion products only.
+    if (
+      data.type !== undefined &&
+      data.type !== "FASHION"
+    ) {
+      return json(
+        {
+          success: false,
+          message:
+            "Seller accounts can submit Fashion products only.",
+        },
+        400
+      );
+    }
 
     const name = clean(data.name, 120);
     const slug = clean(data.slug, 140).toLowerCase();
     const affiliateUrl = clean(data.affiliateUrl, 2000);
     const shortDescription = clean(data.shortDescription, 2000);
+
+    const availability = clean(data.availability, 40);
 
     if (name.length < 2) {
       return json(
@@ -198,8 +251,30 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const allowedAvailability = [
+      "AVAILABLE",
+      "OUT_OF_STOCK",
+      "PRE_ORDER",
+    ];
+
+    if (
+      availability &&
+      !allowedAvailability.includes(availability)
+    ) {
+      return json(
+        {
+          success: false,
+          message: "Invalid Fashion product availability.",
+        },
+        400
+      );
+    }
+
     const category = await prisma.category.findFirst({
-      where: { slug: "fashion", isVisible: true },
+      where: {
+        slug: "fashion",
+        isVisible: true,
+      },
       select: { id: true },
     });
 
@@ -229,29 +304,45 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Auto-publishing is controlled only by Admin settings.
+    const autoPublish =
+      auth.seller.isVerified &&
+      auth.seller.autoPublishFashionProducts;
+
     const product = await prisma.product.create({
       data: {
         name,
         slug,
-        type: ProductType.DIGITAL_PRODUCT,
+        type: ProductType.FASHION,
+
         categoryId: category.id,
+
         shortDescription: shortDescription || null,
+
         fashionAffiliateUrl: affiliateUrl,
+        fashionAvailability: availability || null,
+
         sellerId: auth.seller.id,
-        status: "draft",
-        publishStatus: "draft",
-        isVisible: false,
+
+        status: autoPublish ? "published" : "PENDING",
+        publishStatus: autoPublish ? "published" : "draft",
+
+        isVisible: autoPublish,
         isFeatured: false,
         isVerified: false,
+
         displayOrder: 0,
         priority: 0,
+
+        publishedAt: autoPublish ? new Date() : null,
       },
       select: {
         id: true,
         name: true,
         slug: true,
-        shortDescription: true,
+        type: true,
         fashionAffiliateUrl: true,
+        fashionAvailability: true,
         status: true,
         publishStatus: true,
         isVisible: true,
@@ -262,8 +353,9 @@ export async function POST(request: NextRequest) {
     return json(
       {
         success: true,
-        message:
-          "Fashion product submitted successfully. It is saved as a draft and requires Admin review before publishing.",
+        message: autoPublish
+          ? "Fashion product submitted and published under Admin-authorized auto-publish permission."
+          : "Fashion product submitted successfully. It is pending Admin approval.",
         product,
       },
       201
