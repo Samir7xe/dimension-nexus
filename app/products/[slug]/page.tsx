@@ -1,9 +1,11 @@
+
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import ProductDetailFeatures from "@/components/ProductDetailFeatures";
 import ProductWishlistButton from "@/components/ProductWishlistButton";
 import ProductGalleryViewer from "@/components/ProductGalleryViewer";
+import FashionProductDetails from "@/components/FashionProductDetails";
 import RecentlyViewed from "@/components/RecentlyViewed";
 import AnalyticsTracker from "@/components/AnalyticsTracker";
 
@@ -252,7 +254,10 @@ export default async function ProductDetailsPage({
       accessUrl: true,
 
       category: {
-        select: { name: true },
+        select: {
+          name: true,
+          slug: true,
+        },
       },
 
       subcategory: {
@@ -366,6 +371,10 @@ export default async function ProductDetailsPage({
     product.category?.name ||
     getProductTypeLabel(product.type);
 
+  const isFashionProduct =
+    product.category?.slug?.toLowerCase() === "fashion" ||
+    product.category?.name?.toLowerCase() === "fashion";
+
   const [logoUrl, galleryItems] = await Promise.all([
     product.logo
       ? getMediaUrl(product.logo)
@@ -394,7 +403,7 @@ export default async function ProductDetailsPage({
   const descriptionPreview = createSandboxDocument(description);
 
   return (
-    <main className="inner-page product-details-page">
+    <div className="product-details-page">
       <AnalyticsTracker
         eventName="PRODUCT_VIEW"
         metadata={{
@@ -404,138 +413,178 @@ export default async function ProductDetailsPage({
         }}
       />
 
-      <header className="inner-page-header">
-        <Link className="back-home" href="/products">
-          ← All Products
-        </Link>
-
-        <span className="eyebrow">
-          DIMENSION NEXUS / PRODUCT DETAILS
-        </span>
-
-        <span className="product-status">{productStatus}</span>
-
-        <h1>{product.name}</h1>
-
-        <p>
-          {categoryName}
-          {product.subcategory?.name
-            ? ` / ${product.subcategory.name}`
-            : ""}
-        </p>
-      </header>
-
-      <section className="product-details-content">
-        {logoUrl && (
-          <div className="product-details-logo">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={logoUrl}
-              alt={
-                product.logo?.altText ||
-                `${product.name} logo`
-              }
-            />
-          </div>
-        )}
-
-        <h2>About this product</h2>
-
-        <div className="product-description-preview">
-          <iframe
-            title={`${product.name} description`}
-            srcDoc={descriptionPreview}
-            sandbox="allow-scripts"
-            referrerPolicy="no-referrer"
-            loading="lazy"
+      {isFashionProduct ? (
+        <>
+          <FashionProductDetails
+            name={product.name}
+            slug={product.slug}
+            typeLabel={getProductTypeLabel(product.type)}
+            categoryName={categoryName}
+            subcategoryName={product.subcategory?.name || null}
+            status={productStatus}
+            shortDescription={product.shortDescription}
+            descriptionPreview={descriptionPreview}
+            logoUrl={logoUrl}
+            logoAlt={product.logo?.altText || null}
+            imageGalleryItems={imageGalleryItems}
+            videoGalleryItems={videoGalleryItems}
+            actionUrl={actionUrl}
+            actionLabel={actionLabel}
+            comingSoon={comingSoon}
           />
-        </div>
 
-        {product.shortDescription && product.description && (
-          <>
-            <h2>Overview</h2>
-            <p>{product.shortDescription}</p>
-          </>
-        )}
-
-        {imageGalleryItems.length > 0 && (
-          <>
-            <h2>Product Gallery</h2>
-
-            <ProductGalleryViewer
-              items={imageGalleryItems}
+          <section className="fashion-product-extra-actions">
+            <ProductWishlistButton
+              slug={product.slug}
               productName={product.name}
             />
-          </>
-        )}
+          </section>
+        </>
+      ) : (
+        <>
+          <main className="inner-page">
+            <header className="inner-page-header">
+              <Link className="back-home" href="/products">
+                ← All Products
+              </Link>
 
-        {videoGalleryItems.length > 0 && (
-          <>
-            <h2>Product Videos</h2>
+              <span className="eyebrow">
+                DIMENSION NEXUS / PRODUCT DETAILS
+              </span>
 
-            <div className="product-video-gallery">
-              {videoGalleryItems.map((item) => (
-                <div className="product-video-item" key={item.id}>
-                  <video
-                    src={item.url!}
-                    controls
-                    playsInline
-                    preload="metadata"
-                    aria-label={
-                      item.altText ||
-                      item.name ||
-                      `${product.name} video`
+              <span className="product-status">{productStatus}</span>
+
+              <h1>{product.name}</h1>
+
+              <p>
+                {categoryName}
+                {product.subcategory?.name
+                  ? ` / ${product.subcategory.name}`
+                  : ""}
+              </p>
+            </header>
+
+            <section className="product-details-content">
+              {logoUrl && (
+                <div className="product-details-logo">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={logoUrl}
+                    alt={
+                      product.logo?.altText ||
+                      `${product.name} logo`
                     }
                   />
                 </div>
-              ))}
-            </div>
-          </>
-        )}
+              )}
 
-        <h2>Product overview</h2>
+              <h2>About this product</h2>
 
-        <ul>
-          <li>Product type: {getProductTypeLabel(product.type)}</li>
-          <li>Category: {categoryName}</li>
+              <div className="product-description-preview">
+                <iframe
+                  title={`${product.name} description`}
+                  srcDoc={descriptionPreview}
+                  sandbox="allow-scripts"
+                  referrerPolicy="no-referrer"
+                  loading="lazy"
+                />
+              </div>
 
-          {product.subcategory?.name && (
-            <li>Subcategory: {product.subcategory.name}</li>
-          )}
-        </ul>
+              {product.shortDescription && product.description && (
+                <>
+                  <h2>Overview</h2>
+                  <p>{product.shortDescription}</p>
+                </>
+              )}
 
-        <div className="product-details-actions">
-          {(actionUrl || comingSoon) && (
-            comingSoon ? (
-              <span className="product-action product-action-disabled">
-                {actionLabel}
-              </span>
-            ) : actionUrl ? (
-              <a
-                className="product-action product-action-button"
-                href={actionUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {actionLabel}
-              </a>
-            ) : null
-          )}
+              {imageGalleryItems.length > 0 && (
+                <>
+                  <h2>Product Gallery</h2>
 
-          <ProductWishlistButton
-            slug={product.slug}
-            productName={product.name}
-          />
+                  <ProductGalleryViewer
+                    items={imageGalleryItems}
+                    productName={product.name}
+                  />
+                </>
+              )}
 
-          <Link className="product-see-more" href="/products">
-            Back to Products
-          </Link>
+              {videoGalleryItems.length > 0 && (
+                <>
+                  <h2>Product Videos</h2>
 
-          <Link className="product-see-more" href="/compare">
-            Compare Products
-          </Link>
-        </div>
-      </section>
+                  <div className="product-video-gallery">
+                    {videoGalleryItems.map((item) => (
+                      <div className="product-video-item" key={item.id}>
+                        <video
+                          src={item.url!}
+                          controls
+                          playsInline
+                          preload="metadata"
+                          aria-label={
+                            item.altText ||
+                            item.name ||
+                            `${product.name} video`
+                          }
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              <h2>Product overview</h2>
+
+              <ul>
+                <li>
+                  Product type: {getProductTypeLabel(product.type)}
+                </li>
+                <li>Category: {categoryName}</li>
+
+                {product.subcategory?.name && (
+                  <li>Subcategory: {product.subcategory.name}</li>
+                )}
+              </ul>
+
+              <div className="product-details-actions">
+                {(actionUrl || comingSoon) && (
+                  comingSoon ? (
+                    <span className="product-action product-action-disabled">
+                      {actionLabel}
+                    </span>
+                  ) : actionUrl ? (
+                    <a
+                      className="product-action product-action-button"
+                      href={actionUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {actionLabel}
+                    </a>
+                  ) : null
+                )}
+
+                <ProductWishlistButton
+                  slug={product.slug}
+                  productName={product.name}
+                />
+
+                <Link className="product-see-more" href="/products">
+                  Back to Products
+                </Link>
+
+                <Link className="product-see-more" href="/compare">
+                  Compare Products
+                </Link>
+              </div>
+            </section>
+
+            <footer className="inner-page-footer">
+              <Link href="/">DIMENSION NEXUS</Link>
+              <span>Innovating Beyond Dimensions.</span>
+            </footer>
+          </main>
+        </>
+      )}
 
       <ProductDetailFeatures
         slug={product.slug}
@@ -554,11 +603,6 @@ export default async function ProductDetailsPage({
         title="Recently Viewed Products"
         limit={6}
       />
-
-      <footer className="inner-page-footer">
-        <Link href="/">DIMENSION NEXUS</Link>
-        <span>Innovating Beyond Dimensions.</span>
-      </footer>
 
       <style>{`
         .product-description-preview {
@@ -600,6 +644,13 @@ export default async function ProductDetailsPage({
           background: #050f1d;
         }
 
+        .fashion-product-extra-actions {
+          display: flex;
+          justify-content: center;
+          padding: 18px 20px;
+          background: #04131b;
+        }
+
         @media (max-width: 600px) {
           .product-description-preview iframe {
             min-height: 360px;
@@ -610,6 +661,6 @@ export default async function ProductDetailsPage({
           }
         }
       `}</style>
-    </main>
+    </div>
   );
 }
