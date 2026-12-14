@@ -1,3 +1,4 @@
+
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSellerSession } from "@/lib/seller-auth";
@@ -28,13 +29,19 @@ async function getApprovedSeller() {
       id: true,
       email: true,
       googleId: true,
+      facebookId: true,
     },
   });
 
+  const linkedProviderId =
+    session.provider === "facebook"
+      ? user?.facebookId
+      : user?.googleId;
+
   if (
     !user ||
-    !user.googleId ||
-    user.googleId !== session.googleId ||
+    !linkedProviderId ||
+    linkedProviderId !== session.providerId ||
     user.email.toLowerCase() !== session.email.toLowerCase()
   ) {
     return { error: "UNAUTHORIZED" as const };
@@ -61,23 +68,17 @@ export async function GET() {
     const auth = await getApprovedSeller();
 
     if (auth.error === "UNAUTHORIZED") {
-      return json(
-        {
-          success: false,
-          message: "Please sign in with your seller account.",
-        },
-        401
-      );
+      return json({
+        success: false,
+        message: "Please sign in with your seller account.",
+      }, 401);
     }
 
     if (auth.error === "NOT_APPROVED") {
-      return json(
-        {
-          success: false,
-          message: "Only approved and active sellers can submit products.",
-        },
-        403
-      );
+      return json({
+        success: false,
+        message: "Only approved and active sellers can submit products.",
+      }, 403);
     }
 
     const fashionCategory = await prisma.category.findFirst({
@@ -108,14 +109,12 @@ export async function GET() {
     });
 
     if (!fashionCategory) {
-      return json(
-        {
-          success: true,
-          collections: [],
-          categories: [],
-          message: "Fashion categories are not configured yet.",
-        }
-      );
+      return json({
+        success: true,
+        collections: [],
+        categories: [],
+        message: "Fashion categories are not configured yet.",
+      });
     }
 
     const collections = await prisma.fashionCollection.findMany({
@@ -143,12 +142,9 @@ export async function GET() {
   } catch (error) {
     console.error("Seller Fashion options API failed:", error);
 
-    return json(
-      {
-        success: false,
-        message: "Could not load Fashion upload options.",
-      },
-      500
-    );
+    return json({
+      success: false,
+      message: "Could not load Fashion upload options.",
+    }, 500);
   }
 }
