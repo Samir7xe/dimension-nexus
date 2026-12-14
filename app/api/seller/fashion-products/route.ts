@@ -72,8 +72,6 @@ async function getApprovedSeller() {
       id: true,
       status: true,
       isActive: true,
-      isVerified: true,
-      autoPublishFashionProducts: true,
     },
   });
 
@@ -469,7 +467,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // All submitted images must belong to this Seller.
     const mediaItems = await prisma.mediaAsset.findMany({
       where: {
         id: { in: allMediaIds },
@@ -507,10 +504,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const autoPublish =
-      auth.seller.isVerified &&
-      auth.seller.autoPublishFashionProducts;
-
     const product = await prisma.$transaction(async (tx) => {
       return tx.product.create({
         data: {
@@ -525,14 +518,14 @@ export async function POST(request: NextRequest) {
           fashionSeason: season || null,
           sellerId: auth.seller.id,
 
-          status: autoPublish ? "published" : "PENDING",
-          publishStatus: autoPublish ? "published" : "draft",
-          isVisible: autoPublish,
+          status: "published",
+          publishStatus: "published",
+          isVisible: true,
           isFeatured: false,
           isVerified: false,
           displayOrder: 0,
           priority: 0,
-          publishedAt: autoPublish ? new Date() : null,
+          publishedAt: new Date(),
 
           fashionCollectionItems: {
             create: {
@@ -567,9 +560,7 @@ export async function POST(request: NextRequest) {
     return json(
       {
         success: true,
-        message: autoPublish
-          ? "Fashion product submitted and published under Admin-authorized auto-publish permission."
-          : "Fashion product submitted successfully. It is pending Admin approval.",
+        message: "Fashion product published successfully.",
         product,
       },
       201
