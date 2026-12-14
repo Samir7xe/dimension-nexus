@@ -57,6 +57,7 @@ const STATUS_LABELS: Record<string, string> = {
 
 function formatDate(value: string) {
   if (!value) return "—";
+
   return new Date(value).toLocaleString("en-IN", {
     dateStyle: "medium",
     timeStyle: "short",
@@ -74,11 +75,24 @@ function Detail({
 }) {
   const safeValue = value?.trim();
 
+  let safeLink: string | null = null;
+
+  if (link && safeValue) {
+    try {
+      const parsed = new URL(safeValue);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        safeLink = parsed.toString();
+      }
+    } catch {
+      safeLink = null;
+    }
+  }
+
   return (
     <div className="detail-item">
       <span>{label}</span>
-      {link && safeValue ? (
-        <a href={safeValue} target="_blank" rel="noopener noreferrer">
+      {safeLink ? (
+        <a href={safeLink} target="_blank" rel="noopener noreferrer">
           {safeValue}
         </a>
       ) : (
@@ -164,7 +178,9 @@ export default function SellerApplicationsPage() {
 
     const confirmation =
       nextStatus === "APPROVED"
-        ? "Approve this seller application?"
+        ? selected.user
+          ? "Approve this seller application?"
+          : "No user account is linked to this application. It can be approved, but a Seller Profile will not be created until account linking is handled in Phase 2. Continue?"
         : "Reject this seller application?";
 
     if (!window.confirm(confirmation)) return;
@@ -319,6 +335,11 @@ export default function SellerApplicationsPage() {
                     <span className={`status status-${application.status.toLowerCase()}`}>
                       {STATUS_LABELS[application.status] || application.status}
                     </span>
+                    {!application.user && (
+                      <small className="account-pending-label">
+                        Account not linked
+                      </small>
+                    )}
                     <small>{formatDate(application.submittedAt)}</small>
                     <span className="open-arrow">→</span>
                   </div>
@@ -394,6 +415,18 @@ export default function SellerApplicationsPage() {
                 <Detail label="Status" value={STATUS_LABELS[selected.status]} />
               </div>
 
+              {!selected.user && (
+                <div className="account-warning" role="status">
+                  <strong>Seller Account Not Linked</strong>
+                  <p>
+                    এই আবেদনটির সঙ্গে এখনো কোনো User Account যুক্ত নেই।
+                    Approve করলে আবেদনটি Approved হবে, কিন্তু Seller Profile
+                    তৈরি হবে না। Account Linking এবং Seller Profile creation
+                    Phase 2-তে সম্পন্ন হবে।
+                  </p>
+                </div>
+              )}
+
               <div className="description-block">
                 <span>Business description</span>
                 <p>{selected.description}</p>
@@ -425,6 +458,8 @@ export default function SellerApplicationsPage() {
               {selected.sellerProfile && (
                 <div className="account-note">
                   Seller profile exists · {selected.sellerProfile.status}
+                  {selected.sellerProfile.isVerified ? " · Verified" : ""}
+                  {!selected.sellerProfile.isActive ? " · Inactive" : ""}
                 </div>
               )}
 
@@ -668,6 +703,7 @@ export default function SellerApplicationsPage() {
         .status-approved { background: #153e35; color: #8be0bd; }
         .status-rejected { background: #49232e; color: #ffabb9; }
         .status-withdrawn { background: #303b4a; color: #c0cedd; }
+        .account-pending-label { color: #f2d18b !important; font-weight: 800; }
         .open-arrow { color: #6ce1dc; font-size: 18px; }
 
         .empty-state {
@@ -770,6 +806,27 @@ export default function SellerApplicationsPage() {
         }
 
         .detail-item a { color: #70dedb; }
+
+        .account-warning {
+          margin-top: 13px;
+          padding: 13px;
+          border: 1px solid #8a6830;
+          border-radius: 10px;
+          background: #352b19;
+          color: #f4d99e;
+        }
+
+        .account-warning strong {
+          display: block;
+          margin-bottom: 6px;
+          font-size: 11px;
+        }
+
+        .account-warning p {
+          margin: 0;
+          font-size: 10px;
+          line-height: 1.75;
+        }
 
         .description-block, .social-block {
           display: grid;
