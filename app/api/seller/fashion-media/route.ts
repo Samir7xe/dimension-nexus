@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
@@ -9,12 +10,20 @@ export const dynamic = "force-dynamic";
 const BUCKET = "product-media";
 const MAX_FILE_SIZE = 6 * 1024 * 1024;
 
-const ALLOWED_TYPES: Record<string, string> = {
+const ALLOWED_TYPES: Record<string, "IMAGE"> = {
   "image/jpeg": "IMAGE",
   "image/png": "IMAGE",
   "image/webp": "IMAGE",
   "image/gif": "IMAGE",
   "image/avif": "IMAGE",
+};
+
+const ALLOWED_EXTENSIONS: Record<string, string[]> = {
+  "image/jpeg": ["jpg", "jpeg"],
+  "image/png": ["png"],
+  "image/webp": ["webp"],
+  "image/gif": ["gif"],
+  "image/avif": ["avif"],
 };
 
 type JsonRecord = Record<string, unknown>;
@@ -35,6 +44,14 @@ function clean(value: unknown, max = 200) {
   return typeof value === "string"
     ? value.trim().slice(0, max)
     : "";
+}
+
+function isObject(value: unknown): value is JsonRecord {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value)
+  );
 }
 
 function getSupabaseConfig() {
@@ -67,10 +84,21 @@ function encodeStoragePath(path: string) {
     .join("/");
 }
 
-function isValidStorageKey(value: string) {
-  return /^(image|video)\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.[a-z0-9]{1,10}$/i.test(
-    value
+function isValidStorageKey(
+  value: string,
+  sellerId: string
+) {
+  const escapedSellerId = sellerId.replace(
+    /[.*+?^${}()|[\]\\]/g,
+    "\\$&"
   );
+
+  const pattern = new RegExp(
+    `^image/${escapedSellerId}/\\d{4}-\\d{2}-\\d{2}/[0-9a-f-]{36}\\.[a-z0-9]{1,10}$`,
+    "i"
+  );
+
+  return pattern.test(value);
 }
 
 async function supabaseRequest(
@@ -104,25 +132,38 @@ async function getApprovedSeller() {
   }
 
   const user = await prisma.user.findUnique({
-    where: { id: session.userId },
+    where: {
+      id: session.userId,
+    },
     select: {
       id: true,
       email: true,
       googleId: true,
+      facebookId: true,
     },
   });
 
+  if (!user) {
+    return { error: "UNAUTHORIZED" as const };
+  }
+
+  const linkedProviderId =
+    session.provider === "facebook"
+      ? user.facebookId
+      : user.googleId;
+
   if (
-    !user ||
-    !user.googleId ||
-    user.googleId !== session.googleId ||
+    !linkedProviderId ||
+    linkedProviderId !== session.providerId ||
     user.email.toLowerCase() !== session.email.toLowerCase()
   ) {
     return { error: "UNAUTHORIZED" as const };
   }
 
   const seller = await prisma.sellerProfile.findUnique({
-    where: { userId: user.id },
+    where: {
+      userId: user.id,
+    },
     select: {
       id: true,
       status: true,
@@ -141,7 +182,9 @@ async function getApprovedSeller() {
   return { seller };
 }
 
-function authError(error: "UNAUTHORIZED" | "NOT_APPROVED") {
+function authError(
+  error: "UNAUTHORIZED" | "NOT_APPROVED"
+) {
   if (error === "UNAUTHORIZED") {
     return json(
       {
@@ -155,10 +198,71 @@ function authError(error: "UNAUTHORIZED" | "NOT_APPROVED") {
   return json(
     {
       success: false,
-      message: "Only approved and active sellers can upload images.",
+      message:
+        "Only approved and active sellers can upload Fashion images.",
     },
     403
   );
+}
+
+function validateFile(
+  fileName: string,
+  mimeType: string,
+  fileSize: number
+) {
+  if (!fileName || !ALLOWED_TYPES[mimeType]) {
+    return "Only JPEG, PNG, WebP, GIF and AVIF images are allowed.";
+  }
+
+  if (
+    !Number.isSafeInteger(fileSize) ||
+    fileSize <= 0 ||
+    fileSize > MAX_FILE_SIZE
+  ) {
+    return "Image size must be between 1 byte and 6 MB.";
+  }
+
+  const extension = fileName
+    .split(".")
+    .pop()
+    ?.toLowerCase();
+
+  if (
+    !extension ||
+    !ALLOWED_EXTENSIONS[mimeType]?.includes(extension)
+  ) {
+    return "Image extension does not match its file format.";
+  }
+
+  return null;
+}
+
+function getReturnedSignedUrl(
+  data: Record<string, unknown>,
+  baseUrl: string
+) {
+  const value =
+    typeof data.url === "string"
+      ? data.url
+      : typeof data.signedURL === "string"
+        ? data.signedURL
+        : typeof data.signedUrl === "string"
+          ? data.signedUrl
+          : "";
+
+  if (!value) return "";
+
+  if (/^https?:\/\//i.test(value)) {
+    return value;
+  }
+
+  if (value.startsWith("/storage/v1/")) {
+    return `${baseUrl}${value}`;
+  }
+
+  return `${baseUrl}/storage/v1${
+    value.startsWith("/") ? "" : "/"
+  }${value}`;
 }
 
 async function createUploadUrl(
@@ -167,55 +271,49 @@ async function createUploadUrl(
   sellerId: string,
   data: JsonRecord
 ) {
-  const fileName = safeFileName(clean(data.fileName, 180));
-  const mimeType = clean(data.mimeType, 100).toLowerCase();
+  const fileName = safeFileName(
+    clean(data.fileName, 180)
+  );
+
+  const mimeType = clean(
+    data.mimeType,
+    100
+  ).toLowerCase();
+
   const fileSize = Number(data.fileSize);
 
-  if (!fileName || !ALLOWED_TYPES[mimeType]) {
+  const validationError = validateFile(
+    fileName,
+    mimeType,
+    fileSize
+  );
+
+  if (validationError) {
     return json(
       {
         success: false,
-        message: "Only supported image formats are allowed.",
+        message: validationError,
       },
       400
     );
   }
 
-  if (
-    !Number.isSafeInteger(fileSize) ||
-    fileSize <= 0 ||
-    fileSize > MAX_FILE_SIZE
-  ) {
-    return json(
-      {
-        success: false,
-        message: "Image size must be between 1 byte and 6 MB.",
-      },
-      400
-    );
-  }
+  const extension = fileName
+    .split(".")
+    .pop()!
+    .toLowerCase();
 
-  const extension = fileName.includes(".")
-    ? fileName.split(".").pop()?.toLowerCase() || "bin"
-    : "bin";
+  const dateFolder = new Date()
+    .toISOString()
+    .slice(0, 10);
 
-  if (!/^[a-z0-9]{1,10}$/.test(extension)) {
-    return json(
-      {
-        success: false,
-        message: "Invalid image file extension.",
-      },
-      400
-    );
-  }
-
-  const dateFolder = new Date().toISOString().slice(0, 10);
-
+  // Every seller receives a separate Storage folder.
   const storageKey =
-    `image/${dateFolder}/${randomUUID()}.${extension}`;
+    `image/${sellerId}/${dateFolder}/${randomUUID()}.${extension}`;
 
   const endpoint =
-    `${url}/storage/v1/object/upload/sign/${BUCKET}/${encodeStoragePath(storageKey)}`;
+    `${url}/storage/v1/object/upload/sign/` +
+    `${BUCKET}/${encodeStoragePath(storageKey)}`;
 
   const response = await supabaseRequest(
     endpoint,
@@ -225,8 +323,14 @@ async function createUploadUrl(
 
   const result = await response.json().catch(() => null);
 
-  if (!response.ok || !result || typeof result !== "object") {
-    console.error("Seller signed upload error:", result);
+  if (
+    !response.ok ||
+    !isObject(result)
+  ) {
+    console.error(
+      "Seller signed upload error:",
+      result
+    );
 
     return json(
       {
@@ -237,31 +341,26 @@ async function createUploadUrl(
     );
   }
 
-  const responseData = result as Record<string, unknown>;
-
-  const returnedUrl =
-    typeof responseData.url === "string"
-      ? responseData.url
-      : "";
+  const signedUrl = getReturnedSignedUrl(
+    result,
+    url
+  );
 
   const token =
-    typeof responseData.token === "string"
-      ? responseData.token
+    typeof result.token === "string"
+      ? result.token
       : "";
 
-  if (!returnedUrl || !token) {
+  if (!signedUrl || !token) {
     return json(
       {
         success: false,
-        message: "Supabase did not return a valid upload token.",
+        message:
+          "Supabase did not return a valid upload URL or token.",
       },
       502
     );
   }
-
-  const signedUrl = returnedUrl.startsWith("http")
-    ? returnedUrl
-    : `${url}/storage/v1${returnedUrl}`;
 
   return json({
     success: true,
@@ -269,6 +368,7 @@ async function createUploadUrl(
     token,
     storageKey,
     bucket: BUCKET,
+    mediaType: "IMAGE",
     mimeType,
     maxFileSize: MAX_FILE_SIZE,
   });
@@ -280,31 +380,46 @@ async function completeUpload(
   sellerId: string,
   data: JsonRecord
 ) {
-  const storageKey = clean(data.storageKey, 300);
-  const fileName = safeFileName(clean(data.fileName, 180));
-  const mimeType = clean(data.mimeType, 100).toLowerCase();
+  const storageKey = clean(data.storageKey, 400);
+
+  const fileName = safeFileName(
+    clean(data.fileName, 180)
+  );
+
+  const mimeType = clean(
+    data.mimeType,
+    100
+  ).toLowerCase();
+
   const fileSize = Number(data.fileSize);
+
   const altText = clean(data.altText, 300);
 
+  const validationError = validateFile(
+    fileName,
+    mimeType,
+    fileSize
+  );
+
   if (
-    !isValidStorageKey(storageKey) ||
-    !storageKey.startsWith("image/") ||
-    !fileName ||
-    !ALLOWED_TYPES[mimeType] ||
-    !Number.isSafeInteger(fileSize) ||
-    fileSize <= 0 ||
-    fileSize > MAX_FILE_SIZE
+    validationError ||
+    !isValidStorageKey(storageKey, sellerId)
   ) {
     return json(
       {
         success: false,
-        message: "Invalid image upload information.",
+        message:
+          validationError ||
+          "Invalid or unauthorized Storage key.",
       },
       400
     );
   }
 
-  const extension = storageKey.split(".").pop()?.toLowerCase();
+  const extension = storageKey
+    .split(".")
+    .pop()
+    ?.toLowerCase();
 
   if (
     !extension ||
@@ -320,7 +435,8 @@ async function completeUpload(
   }
 
   const endpoint =
-    `${url}/storage/v1/object/${BUCKET}/${encodeStoragePath(storageKey)}`;
+    `${url}/storage/v1/object/` +
+    `${BUCKET}/${encodeStoragePath(storageKey)}`;
 
   const objectResponse = await supabaseRequest(
     endpoint,
@@ -332,7 +448,8 @@ async function completeUpload(
     return json(
       {
         success: false,
-        message: "Uploaded image was not found in Storage.",
+        message:
+          "Uploaded image was not found in Storage.",
       },
       400
     );
@@ -348,11 +465,15 @@ async function completeUpload(
     objectResponse.headers.get("content-length")
   );
 
-  if (storedContentType && storedContentType !== mimeType) {
+  if (
+    storedContentType &&
+    storedContentType !== mimeType
+  ) {
     return json(
       {
         success: false,
-        message: "Uploaded image MIME type does not match.",
+        message:
+          "Uploaded image MIME type does not match.",
       },
       400
     );
@@ -366,29 +487,32 @@ async function completeUpload(
     return json(
       {
         success: false,
-        message: "Uploaded image size does not match.",
+        message:
+          "Uploaded image size does not match.",
       },
       400
     );
   }
 
   const existing = await prisma.mediaAsset.findFirst({
-    where: { storageKey },
-    select: { id: true },
+    where: {
+      storageKey,
+    },
+    select: {
+      id: true,
+    },
   });
 
   if (existing) {
     return json(
       {
         success: false,
-        message: "This image has already been registered.",
+        message:
+          "This image has already been registered.",
       },
       409
     );
   }
-
-  // Seller-specific folder marks ownership of this Media record.
-  const sellerFolder = `seller:${sellerId}`;
 
   const media = await prisma.mediaAsset.create({
     data: {
@@ -400,12 +524,15 @@ async function completeUpload(
       mediaType: "IMAGE",
       fileSize: BigInt(fileSize),
       altText: altText || null,
-      folder: sellerFolder,
+
+      // Ownership is enforced by Fashion Product API.
+      folder: `seller:${sellerId}`,
     },
     select: {
       id: true,
       name: true,
       fileName: true,
+      fileUrl: true,
       storageKey: true,
       mimeType: true,
       mediaType: true,
@@ -414,92 +541,94 @@ async function completeUpload(
     },
   });
 
-  return json({
-    success: true,
-    message: "Fashion image uploaded successfully.",
-    media: {
-      ...media,
-      createdAt: media.createdAt.toISOString(),
+  return json(
+    {
+      success: true,
+      message: "Fashion image uploaded successfully.",
+      media: {
+        ...media,
+        createdAt: media.createdAt.toISOString(),
+      },
     },
-  }, 201);
+    201
+  );
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await getApprovedSeller();
-
-  if (auth.error) {
-    return authError(auth.error);
-  }
-
-  let body: unknown;
-
   try {
-    body = await request.json();
-  } catch {
-    return json(
-      {
-        success: false,
-        message: "Invalid JSON request.",
-      },
-      400
-    );
-  }
+    const auth = await getApprovedSeller();
 
-  if (
-    !body ||
-    typeof body !== "object" ||
-    Array.isArray(body)
-  ) {
-    return json(
-      {
-        success: false,
-        message: "Invalid upload request.",
-      },
-      400
-    );
-  }
+    if ("error" in auth) {
+      return authError(auth.error);
+    }
 
-  const data = body as JsonRecord;
-  const action = clean(data.action, 30);
+    let body: unknown;
 
-  try {
+    try {
+      body = await request.json();
+    } catch {
+      return json(
+        {
+          success: false,
+          message: "Invalid JSON request.",
+        },
+        400
+      );
+    }
+
+    if (!isObject(body)) {
+      return json(
+        {
+          success: false,
+          message: "Invalid upload request.",
+        },
+        400
+      );
+    }
+
+    const action = clean(body.action, 30);
+
     const { url, key } = getSupabaseConfig();
 
-    if (action === "sign") {
-      return await createUploadUrl(
-        url,
-        key,
-        auth.seller.id,
-        data
-      );
-    }
+    switch (action) {
+      case "sign":
+        return await createUploadUrl(
+          url,
+          key,
+          auth.seller.id,
+          body
+        );
 
-    if (action === "complete") {
-      return await completeUpload(
-        url,
-        key,
-        auth.seller.id,
-        data
-      );
-    }
+      case "complete":
+        return await completeUpload(
+          url,
+          key,
+          auth.seller.id,
+          body
+        );
 
-    return json(
-      {
-        success: false,
-        message: "Unknown image upload action.",
-      },
-      400
-    );
+      default:
+        return json(
+          {
+            success: false,
+            message: "Unknown image upload action.",
+          },
+          400
+        );
+    }
   } catch (error) {
-    console.error("Seller Fashion media API failed:", error);
+    console.error(
+      "Seller Fashion media API failed:",
+      error
+    );
 
     return json(
       {
         success: false,
-        message: "Image upload could not be completed.",
+        message:
+          "Image upload could not be completed.",
       },
       500
     );
   }
-    }
-           
+}
