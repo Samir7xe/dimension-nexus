@@ -3,7 +3,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 
 type FashionProduct = {
   id: string;
@@ -29,6 +28,21 @@ type FashionCollection = {
   products: FashionProduct[];
 };
 
+function trackFashionShopClick(slug: string) {
+  const endpoint = `/api/fashion/products/${encodeURIComponent(slug)}/go`;
+
+  void fetch(endpoint, {
+    method: "POST",
+    credentials: "same-origin",
+    keepalive: true,
+    headers: {
+      "Content-Type": "application/json",
+    },
+  }).catch(() => {
+    // Analytics failure must never block the Affiliate URL.
+  });
+}
+
 function FashionCarousel({
   collection,
 }: {
@@ -47,12 +61,14 @@ function FashionCarousel({
     if (!track) return;
 
     const maxScroll = track.scrollWidth - track.clientWidth;
+
     if (maxScroll <= 0) {
       setActiveDot(0);
       return;
     }
 
     const progress = track.scrollLeft / maxScroll;
+
     setActiveDot(
       Math.round(progress * Math.max(products.length - 1, 0))
     );
@@ -79,6 +95,8 @@ function FashionCarousel({
 
   const move = useCallback(
     (direction: number) => {
+      if (products.length === 0) return;
+
       setPaused(true);
 
       const nextIndex =
@@ -205,7 +223,10 @@ function FashionCarousel({
                     target="_blank"
                     rel="noopener noreferrer sponsored"
                     className="fashion-shop-button"
-                    onClick={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      trackFashionShopClick(product.slug);
+                    }}
                   >
                     Go to Shop <span>↗</span>
                   </a>
@@ -245,8 +266,6 @@ function FashionCarousel({
 }
 
 export default function FashionPage() {
-  const router = useRouter();
-
   const [collections, setCollections] = useState<FashionCollection[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
