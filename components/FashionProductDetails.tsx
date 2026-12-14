@@ -13,7 +13,7 @@ type FashionMediaItem = {
   url: string | null;
 };
 
-type FashionColorGalleryItem = FashionMediaItem & {
+type FashionColorImage = FashionMediaItem & {
   mediaId: string;
   colorName: string;
   displayOrder: number;
@@ -31,7 +31,7 @@ type Props = {
   logoUrl: string | null;
   logoAlt: string | null;
   imageGalleryItems: FashionMediaItem[];
-  colorGalleryItems: FashionColorGalleryItem[];
+  colorGalleryItems: FashionColorImage[];
   videoGalleryItems: FashionMediaItem[];
   actionUrl: string | null;
   actionLabel: string;
@@ -55,34 +55,45 @@ export default function FashionProductDetails({
   actionUrl,
   comingSoon,
 }: Props) {
-  const images = [
-    ...(logoUrl
-      ? [
-          {
-            id: "main-product-image",
-            url: logoUrl,
-            alt: logoAlt || name,
-          },
-        ]
-      : []),
+  const colorImages = colorGalleryItems
+    .filter((item) => item.mediaType === "IMAGE" && Boolean(item.url))
+    .map((item) => ({
+      id: `color-${item.id}`,
+      url: item.url as string,
+      alt: item.altText || item.colorName || item.name || name,
+    }));
 
-    ...imageGalleryItems
-      .filter((item) => item.mediaType === "IMAGE" && Boolean(item.url))
-      .map((item) => ({
-        id: item.id,
-        url: item.url as string,
-        alt: item.altText || item.name || name,
-      })),
+  const regularImages = imageGalleryItems
+    .filter((item) => item.mediaType === "IMAGE" && Boolean(item.url))
+    .map((item) => ({
+      id: item.id,
+      url: item.url as string,
+      alt: item.altText || item.name || name,
+    }));
 
-    ...colorGalleryItems
-      .filter((item) => item.mediaType === "IMAGE" && Boolean(item.url))
-      .sort((a, b) => a.displayOrder - b.displayOrder)
-      .map((item) => ({
-        id: `fashion-color-${item.id}`,
-        url: item.url as string,
-        alt: item.altText || item.name || name,
-      })),
-  ].filter(
+  const sourceImages = colorImages.length > 0
+    ? [
+        ...(logoUrl
+          ? [{
+              id: "main-product-image",
+              url: logoUrl,
+              alt: logoAlt || name,
+            }]
+          : []),
+        ...colorImages,
+      ]
+    : [
+        ...(logoUrl
+          ? [{
+              id: "main-product-image",
+              url: logoUrl,
+              alt: logoAlt || name,
+            }]
+          : []),
+        ...regularImages,
+      ];
+
+  const images = sourceImages.filter(
     (item, index, array) =>
       array.findIndex((candidate) => candidate.url === item.url) === index
   );
@@ -117,7 +128,7 @@ export default function FashionProductDetails({
         setLikeCount(data.count || 0);
         setLiked(Boolean(data.liked));
       } catch {
-        // Like status will remain unavailable until the API responds.
+        // Like status remains unchanged if the API is unavailable.
       }
     }
 
@@ -176,12 +187,16 @@ export default function FashionProductDetails({
   }
 
   function showPreviousImage() {
+    if (images.length < 2) return;
+
     setActiveImage((current) =>
       current === 0 ? images.length - 1 : current - 1
     );
   }
 
   function showNextImage() {
+    if (images.length < 2) return;
+
     setActiveImage((current) =>
       current === images.length - 1 ? 0 : current + 1
     );
@@ -206,14 +221,12 @@ export default function FashionProductDetails({
     touchStartX.current = null;
     touchStartY.current = null;
 
-    if (Math.abs(deltaX) < 45 || Math.abs(deltaX) < Math.abs(deltaY)) {
-      return;
-    }
+    if (Math.abs(deltaX) < 45 || Math.abs(deltaX) < Math.abs(deltaY)) return;
 
-    if (deltaX > 0) {
-      showPreviousImage();
-    } else {
+    if (deltaX < 0) {
       showNextImage();
+    } else {
+      showPreviousImage();
     }
   }
 
@@ -285,38 +298,45 @@ export default function FashionProductDetails({
                   <span>{liked ? "♥" : "♡"}</span>
                   <small>{likeCount.toLocaleString()}</small>
                 </button>
+
+                {images.length > 1 && (
+                  <span className="fashion-image-counter">
+                    {activeImage + 1} / {images.length}
+                  </span>
+                )}
               </div>
 
               {images.length > 1 && (
-                <div className="fashion-gallery-dots">
-                  {images.map((image, index) => (
-                    <button
-                      type="button"
-                      key={image.id}
-                      className={activeImage === index ? "active" : ""}
-                      onClick={() => setActiveImage(index)}
-                      aria-label={`Show image ${index + 1}`}
-                      aria-current={activeImage === index}
-                    />
-                  ))}
-                </div>
-              )}
+                <>
+                  <div className="fashion-gallery-dots">
+                    {images.map((image, index) => (
+                      <button
+                        type="button"
+                        key={image.id}
+                        className={activeImage === index ? "active" : ""}
+                        onClick={() => setActiveImage(index)}
+                        aria-label={`Show image ${index + 1}`}
+                        aria-current={activeImage === index}
+                      />
+                    ))}
+                  </div>
 
-              {images.length > 1 && (
-                <div className="fashion-gallery-thumbnails">
-                  {images.map((image, index) => (
-                    <button
-                      type="button"
-                      key={image.id}
-                      className={activeImage === index ? "selected" : ""}
-                      onClick={() => setActiveImage(index)}
-                      aria-label={`Select image ${index + 1}`}
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={image.url} alt={image.alt} />
-                    </button>
-                  ))}
-                </div>
+                  <div className="fashion-gallery-thumbnails">
+                    {images.map((image, index) => (
+                      <button
+                        type="button"
+                        key={image.id}
+                        className={activeImage === index ? "selected" : ""}
+                        onClick={() => setActiveImage(index)}
+                        aria-label={`Select image ${index + 1}`}
+                        aria-current={activeImage === index}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={image.url} alt={image.alt} />
+                      </button>
+                    ))}
+                  </div>
+                </>
               )}
             </>
           ) : (
@@ -454,6 +474,19 @@ export default function FashionProductDetails({
           pointer-events: none;
         }
 
+        .fashion-image-counter {
+          position: absolute;
+          left: 13px;
+          bottom: 13px;
+          z-index: 2;
+          padding: 6px 10px;
+          border-radius: 20px;
+          background: rgba(4,19,27,.78);
+          color: #e0f2fe;
+          font-size: 11px;
+          font-weight: 800;
+        }
+
         .fashion-image-placeholder {
           display: grid;
           place-items: center;
@@ -551,7 +584,7 @@ export default function FashionProductDetails({
 
         .fashion-gallery-thumbnails {
           display: flex;
-          justify-content: center;
+          justify-content: flex-start;
           gap: 10px;
           overflow-x: auto;
           padding: 12px 2px;
