@@ -176,11 +176,16 @@ export default function SellerApplicationsPage() {
   ) {
     if (!selected || saving) return;
 
+    if (nextStatus === "APPROVED" && !selected.user) {
+      setError(
+        "Google Account linking is required before approving this application."
+      );
+      return;
+    }
+
     const confirmation =
       nextStatus === "APPROVED"
-        ? selected.user
-          ? "Approve this seller application?"
-          : "No user account is linked to this application. It can be approved, but a Seller Profile will not be created until account linking is handled in Phase 2. Continue?"
+        ? "Approve this seller application and create or verify its Seller Profile?"
         : "Reject this seller application?";
 
     if (!window.confirm(confirmation)) return;
@@ -419,10 +424,10 @@ export default function SellerApplicationsPage() {
                 <div className="account-warning" role="status">
                   <strong>Seller Account Not Linked</strong>
                   <p>
-                    এই আবেদনটির সঙ্গে এখনো কোনো User Account যুক্ত নেই।
-                    Approve করলে আবেদনটি Approved হবে, কিন্তু Seller Profile
-                    তৈরি হবে না। Account Linking এবং Seller Profile creation
-                    Phase 2-তে সম্পন্ন হবে।
+                    এই আবেদনের সঙ্গে এখনো Google Account লিংক হয়নি।
+                    আবেদনকারীকে Seller পেজে গিয়ে আবেদনে দেওয়া একই ইমেইল
+                    দিয়ে Google Sign-In করতে বলুন। Account লিংক সম্পন্ন হলে
+                    আবার এখানে ফিরে আবেদনটি Approve করতে পারবেন।
                   </p>
                 </div>
               )}
@@ -495,10 +500,11 @@ export default function SellerApplicationsPage() {
                   <button
                     type="button"
                     className="approve-button"
-                    disabled={saving}
+                    disabled={saving || !selected.user}
+                    title={!selected.user ? "Google Account linking is required before approval." : undefined}
                     onClick={() => void reviewApplication("APPROVED")}
                   >
-                    {saving ? "Saving..." : "Approve Seller"}
+                    {saving ? "Saving..." : selected.user ? "Approve Seller" : "Google Account Required"}
                   </button>
                 </div>
               ) : (
