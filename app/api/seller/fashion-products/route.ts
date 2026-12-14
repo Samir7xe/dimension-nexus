@@ -29,7 +29,10 @@ function isHttpUrl(value: string): boolean {
 
 async function getApprovedSeller() {
   const session = await getSellerSession();
-  if (!session) return { error: "UNAUTHORIZED" as const };
+
+  if (!session) {
+    return { error: "UNAUTHORIZED" as const };
+  }
 
   const user = await prisma.user.findUnique({
     where: { id: session.userId },
@@ -60,7 +63,10 @@ async function getApprovedSeller() {
 function authError(error: "UNAUTHORIZED" | "NOT_APPROVED") {
   return error === "UNAUTHORIZED"
     ? json(
-        { success: false, message: "Please sign in with your Google account." },
+        {
+          success: false,
+          message: "Please sign in with your Google account.",
+        },
         401
       )
     : json(
@@ -76,7 +82,10 @@ function authError(error: "UNAUTHORIZED" | "NOT_APPROVED") {
 export async function GET() {
   try {
     const auth = await getApprovedSeller();
-    if ("error" in auth) return authError(auth.error);
+
+    if (auth.error) {
+      return authError(auth.error);
+    }
 
     const fashionCategory = await prisma.category.findFirst({
       where: { slug: "fashion", isVisible: true },
@@ -114,8 +123,12 @@ export async function GET() {
     return json({ success: true, products });
   } catch (error) {
     console.error("Fashion seller products list failed:", error);
+
     return json(
-      { success: false, message: "Could not load your Fashion products." },
+      {
+        success: false,
+        message: "Could not load your Fashion products.",
+      },
       500
     );
   }
@@ -124,14 +137,20 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const auth = await getApprovedSeller();
-    if ("error" in auth) return authError(auth.error);
+
+    if (auth.error) {
+      return authError(auth.error);
+    }
 
     let body: unknown;
 
     try {
       body = await request.json();
     } catch {
-      return json({ success: false, message: "Invalid JSON request." }, 400);
+      return json(
+        { success: false, message: "Invalid JSON request." },
+        400
+      );
     }
 
     if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -142,6 +161,7 @@ export async function POST(request: NextRequest) {
     }
 
     const data = body as Record<string, unknown>;
+
     const name = clean(data.name, 120);
     const slug = clean(data.slug, 140).toLowerCase();
     const affiliateUrl = clean(data.affiliateUrl, 2000);
@@ -250,6 +270,7 @@ export async function POST(request: NextRequest) {
     );
   } catch (error) {
     console.error("Fashion seller product submission failed:", error);
+
     return json(
       {
         success: false,
