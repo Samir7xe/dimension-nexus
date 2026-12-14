@@ -1,52 +1,46 @@
+
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 type FashionProduct = {
   id: string;
   name: string;
   slug: string;
-  shortDescription: string | null;
-  description: string | null;
   type: string;
-  isFeatured?: boolean;
-  isVerified?: boolean;
-  logo: {
+  shopUrl: string | null;
+  image: string | null;
+  imageAlt: string;
+  gallery: {
     fileUrl: string;
     altText: string | null;
-  } | null;
-  category: {
-    name: string;
-    slug: string;
-  } | null;
-  rating?: {
-    average: number;
-    count: number;
-  };
-  _count?: {
-    views: number;
-    wishlists: number;
-  };
+  }[];
+  displayOrder: number;
 };
 
-function getActionLabel(type: string) {
-  return ["WEBSITE", "WEB_APP", "ONLINE_TOOL"].includes(type)
-    ? "GO"
-    : "VIEW";
-}
+type FashionCollection = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  displayOrder: number;
+  products: FashionProduct[];
+};
 
 function FashionCarousel({
-  title,
-  subtitle,
-  products,
+  collection,
 }: {
-  title: string;
-  subtitle: string;
-  products: FashionProduct[];
+  collection: FashionCollection;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [activeDot, setActiveDot] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
+
+  const products = collection.products;
 
   const updateDot = useCallback(() => {
     const track = trackRef.current;
@@ -59,21 +53,65 @@ function FashionCarousel({
     }
 
     const progress = track.scrollLeft / maxScroll;
-    setActiveDot(Math.round(progress * Math.max(products.length - 1, 0)));
+    setActiveDot(
+      Math.round(progress * Math.max(products.length - 1, 0))
+    );
   }, [products.length]);
 
-  const move = (direction: number) => {
-    const track = trackRef.current;
-    if (!track) return;
+  const scrollToProduct = useCallback(
+    (index: number, behavior: ScrollBehavior = "smooth") => {
+      const track = trackRef.current;
+      if (!track) return;
 
-    const card = track.querySelector<HTMLElement>(".fashion-product-card");
-    const distance = card ? card.offsetWidth + 16 : 280;
+      const cards =
+        track.querySelectorAll<HTMLElement>(".fashion-product-card");
 
-    track.scrollBy({
-      left: direction * distance,
-      behavior: "smooth",
-    });
-  };
+      const card = cards[index];
+      if (!card) return;
+
+      track.scrollTo({
+        left: card.offsetLeft - track.offsetLeft,
+        behavior,
+      });
+    },
+    []
+  );
+
+  const move = useCallback(
+    (direction: number) => {
+      setPaused(true);
+
+      const nextIndex =
+        (activeDot + direction + products.length) % products.length;
+
+      scrollToProduct(nextIndex);
+    },
+    [activeDot, products.length, scrollToProduct]
+  );
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+    const updateMotion = () => setReducedMotion(media.matches);
+
+    updateMotion();
+    media.addEventListener("change", updateMotion);
+
+    return () => media.removeEventListener("change", updateMotion);
+  }, []);
+
+  useEffect(() => {
+    if (paused || reducedMotion || products.length < 2) return;
+
+    timerRef.current = setInterval(() => {
+      const nextIndex = (activeDot + 1) % products.length;
+      scrollToProduct(nextIndex);
+    }, 4500);
+
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, [activeDot, paused, reducedMotion, products.length, scrollToProduct]);
 
   if (products.length === 0) return null;
 
@@ -81,25 +119,37 @@ function FashionCarousel({
     <section className="fashion-collection">
       <div className="fashion-collection-heading">
         <div>
-          <span>{subtitle}</span>
-          <h2>{title}</h2>
+          <span>CURATED COLLECTION</span>
+          <h2>{collection.name}</h2>
+          {collection.description && (
+            <p>{collection.description}</p>
+          )}
         </div>
 
-        <div className="fashion-carousel-controls">
-          <button
-            type="button"
-            onClick={() => move(-1)}
-            aria-label={`Previous ${title} products`}
+        <div className="fashion-heading-actions">
+          <Link
+            href={`/fashion/collections/${encodeURIComponent(collection.slug)}`}
+            className="fashion-view-all"
           >
-            ←
-          </button>
-          <button
-            type="button"
-            onClick={() => move(1)}
-            aria-label={`Next ${title} products`}
-          >
-            →
-          </button>
+            VIEW ALL <span>↗</span>
+          </Link>
+
+          <div className="fashion-carousel-controls">
+            <button
+              type="button"
+              onClick={() => move(-1)}
+              aria-label={`Previous ${collection.name} products`}
+            >
+              ←
+            </button>
+            <button
+              type="button"
+              onClick={() => move(1)}
+              aria-label={`Next ${collection.name} products`}
+            >
+              →
+            </button>
+          </div>
         </div>
       </div>
 
@@ -107,58 +157,67 @@ function FashionCarousel({
         className="fashion-carousel-track"
         ref={trackRef}
         onScroll={updateDot}
+        onPointerDown={() => setPaused(true)}
+        onTouchStart={() => setPaused(true)}
+        onWheel={() => setPaused(true)}
       >
         {products.map((product) => (
-          <article className="fashion-product-card" key={product.id}>
+          <article
+            className="fashion-product-card"
+            key={product.id}
+          >
             <Link
               href={`/products/${encodeURIComponent(product.slug)}`}
               className="fashion-product-image"
               aria-label={`View ${product.name}`}
             >
-              {product.logo?.fileUrl ? (
+              {product.image ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={product.logo.fileUrl}
-                  alt={product.logo.altText || product.name}
+                  src={product.image}
+                  alt={product.imageAlt || product.name}
                   loading="lazy"
                 />
               ) : (
                 <span className="fashion-product-placeholder">✦</span>
               )}
-
-              {product.isFeatured && (
-                <span className="fashion-featured-label">FEATURED</span>
-              )}
             </Link>
 
             <div className="fashion-product-info">
-              <span className="fashion-product-category">
-                {product.category?.name || "FASHION"}
-              </span>
+              <Link
+                href={`/products/${encodeURIComponent(product.slug)}`}
+                className="fashion-product-name"
+              >
+                {product.name}
+              </Link>
 
-              <h3>{product.name}</h3>
-
-              <p>
-                {product.shortDescription ||
-                  product.description ||
-                  "Discover this fashion product."}
-              </p>
-
-              <div className="fashion-product-bottom">
-                {product.rating && product.rating.count > 0 ? (
-                  <span className="fashion-rating">
-                    ★ {product.rating.average.toFixed(1)}
-                  </span>
-                ) : (
-                  <span className="fashion-rating">NEW</span>
-                )}
-
+              <div className="fashion-product-actions">
                 <Link
                   href={`/products/${encodeURIComponent(product.slug)}`}
-                  className="fashion-product-link"
+                  className="fashion-view-button"
                 >
-                  {getActionLabel(product.type)} <span>↗</span>
+                  View
                 </Link>
+
+                {product.shopUrl ? (
+                  <a
+                    href={product.shopUrl}
+                    target="_blank"
+                    rel="noopener noreferrer sponsored"
+                    className="fashion-shop-button"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    Go to Shop <span>↗</span>
+                  </a>
+                ) : (
+                  <span
+                    className="fashion-shop-button disabled"
+                    aria-disabled="true"
+                    title="Affiliate URL is not available"
+                  >
+                    Go to Shop
+                  </span>
+                )}
               </div>
             </div>
           </article>
@@ -166,24 +225,17 @@ function FashionCarousel({
       </div>
 
       {products.length > 1 && (
-        <div className="fashion-carousel-dots" aria-label="Carousel position">
-          {products.slice(0, Math.min(products.length, 8)).map((product, i) => (
+        <div className="fashion-carousel-dots">
+          {products.map((product, index) => (
             <button
               type="button"
               key={product.id}
-              className={activeDot === i ? "active" : ""}
+              className={activeDot === index ? "active" : ""}
               onClick={() => {
-                const track = trackRef.current;
-                const card = track?.querySelectorAll<HTMLElement>(
-                  ".fashion-product-card"
-                )[i];
-                card?.scrollIntoView({
-                  behavior: "smooth",
-                  block: "nearest",
-                  inline: "start",
-                });
+                setPaused(true);
+                scrollToProduct(index);
               }}
-              aria-label={`Go to product ${i + 1}`}
+              aria-label={`Show product ${index + 1}`}
             />
           ))}
         </div>
@@ -193,35 +245,42 @@ function FashionCarousel({
 }
 
 export default function FashionPage() {
-  const [products, setProducts] = useState<FashionProduct[]>([]);
+  const router = useRouter();
+
+  const [collections, setCollections] = useState<FashionCollection[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
   const touchStart = useRef<number | null>(null);
 
-  const loadProducts = useCallback(async (isRefresh = false) => {
+  const loadCollections = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
 
     setError(false);
 
     try {
-      const response = await fetch(
-        "/api/products?category=fashion&limit=100&sort=popular",
-        { cache: "no-store" }
-      );
+      const response = await fetch("/api/fashion/collections", {
+        cache: "no-store",
+      });
 
       if (!response.ok) {
-        throw new Error("Fashion products could not be loaded.");
+        throw new Error("Collections could not be loaded.");
       }
 
       const data = await response.json();
 
-      if (!data.success || !Array.isArray(data.products)) {
-        throw new Error("Invalid fashion products response.");
+      if (!data.success || !Array.isArray(data.collections)) {
+        throw new Error("Invalid collections response.");
       }
 
-      setProducts(data.products);
+      setCollections(
+        data.collections.filter(
+          (collection: FashionCollection) =>
+            Array.isArray(collection.products) &&
+            collection.products.length > 0
+        )
+      );
     } catch {
       setError(true);
     } finally {
@@ -231,32 +290,12 @@ export default function FashionPage() {
   }, []);
 
   useEffect(() => {
-    void loadProducts();
-  }, [loadProducts]);
+    void loadCollections();
+  }, [loadCollections]);
 
-  const collections = useMemo(() => {
-    const grouped = new Map<string, FashionProduct[]>();
-
-    products.forEach((product) => {
-      const name = product.category?.name || "Latest Fashion";
-      const current = grouped.get(name) || [];
-      current.push(product);
-      grouped.set(name, current);
-    });
-
-    return Array.from(grouped.entries());
-  }, [products]);
-
-  const featured = useMemo(
-    () => products.filter((product) => product.isFeatured),
-    [products]
-  );
-
-  const popular = useMemo(
-    () => [...products].sort((a, b) =>
-      (b._count?.views || 0) - (a._count?.views || 0)
-    ),
-    [products]
+  const productCount = collections.reduce(
+    (total, collection) => total + collection.products.length,
+    0
   );
 
   return (
@@ -267,6 +306,7 @@ export default function FashionPage() {
       }}
       onTouchEnd={(event) => {
         const end = event.changedTouches[0]?.clientY;
+
         if (
           touchStart.current !== null &&
           end !== undefined &&
@@ -274,8 +314,9 @@ export default function FashionPage() {
           window.scrollY < 5 &&
           !refreshing
         ) {
-          void loadProducts(true);
+          void loadCollections(true);
         }
+
         touchStart.current = null;
       }}
     >
@@ -284,6 +325,7 @@ export default function FashionPage() {
           <Link href="/" className="fashion-brand">
             DIMENSION <span>NEXUS</span>
           </Link>
+
           <Link href="/products" className="fashion-all-products">
             ALL PRODUCTS ↗
           </Link>
@@ -291,7 +333,7 @@ export default function FashionPage() {
 
         <div className="fashion-hero-content">
           <span className="fashion-eyebrow">
-            DIMENSION NEXUS / FASHION
+            DIMENSION NEXUS / FASHION MARKETPLACE
           </span>
 
           <h1>
@@ -301,8 +343,8 @@ export default function FashionPage() {
           </h1>
 
           <p>
-            Explore fashion collections, discover new styles
-            and find pieces that express you.
+            Explore curated fashion collections, discover new styles
+            and find pieces that express your identity.
           </p>
 
           <a href="#fashion-explore" className="fashion-hero-button">
@@ -329,12 +371,17 @@ export default function FashionPage() {
           <div>
             <span>DISCOVER YOUR STYLE</span>
             <h2>Fashion Collections</h2>
+            {!loading && !error && (
+              <p>
+                {collections.length} collections · {productCount} products
+              </p>
+            )}
           </div>
 
           <button
             type="button"
             className="fashion-refresh"
-            onClick={() => void loadProducts(true)}
+            onClick={() => void loadCollections(true)}
             disabled={refreshing}
           >
             <span className={refreshing ? "refreshing" : ""}>↻</span>
@@ -351,47 +398,30 @@ export default function FashionPage() {
           <div className="fashion-state" role="alert">
             <h2>Unable to load collections</h2>
             <p>Please check your connection and try again.</p>
-            <button type="button" onClick={() => void loadProducts(true)}>
+            <button
+              type="button"
+              onClick={() => void loadCollections(true)}
+            >
               TRY AGAIN
             </button>
           </div>
-        ) : products.length === 0 ? (
+        ) : collections.length === 0 ? (
           <div className="fashion-empty">
             <span>✦</span>
             <h2>Something New Is Coming</h2>
             <p>
-              Fashion collections will appear here when products
-              are published in the Fashion category.
+              Fashion collections will appear here when the Admin
+              publishes active collections with eligible products.
             </p>
             <Link href="/products">EXPLORE OTHER PRODUCTS ↗</Link>
           </div>
         ) : (
-          <>
-            {featured.length > 0 && (
-              <FashionCarousel
-                title="Featured Styles"
-                subtitle="HANDPICKED FOR YOU"
-                products={featured}
-              />
-            )}
-
-            {collections.map(([name, items]) => (
-              <FashionCarousel
-                key={name}
-                title={name}
-                subtitle="EXPLORE COLLECTION"
-                products={items}
-              />
-            ))}
-
-            {popular.length > 0 && (
-              <FashionCarousel
-                title="Popular Right Now"
-                subtitle="TRENDING / MOST VIEWED"
-                products={popular}
-              />
-            )}
-          </>
+          collections.map((collection) => (
+            <FashionCarousel
+              key={collection.id}
+              collection={collection}
+            />
+          ))
         )}
       </section>
 
@@ -591,6 +621,14 @@ export default function FashionPage() {
           letter-spacing: -.04em;
         }
 
+        .fashion-page-heading p,
+        .fashion-collection-heading p {
+          margin: 8px 0 0;
+          color: #91adb2;
+          font-size: 11px;
+          line-height: 1.7;
+        }
+
         .fashion-refresh {
           display: inline-flex;
           align-items: center;
@@ -627,6 +665,24 @@ export default function FashionPage() {
 
         .fashion-collection-heading {
           margin-bottom: 20px;
+        }
+
+        .fashion-heading-actions {
+          display: flex;
+          align-items: center;
+          gap: 15px;
+        }
+
+        .fashion-view-all {
+          color: #8ce8e3;
+          font-size: 9px;
+          font-weight: 900;
+          letter-spacing: .08em;
+          white-space: nowrap;
+        }
+
+        .fashion-view-all span {
+          margin-left: 5px;
         }
 
         .fashion-carousel-controls {
@@ -695,69 +751,56 @@ export default function FashionPage() {
           font-size: 50px;
         }
 
-        .fashion-featured-label {
-          position: absolute;
-          top: 12px;
-          left: 12px;
-          padding: 6px 8px;
-          border: 1px solid rgba(56,223,245,.35);
-          border-radius: 4px;
-          background: rgba(4,19,27,.8);
-          color: #a8edf1;
-          font-size: 8px;
-          font-weight: 900;
-          letter-spacing: .1em;
-        }
-
         .fashion-product-info {
           padding: 16px;
         }
 
-        .fashion-product-category {
-          color: #70d5cb;
-          font-size: 8px;
-          font-weight: 900;
-          letter-spacing: .13em;
-        }
-
-        .fashion-product-info h3 {
-          margin: 9px 0 7px;
+        .fashion-product-name {
+          display: block;
+          min-height: 22px;
           color: #f0fbfa;
-          font-size: 15px;
-        }
-
-        .fashion-product-info p {
-          min-height: 36px;
-          margin: 0;
-          overflow: hidden;
-          color: #9bb4b9;
-          font-size: 10px;
-          line-height: 1.7;
-          display: -webkit-box;
-          -webkit-line-clamp: 2;
-          -webkit-box-orient: vertical;
-        }
-
-        .fashion-product-bottom {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-top: 17px;
-        }
-
-        .fashion-rating {
-          color: #8bded2;
-          font-size: 10px;
+          font-size: 14px;
           font-weight: 800;
+          line-height: 1.5;
         }
 
-        .fashion-product-link {
-          display: inline-flex;
-          gap: 8px;
+        .fashion-product-actions {
+          display: flex;
           align-items: center;
-          color: #8ce8e3;
+          gap: 9px;
+          margin-top: 15px;
+        }
+
+        .fashion-view-button,
+        .fashion-shop-button {
+          display: inline-flex;
+          flex: 1;
+          justify-content: center;
+          align-items: center;
+          gap: 7px;
+          min-height: 38px;
+          padding: 9px 8px;
+          border-radius: 6px;
           font-size: 10px;
           font-weight: 900;
+          text-align: center;
+        }
+
+        .fashion-view-button {
+          border: 1px solid rgba(56,223,245,.3);
+          background: rgba(56,223,245,.07);
+          color: #a8edf1;
+        }
+
+        .fashion-shop-button {
+          border: 1px solid rgba(76,227,160,.35);
+          background: rgba(76,227,160,.1);
+          color: #a5f1d0;
+        }
+
+        .fashion-shop-button.disabled {
+          opacity: .45;
+          cursor: not-allowed;
         }
 
         .fashion-carousel-dots {
@@ -908,6 +951,18 @@ export default function FashionPage() {
 
           .fashion-collection {
             margin-top: 43px;
+          }
+
+          .fashion-collection-heading {
+            align-items: center;
+          }
+
+          .fashion-heading-actions {
+            gap: 8px;
+          }
+
+          .fashion-carousel-controls {
+            display: none;
           }
 
           .fashion-carousel-track {
