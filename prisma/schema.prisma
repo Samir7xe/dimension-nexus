@@ -21,6 +21,7 @@ enum ProductType {
   WEB_APP
   ONLINE_TOOL
   DIGITAL_PRODUCT
+  FASHION
 }
 
 enum DownloadMode {
@@ -118,6 +119,9 @@ model User {
   name               String?
   email              String              @unique
   googleId           String?             @unique
+  emailVerifiedAt    DateTime?
+  verifiedPhone      String?             @unique
+  phoneVerifiedAt    DateTime?
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
 
@@ -182,6 +186,7 @@ model SellerProfile {
   status          SellerStatus @default(PENDING)
   isActive        Boolean      @default(true)
   isVerified      Boolean      @default(false)
+  autoPublishFashionProducts Boolean @default(false)
 
   adminNote       String?      @db.Text
   approvedAt      DateTime?
@@ -192,9 +197,25 @@ model SellerProfile {
   user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   application     SellerApplication? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
   products        Product[]
+  verificationLogs SellerVerificationLog[]
 
   @@index([status, isActive])
   @@index([createdAt])
+}
+
+model SellerVerificationLog {
+  id               String        @id @default(cuid())
+  sellerId         String
+  adminEmail       String
+  previousVerified Boolean
+  newVerified      Boolean
+  reason           String?       @db.Text
+  createdAt        DateTime      @default(now())
+
+  seller           SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+
+  @@index([sellerId, createdAt])
+  @@index([adminEmail, createdAt])
 }
 
 model Product {
@@ -211,6 +232,8 @@ model Product {
   isVerified          Boolean               @default(false)
   displayOrder        Int                   @default(0)
   priority            Int                   @default(0)
+  fashionAvailability String?
+  fashionSeason       String?
 
   logoMediaId         String?
   categoryId          String?
