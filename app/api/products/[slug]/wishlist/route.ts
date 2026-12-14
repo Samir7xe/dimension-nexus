@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
@@ -38,6 +39,17 @@ async function findPublishedProduct(slug: string) {
       slug,
       publishStatus: "published",
       isVisible: true,
+      OR: [
+        { sellerId: null },
+        {
+          seller: {
+            is: {
+              status: "APPROVED",
+              isActive: true,
+            },
+          },
+        },
+      ],
     },
     select: {
       id: true,
@@ -48,8 +60,6 @@ async function findPublishedProduct(slug: string) {
 
 /**
  * GET /api/products/[slug]/wishlist?visitorId=...
- * Returns whether this visitor has saved the product
- * and the total number of wishlist entries.
  */
 export async function GET(
   request: NextRequest,
@@ -113,7 +123,6 @@ export async function GET(
 
 /**
  * POST /api/products/[slug]/wishlist
- * Adds the product to this visitor's wishlist.
  */
 export async function POST(
   request: NextRequest,
@@ -191,7 +200,6 @@ export async function POST(
 
 /**
  * DELETE /api/products/[slug]/wishlist
- * Removes the product from this visitor's wishlist.
  */
 export async function DELETE(
   request: NextRequest,
@@ -258,4 +266,4 @@ export async function DELETE(
 
     return jsonError("Could not remove product from wishlist.", 500);
   }
-    }
+}
