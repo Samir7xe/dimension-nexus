@@ -139,7 +139,9 @@ export async function GET(
   try {
     const auth = await getApprovedSeller();
 
-    if ("error" in auth) return authError(auth.error);
+    if ("error" in auth && auth.error) {
+      return authError(auth.error);
+    }
 
     const { id } = await context.params;
 
@@ -171,7 +173,9 @@ export async function PATCH(
   try {
     const auth = await getApprovedSeller();
 
-    if ("error" in auth) return authError(auth.error);
+    if ("error" in auth && auth.error) {
+      return authError(auth.error);
+    }
 
     const { id } = await context.params;
 
