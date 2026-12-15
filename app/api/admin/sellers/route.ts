@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
+import { SellerStatus as PrismaSellerStatus } from "@/app/generated/prisma/client";
 import type { Prisma } from "@/app/generated/prisma/client";
 
 export const runtime = "nodejs";
@@ -18,10 +19,10 @@ const SELLER_ACTIONS = [
 type SellerAction = (typeof SELLER_ACTIONS)[number];
 
 const SELLER_STATUSES = [
-  "PENDING",
-  "APPROVED",
-  "REJECTED",
-  "SUSPENDED",
+  PrismaSellerStatus.PENDING,
+  PrismaSellerStatus.APPROVED,
+  PrismaSellerStatus.REJECTED,
+  PrismaSellerStatus.SUSPENDED,
 ] as const;
 
 type SellerStatus = (typeof SELLER_STATUSES)[number];
@@ -44,7 +45,7 @@ function isSellerAction(value: string): value is SellerAction {
 }
 
 function isSellerStatus(value: string): value is SellerStatus {
-  return SELLER_STATUSES.includes(value as SellerStatus);
+  return SELLER_STATUSES.some((status) => status === value);
 }
 
 function unauthorized() {
@@ -106,10 +107,7 @@ export async function GET(request: NextRequest) {
       ? Math.min(limitValue, 100)
       : 20;
 
-  if (
-    requestedStatus &&
-    !isSellerStatus(requestedStatus)
-  ) {
+  if (requestedStatus && !isSellerStatus(requestedStatus)) {
     return invalidRequest("Invalid seller status.");
   }
 
@@ -192,10 +190,18 @@ export async function GET(request: NextRequest) {
       }),
 
       prisma.sellerProfile.count({ where }),
-      prisma.sellerProfile.count({ where: { status: "PENDING" } }),
-      prisma.sellerProfile.count({ where: { status: "APPROVED" } }),
-      prisma.sellerProfile.count({ where: { status: "REJECTED" } }),
-      prisma.sellerProfile.count({ where: { status: "SUSPENDED" } }),
+      prisma.sellerProfile.count({
+        where: { status: PrismaSellerStatus.PENDING },
+      }),
+      prisma.sellerProfile.count({
+        where: { status: PrismaSellerStatus.APPROVED },
+      }),
+      prisma.sellerProfile.count({
+        where: { status: PrismaSellerStatus.REJECTED },
+      }),
+      prisma.sellerProfile.count({
+        where: { status: PrismaSellerStatus.SUSPENDED },
+      }),
     ]);
 
     const totalPages = Math.ceil(total / limit);
@@ -307,7 +313,7 @@ export async function PATCH(request: NextRequest) {
         if (
           enabled &&
           (
-            seller.status !== "APPROVED" ||
+            seller.status !== PrismaSellerStatus.APPROVED ||
             !seller.isActive ||
             !seller.isVerified
           )
@@ -337,7 +343,7 @@ export async function PATCH(request: NextRequest) {
 
       if (
         action === "SUSPEND" &&
-        seller.status !== "APPROVED"
+        seller.status !== PrismaSellerStatus.APPROVED
       ) {
         return {
           error: "Only approved sellers can be suspended.",
@@ -347,7 +353,7 @@ export async function PATCH(request: NextRequest) {
 
       if (
         action === "ACTIVATE" &&
-        seller.status !== "SUSPENDED"
+        seller.status !== PrismaSellerStatus.SUSPENDED
       ) {
         return {
           error: "Only suspended sellers can be activated.",
@@ -355,16 +361,13 @@ export async function PATCH(request: NextRequest) {
         } as const;
       }
 
-      if (
-        action === "VERIFY" ||
-        action === "UNVERIFY"
-      ) {
+      if (action === "VERIFY" || action === "UNVERIFY") {
         const newVerified = action === "VERIFY";
 
         if (
           newVerified &&
           (
-            seller.status !== "APPROVED" ||
+            seller.status !== PrismaSellerStatus.APPROVED ||
             !seller.isActive
           )
         ) {
@@ -422,13 +425,13 @@ export async function PATCH(request: NextRequest) {
       const data =
         action === "SUSPEND"
           ? {
-              status: "SUSPENDED" as const,
+              status: PrismaSellerStatus.SUSPENDED,
               isActive: false,
               suspendedAt: new Date(),
               autoPublishFashionProducts: false,
             }
           : {
-              status: "APPROVED" as const,
+              status: PrismaSellerStatus.APPROVED,
               isActive: true,
               suspendedAt: null,
               autoPublishFashionProducts: false,
