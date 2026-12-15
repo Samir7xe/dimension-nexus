@@ -128,7 +128,9 @@ export async function GET() {
   try {
     const auth = await getApprovedSeller();
 
-    if ("error" in auth) return authError(auth.error);
+    if ("error" in auth && auth.error) {
+      return authError(auth.error);
+    }
 
     const products = await prisma.product.findMany({
       where: {
@@ -188,7 +190,9 @@ export async function POST(request: NextRequest) {
   try {
     const auth = await getApprovedSeller();
 
-    if ("error" in auth) return authError(auth.error);
+    if ("error" in auth && auth.error) {
+      return authError(auth.error);
+    }
 
     let body: unknown;
 
@@ -273,7 +277,6 @@ export async function POST(request: NextRequest) {
 
         sellerId: auth.seller.id,
 
-        // Seller submissions remain hidden until Admin moderation.
         status: "draft",
         publishStatus: "draft",
         isVisible: false,
