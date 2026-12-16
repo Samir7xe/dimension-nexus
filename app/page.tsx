@@ -1,12 +1,16 @@
+
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import IntroAnimation from "@/components/IntroAnimation";
 import BrandLogo from "@/components/BrandLogo";
 import BrandWordmark from "@/components/BrandWordmark";
 import FashionEntryCard from "@/components/FashionEntryCard";
+import SiteHeader, {
+  type SiteLanguage,
+} from "@/components/SiteHeader";
 
-type Language = "EN" | "বাংলা" | "हिन्दी" | "ES" | "FR" | "AR" | "中文";
+type Language = SiteLanguage;
 
 type Product = {
   id: string;
@@ -18,8 +22,16 @@ type Product = {
   isFeatured: boolean;
   displayOrder: number;
   priority: number;
-  category: { id: string; name: string; slug: string } | null;
-  subcategory: { id: string; name: string; slug: string } | null;
+  category: {
+    id: string;
+    name: string;
+    slug: string;
+  } | null;
+  subcategory: {
+    id: string;
+    name: string;
+    slug: string;
+  } | null;
   logo: {
     id: string;
     name: string;
@@ -37,25 +49,14 @@ type Product = {
   } | null;
 };
 
-const languages: { code: Language; label: string }[] = [
-  { code: "EN", label: "English" },
-  { code: "বাংলা", label: "বাংলা" },
-  { code: "हिन्दी", label: "हिन्दी" },
-  { code: "ES", label: "Español" },
-  { code: "FR", label: "Français" },
-  { code: "AR", label: "العربية" },
-  { code: "中文", label: "中文" },
-];
-
 const translations: Record<Language, Record<string, string>> = {
   EN: {
     tagline: "Innovating Beyond Dimensions.",
     intro: "Independent technology. Connected possibilities.",
-    description: "Discover digital products, applications, and emerging technology experiences — brought together in one connected ecosystem.",
+    description:
+      "Discover digital products, applications, and emerging technology experiences — brought together in one connected ecosystem.",
     explore: "Explore Products",
-    vision: "Discover Our Vision",
     products: "Products & Apps",
-    updates: "What's New",
     about: "About Us",
     help: "Help Center",
     contact: "Contact & Support",
@@ -69,25 +70,21 @@ const translations: Record<Language, Record<string, string>> = {
     play: "Play Now",
     coming: "Coming Soon",
     view: "View Product",
-    aboutTitle: "One Vision. Multiple Dimensions.",
-    aboutText: "DIMENSION NEXUS is an independent technology initiative focused on creating useful digital products, applications, and thoughtful technology experiences.",
-    updatesText: "Product announcements, release notes, and important platform updates will appear here.",
     footer: "Innovating Beyond Dimensions.",
-    menu: "Explore DIMENSION NEXUS",
-    close: "Close menu",
     loading: "Loading products...",
     empty: "No products are published yet.",
-    emptyDescription: "New products will appear here when they are published.",
+    emptyDescription:
+      "New products will appear here when they are published.",
     learnMore: "See More",
   },
+
   "বাংলা": {
     tagline: "Innovating Beyond Dimensions.",
     intro: "স্বাধীন প্রযুক্তি। সংযুক্ত সম্ভাবনা।",
-    description: "ডিজিটাল প্রোডাক্ট, অ্যাপ্লিকেশন এবং নতুন প্রযুক্তির অভিজ্ঞতা—সবকিছু একটি সংযুক্ত ইকোসিস্টেমে।",
+    description:
+      "ডিজিটাল প্রোডাক্ট, অ্যাপ্লিকেশন এবং নতুন প্রযুক্তির অভিজ্ঞতা—সবকিছু একটি সংযুক্ত ইকোসিস্টেমে।",
     explore: "প্রোডাক্ট দেখুন",
-    vision: "আমাদের লক্ষ্য জানুন",
     products: "প্রোডাক্ট ও অ্যাপ",
-    updates: "নতুন আপডেট",
     about: "আমাদের সম্পর্কে",
     help: "সহায়তা কেন্দ্র",
     contact: "যোগাযোগ ও সহায়তা",
@@ -101,25 +98,21 @@ const translations: Record<Language, Record<string, string>> = {
     play: "এখনই ব্যবহার করুন",
     coming: "শীঘ্রই আসছে",
     view: "প্রোডাক্ট দেখুন",
-    aboutTitle: "একটি লক্ষ্য। অসংখ্য সম্ভাবনা।",
-    aboutText: "DIMENSION NEXUS একটি স্বাধীন প্রযুক্তি উদ্যোগ। আমাদের লক্ষ্য উপকারী ডিজিটাল প্রোডাক্ট, অ্যাপ্লিকেশন ও অর্থবহ প্রযুক্তির অভিজ্ঞতা তৈরি করা।",
-    updatesText: "নতুন প্রোডাক্ট, রিলিজ নোট এবং গুরুত্বপূর্ণ আপডেট এখানে প্রকাশ করা হবে।",
     footer: "Innovating Beyond Dimensions.",
-    menu: "DIMENSION NEXUS ঘুরে দেখুন",
-    close: "মেনু বন্ধ করুন",
     loading: "প্রোডাক্ট লোড হচ্ছে...",
     empty: "এখনও কোনো প্রোডাক্ট প্রকাশ করা হয়নি।",
-    emptyDescription: "Admin Panel থেকে নতুন প্রোডাক্ট প্রকাশ করলে এখানে দেখা যাবে।",
+    emptyDescription:
+      "Admin Panel থেকে নতুন প্রোডাক্ট প্রকাশ করলে এখানে দেখা যাবে।",
     learnMore: "বিস্তারিত দেখুন",
   },
+
   "हिन्दी": {
     tagline: "आयामों से आगे नवाचार।",
     intro: "स्वतंत्र तकनीक। जुड़ी हुई संभावनाएँ।",
-    description: "डिजिटल उत्पादों, एप्लिकेशन और नई तकनीकी अनुभवों को एक ही इकोसिस्टम में खोजें।",
+    description:
+      "डिजिटल उत्पादों, एप्लिकेशन और नई तकनीकी अनुभवों को एक ही इकोसिस्टम में खोजें।",
     explore: "उत्पाद देखें",
-    vision: "हमारा दृष्टिकोण",
     products: "उत्पाद और ऐप्स",
-    updates: "नया क्या है",
     about: "हमारे बारे में",
     help: "सहायता केंद्र",
     contact: "संपर्क और सहायता",
@@ -133,25 +126,20 @@ const translations: Record<Language, Record<string, string>> = {
     play: "अभी उपयोग करें",
     coming: "जल्द आ रहा है",
     view: "उत्पाद देखें",
-    aboutTitle: "एक दृष्टि। अनेक संभावनाएँ।",
-    aboutText: "DIMENSION NEXUS एक स्वतंत्र तकनीकी पहल है, जिसका उद्देश्य उपयोगी डिजिटल उत्पाद और तकनीकी अनुभव बनाना है।",
-    updatesText: "नई घोषणाएँ और अपडेट यहाँ प्रकाशित किए जाएँगे।",
     footer: "आयामों से आगे नवाचार।",
-    menu: "DIMENSION NEXUS देखें",
-    close: "मेनु बंद करें",
     loading: "उत्पाद लोड हो रहे हैं...",
     empty: "अभी तक कोई उत्पाद प्रकाशित नहीं हुआ है।",
     emptyDescription: "प्रकाशित उत्पाद यहाँ दिखाई देंगे।",
     learnMore: "और देखें",
   },
+
   ES: {
     tagline: "Innovando más allá de las dimensiones.",
     intro: "Tecnología independiente. Posibilidades conectadas.",
-    description: "Descubre productos digitales, aplicaciones y nuevas experiencias tecnológicas en un ecosistema conectado.",
+    description:
+      "Descubre productos digitales, aplicaciones y nuevas experiencias tecnológicas en un ecosistema conectado.",
     explore: "Explorar productos",
-    vision: "Descubre nuestra visión",
     products: "Productos y aplicaciones",
-    updates: "Novedades",
     about: "Sobre nosotros",
     help: "Centro de ayuda",
     contact: "Contacto y soporte",
@@ -165,25 +153,21 @@ const translations: Record<Language, Record<string, string>> = {
     play: "Abrir ahora",
     coming: "Próximamente",
     view: "Ver producto",
-    aboutTitle: "Una visión. Múltiples dimensiones.",
-    aboutText: "DIMENSION NEXUS es una iniciativa tecnológica independiente centrada en crear productos digitales útiles.",
-    updatesText: "Aquí aparecerán anuncios y actualizaciones.",
     footer: "Innovando más allá de las dimensiones.",
-    menu: "Explorar DIMENSION NEXUS",
-    close: "Cerrar menú",
     loading: "Cargando productos...",
     empty: "Todavía no hay productos publicados.",
-    emptyDescription: "Los nuevos productos aparecerán aquí cuando se publiquen.",
+    emptyDescription:
+      "Los nuevos productos aparecerán aquí cuando se publiquen.",
     learnMore: "Ver más",
   },
+
   FR: {
     tagline: "Innover au-delà des dimensions.",
     intro: "Technologie indépendante. Possibilités connectées.",
-    description: "Découvrez des produits numériques, des applications et de nouvelles expériences technologiques.",
+    description:
+      "Découvrez des produits numériques, des applications et de nouvelles expériences technologiques.",
     explore: "Explorer les produits",
-    vision: "Découvrir notre vision",
     products: "Produits et applications",
-    updates: "Actualités",
     about: "À propos",
     help: "Centre d'aide",
     contact: "Contact et assistance",
@@ -197,25 +181,21 @@ const translations: Record<Language, Record<string, string>> = {
     play: "Ouvrir",
     coming: "Bientôt disponible",
     view: "Voir le produit",
-    aboutTitle: "Une vision. Plusieurs dimensions.",
-    aboutText: "DIMENSION NEXUS est une initiative technologique indépendante qui crée des produits numériques utiles.",
-    updatesText: "Les annonces et mises à jour seront publiées ici.",
     footer: "Innover au-delà des dimensions.",
-    menu: "Explorer DIMENSION NEXUS",
-    close: "Fermer le menu",
     loading: "Chargement des produits...",
     empty: "Aucun produit n'est publié pour le moment.",
-    emptyDescription: "Les produits publiés apparaîtront ici.",
+    emptyDescription:
+      "Les produits publiés apparaîtront ici.",
     learnMore: "En savoir plus",
   },
+
   AR: {
     tagline: "ابتكار يتجاوز الأبعاد.",
     intro: "تقنية مستقلة. إمكانيات مترابطة.",
-    description: "اكتشف المنتجات الرقمية والتطبيقات والتجارب التقنية الجديدة ضمن نظام متكامل.",
+    description:
+      "اكتشف المنتجات الرقمية والتطبيقات والتجارب التقنية الجديدة ضمن نظام متكامل.",
     explore: "استكشف المنتجات",
-    vision: "اكتشف رؤيتنا",
     products: "المنتجات",
-    updates: "آخر الأخبار",
     about: "من نحن",
     help: "مركز المساعدة",
     contact: "الاتصال والدعم",
@@ -229,25 +209,20 @@ const translations: Record<Language, Record<string, string>> = {
     play: "افتح الآن",
     coming: "قريباً",
     view: "عرض المنتج",
-    aboutTitle: "رؤية واحدة. أبعاد متعددة.",
-    aboutText: "DIMENSION NEXUS مبادرة تقنية مستقلة تهدف إلى إنشاء منتجات رقمية وتجارب تقنية مفيدة.",
-    updatesText: "ستظهر هنا الإعلانات والتحديثات الجديدة.",
     footer: "ابتكار يتجاوز الأبعاد.",
-    menu: "استكشف DIMENSION NEXUS",
-    close: "إغلاق القائمة",
     loading: "جارٍ تحميل المنتجات...",
     empty: "لا توجد منتجات منشورة حتى الآن.",
     emptyDescription: "ستظهر المنتجات المنشورة هنا.",
     learnMore: "عرض المزيد",
   },
+
   "中文": {
     tagline: "创新，超越维度。",
     intro: "独立科技，连接无限可能。",
-    description: "探索数字产品、应用程序和新兴科技体验，汇聚于一个互联生态系统。",
+    description:
+      "探索数字产品、应用程序和新兴科技体验，汇聚于一个互联生态系统。",
     explore: "探索产品",
-    vision: "了解我们的愿景",
     products: "产品与应用",
-    updates: "最新动态",
     about: "关于我们",
     help: "帮助中心",
     contact: "联系与支持",
@@ -261,12 +236,7 @@ const translations: Record<Language, Record<string, string>> = {
     play: "立即体验",
     coming: "即将推出",
     view: "查看产品",
-    aboutTitle: "一个愿景，多重维度。",
-    aboutText: "DIMENSION NEXUS 是一个独立科技项目，专注于打造实用的数字产品与技术体验。",
-    updatesText: "产品公告和重要更新将在这里发布。",
     footer: "创新，超越维度。",
-    menu: "探索 DIMENSION NEXUS",
-    close: "关闭菜单",
     loading: "正在加载产品...",
     empty: "目前还没有已发布的产品。",
     emptyDescription: "发布后的产品将在这里显示。",
@@ -276,32 +246,27 @@ const translations: Record<Language, Record<string, string>> = {
 
 function BrandMark({ large = false }: { large?: boolean }) {
   return (
-    <span className={`brand-mark ${large ? "brand-mark-large" : ""}`}>
-      <BrandLogo size={120} title="DIMENSION NEXUS emblem" />
+    <span
+      className={`brand-mark ${large ? "brand-mark-large" : ""}`}
+    >
+      <BrandLogo
+        size={120}
+        title="DIMENSION NEXUS emblem"
+      />
     </span>
   );
 }
-
-const navigation = [
-  { key: "products", href: "/products" },
-  { key: "updates", href: "/updates" },
-  { key: "about", href: "/about" },
-  { key: "help", href: "/help" },
-  { key: "contact", href: "/contact" },
-  { key: "privacy", href: "/privacy" },
-  { key: "terms", href: "/terms" },
-  { key: "cookie", href: "/cookies" },
-  { key: "security", href: "/security" },
-  { label: "Downloads", href: "/downloads" },
-  { label: "Support", href: "/support" },
-];
 
 function safeExternalUrl(value: string | null | undefined) {
   if (!value) return null;
 
   try {
     const url = new URL(value);
-    if (url.protocol === "https:" || url.protocol === "http:") {
+
+    if (
+      url.protocol === "https:" ||
+      url.protocol === "http:"
+    ) {
       return url.toString();
     }
   } catch {
@@ -326,22 +291,18 @@ function getProductTypeLabel(type: string) {
 
 export default function Home() {
   const [language, setLanguage] = useState<Language>("EN");
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [languageOpen, setLanguageOpen] = useState(false);
   const [introVisible, setIntroVisible] = useState(true);
-  const [showScrollCue, setShowScrollCue] = useState(false);
+
   const [products, setProducts] = useState<Product[]>([]);
   const [productsLoading, setProductsLoading] = useState(true);
   const [productsError, setProductsError] = useState(false);
-
-  const menuRef = useRef<HTMLDivElement>(null);
-  const languageRef = useRef<HTMLDivElement>(null);
 
   const t = translations[language];
   const isRTL = language === "AR";
 
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
 
     async function loadProducts() {
       try {
@@ -351,6 +312,7 @@ export default function Home() {
         const response = await fetch("/api/products", {
           method: "GET",
           cache: "no-store",
+          signal: controller.signal,
         });
 
         if (!response.ok) {
@@ -361,19 +323,28 @@ export default function Home() {
 
         if (!active) return;
 
-        if (data.success && Array.isArray(data.products)) {
+        if (
+          data.success &&
+          Array.isArray(data.products)
+        ) {
           setProducts(data.products);
         } else {
           setProducts([]);
           setProductsError(true);
         }
-      } catch {
-        if (active) {
+      } catch (error) {
+        if (
+          active &&
+          !(error instanceof Error &&
+            error.name === "AbortError")
+        ) {
           setProducts([]);
           setProductsError(true);
         }
       } finally {
-        if (active) setProductsLoading(false);
+        if (active) {
+          setProductsLoading(false);
+        }
       }
     }
 
@@ -381,68 +352,9 @@ export default function Home() {
 
     return () => {
       active = false;
+      controller.abort();
     };
   }, []);
-
-  useEffect(() => {
-    function handlePointerDown(event: PointerEvent) {
-      const target = event.target as Node;
-
-      if (menuRef.current && !menuRef.current.contains(target)) {
-        setMenuOpen(false);
-      }
-
-      if (languageRef.current && !languageRef.current.contains(target)) {
-        setLanguageOpen(false);
-      }
-    }
-
-    function handleEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setMenuOpen(false);
-        setLanguageOpen(false);
-      }
-    }
-
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleEscape);
-
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleEscape);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (introVisible) return;
-
-    let dismissed = false;
-
-    const hideCue = () => {
-      dismissed = true;
-      setShowScrollCue(false);
-    };
-
-    window.addEventListener("scroll", hideCue, {
-      once: true,
-      passive: true,
-    });
-
-    const timer = window.setTimeout(() => {
-      if (!dismissed) {
-        setShowScrollCue(true);
-      }
-    }, 500);
-
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("scroll", hideCue);
-    };
-  }, [introVisible]);
-
-  function closeMenu() {
-    setMenuOpen(false);
-  }
 
   function getProductAction(product: Product) {
     const config = product.downloadConfig;
@@ -459,7 +371,11 @@ export default function Home() {
       const url = safeExternalUrl(config.apkUrl);
 
       return url
-        ? { label: t.play, href: url, disabled: false }
+        ? {
+            label: t.play,
+            href: url,
+            disabled: false,
+          }
         : {
             label: t.coming,
             href: "",
@@ -471,7 +387,11 @@ export default function Home() {
       const url = safeExternalUrl(config.playStoreUrl);
 
       return url
-        ? { label: t.play, href: url, disabled: false }
+        ? {
+            label: t.play,
+            href: url,
+            disabled: false,
+          }
         : {
             label: t.coming,
             href: "",
@@ -487,146 +407,124 @@ export default function Home() {
   }
 
   return (
-    <main className={isRTL ? "site-shell rtl-site" : "site-shell"}>
+    <main
+      className={isRTL ? "site-shell rtl-site" : "site-shell"}
+    >
       {introVisible && (
-        <IntroAnimation onComplete={() => setIntroVisible(false)} />
+        <IntroAnimation
+          onComplete={() => setIntroVisible(false)}
+        />
       )}
 
-      <header className="site-header">
-        <div className="header-left" ref={menuRef}>
-          <button
-            className={`menu-toggle ${menuOpen ? "menu-toggle-active" : ""}`}
-            aria-label={menuOpen ? t.close : "Open navigation"}
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen(value => !value)}
-          >
-            <span />
-            <span />
-            <span />
-          </button>
+      <SiteHeader
+        variant="menu"
+        language={language}
+        onLanguageChange={setLanguage}
+      />
 
-          {menuOpen && (
-            <div className="menu-backdrop" onClick={closeMenu}>
-              <nav
-                className="menu-panel"
-                aria-label="Main navigation"
-                onClick={event => event.stopPropagation()}
-              >
-                <div className="menu-heading">
-                  <BrandMark />
-                  <span>{t.menu}</span>
-                </div>
-
-                <a
-                  href="/sell"
-                  className="seller-entry-link"
-                  onClick={closeMenu}
-                >
-                  <span>Sell on Dimension Nexus</span>
-                  <span>↗</span>
-                </a>
-
-                {navigation.map(item => (
-                  <a
-                    key={item.href}
-                    href={item.href}
-                    onClick={closeMenu}
-                  >
-                    {"label" in item ? item.label : t[item.key]}
-                    <span>↗</span>
-                  </a>
-                ))}
-              </nav>
-            </div>
-          )}
-        </div>
-
-        <a
-          className="header-brand"
-          href="/"
-          aria-label="DIMENSION NEXUS Home"
-        >
-          <BrandMark />
-          <BrandWordmark compact />
-        </a>
-
-        <div className="header-right" ref={languageRef}>
-          <button
-            className="language-button"
-            onClick={() => setLanguageOpen(value => !value)}
-            aria-expanded={languageOpen}
-          >
-            {language}
-            <span className="language-chevron">⌄</span>
-          </button>
-
-          {languageOpen && (
-            <div className="language-menu">
-              {languages.map(item => (
-                <button
-                  key={item.code}
-                  className={language === item.code ? "language-selected" : ""}
-                  onClick={() => {
-                    setLanguage(item.code);
-                    setLanguageOpen(false);
-                  }}
-                >
-                  {item.label}
-                  {language === item.code && <span>✓</span>}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      </header>
-
-      <section className="hero-section" id="home">
+      <section
+        className="hero-section"
+        id="home"
+        style={{
+          minHeight: "auto",
+          paddingTop: "clamp(35px, 7vh, 75px)",
+          paddingBottom: 35,
+        }}
+      >
         <div className="hero-background-glow" />
 
-        <div className="hero-brand-stage">
-          <div className="hero-brand-copy">
-            <span className="hero-overline">{t.intro}</span>
+        <div
+          className="hero-brand-stage"
+          style={{
+            gridTemplateColumns: "minmax(0, 1fr)",
+            gap: 15,
+          }}
+        >
+          <div
+            className="hero-brand-copy"
+            style={{
+              maxWidth: 850,
+              width: "100%",
+              margin: "0 auto",
+              textAlign: "center",
+            }}
+          >
+            <span className="hero-overline">
+              {t.intro}
+            </span>
 
-            <div className="hero-brand-lockup">
+            <div
+              className="hero-brand-lockup"
+              style={{
+                justifyContent: "center",
+                margin: "20px 0 8px",
+              }}
+            >
               <BrandMark large />
               <BrandWordmark />
             </div>
 
-            <p className="hero-tagline">{t.tagline}</p>
-            <p className="hero-description">{t.description}</p>
+            <p className="hero-tagline">
+              {t.tagline}
+            </p>
 
-            <div className="hero-actions">
-              <a href="/products" className="button-primary">
+            <p
+              className="hero-description"
+              style={{
+                maxWidth: 600,
+                margin: "0 auto",
+              }}
+            >
+              {t.description}
+            </p>
+
+            <div
+              className="hero-actions"
+              style={{
+                width: "100%",
+                maxWidth: 720,
+                margin: "25px auto 0",
+                display: "flex",
+                flexDirection: "column",
+                gap: 0,
+              }}
+            >
+              <a
+                href="/products"
+                className="button-primary"
+                style={{
+                  width: "100%",
+                  minHeight: 52,
+                  borderRadius: 14,
+                }}
+              >
                 {t.explore}
-              </a>
-
-              <a href="/about" className="button-secondary">
-                {t.vision}
+                <span aria-hidden="true"> ↗</span>
               </a>
             </div>
           </div>
         </div>
       </section>
 
-      {showScrollCue && (
-        <button
-          className="scroll-cue"
-          type="button"
-          aria-label="Scroll to Products and Apps"
-          onClick={() =>
-            document.getElementById("products")?.scrollIntoView({
-              behavior: "smooth",
-            })
-          }
+      <section
+        className="products-section"
+        id="products"
+        style={{
+          paddingTop: 28,
+          paddingBottom: 35,
+        }}
+      >
+        <div
+          className="section-heading"
+          style={{
+            marginBottom: 20,
+            alignItems: "center",
+          }}
         >
-          <span>↓</span>
-        </button>
-      )}
-
-      <section className="products-section" id="products">
-        <div className="section-heading">
           <div>
-            <span className="section-eyebrow">01 / THE ECOSYSTEM</span>
+            <span className="section-eyebrow">
+              01 / THE ECOSYSTEM
+            </span>
             <h2>{t.products}</h2>
           </div>
 
@@ -638,11 +536,27 @@ export default function Home() {
         </div>
 
         {productsLoading ? (
-          <div className="product-grid" aria-live="polite">
+          <div
+            className="product-grid"
+            aria-live="polite"
+            style={{
+              display: "flex",
+              justifyContent: "center",
+              padding: 25,
+            }}
+          >
             <p>{t.loading}</p>
           </div>
         ) : productsError ? (
-          <div className="product-grid" role="status">
+          <div
+            className="product-grid"
+            role="status"
+            style={{
+              display: "flex",
+              justifyContent: "center",
+              padding: 25,
+            }}
+          >
             <p>
               {language === "বাংলা"
                 ? "এই মুহূর্তে প্রোডাক্ট লোড করা যাচ্ছে না। পরে আবার চেষ্টা করুন।"
@@ -650,90 +564,202 @@ export default function Home() {
             </p>
           </div>
         ) : products.length === 0 ? (
-          <div className="product-grid" aria-live="polite">
-            <div className="product-card">
-              <div className="product-card-top">
-                <div className="product-icon">
-                  <BrandLogo size={52} title="DIMENSION NEXUS" />
-                </div>
-              </div>
-
+          <div
+            className="product-grid"
+            aria-live="polite"
+            style={{
+              display: "flex",
+              justifyContent: "center",
+            }}
+          >
+            <div
+              className="product-card"
+              style={{
+                width: "100%",
+                maxWidth: 720,
+                minHeight: 130,
+                textAlign: "center",
+              }}
+            >
               <h3>{t.empty}</h3>
               <p>{t.emptyDescription}</p>
             </div>
           </div>
         ) : (
-          <div className="product-grid">
-            {products.map(product => {
+          <div
+            className="product-grid"
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: 12,
+            }}
+          >
+            {products.map((product) => {
               const action = getProductAction(product);
+
               const productDescription =
-                product.shortDescription || product.description || "";
+                product.shortDescription ||
+                product.description ||
+                "";
 
               return (
-                <article className="product-card" key={product.id}>
-                  <div className="product-card-top">
-                    <div className="product-icon">
-                      {product.logo?.fileUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={product.logo.fileUrl}
-                          alt={
-                            product.logo.altText ||
-                            `${product.name} logo`
-                          }
-                          loading="lazy"
-                        />
-                      ) : (
-                        <BrandLogo
-                          size={52}
-                          title={`${product.name} icon`}
-                        />
-                      )}
-                    </div>
-
-                    <span className="product-badge badge-available">
-                      {t.available}
-                    </span>
+                <article
+                  className="product-card home-product-card"
+                  key={product.id}
+                  style={{
+                    width: "100%",
+                    maxWidth: 720,
+                    minHeight: 112,
+                    padding: "13px 15px",
+                    borderRadius: 17,
+                    display: "grid",
+                    gridTemplateColumns:
+                      "58px minmax(0, 1fr) auto",
+                    alignItems: "center",
+                    gap: 13,
+                  }}
+                >
+                  <div
+                    className="product-icon"
+                    style={{
+                      width: 54,
+                      height: 54,
+                      borderRadius: 15,
+                      flexShrink: 0,
+                    }}
+                  >
+                    {product.logo?.fileUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={product.logo.fileUrl}
+                        alt={
+                          product.logo.altText ||
+                          `${product.name} logo`
+                        }
+                        loading="lazy"
+                        style={{
+                          width: "100%",
+                          height: "100%",
+                          objectFit: "cover",
+                        }}
+                      />
+                    ) : (
+                      <BrandLogo
+                        size={42}
+                        title={`${product.name} icon`}
+                      />
+                    )}
                   </div>
 
-                  <span className="product-category">
-                    {product.category?.name ||
-                      getProductTypeLabel(product.type)}
-                  </span>
-
-                  <h3>{product.name}</h3>
-
-                  {productDescription && (
-                    <p>{productDescription}</p>
-                  )}
-
-                  {action.disabled ? (
-                    <span className="product-action product-action-disabled">
-                      {action.label}
-                    </span>
-                  ) : (
-                    <a
-                      href={action.href}
-                      className="product-action"
-                      target={
-                        action.href.startsWith("http") ? "_blank" : undefined
-                      }
-                      rel={
-                        action.href.startsWith("http")
-                          ? "noopener noreferrer"
-                          : undefined
-                      }
-                    >
-                      {action.label}
-                    </a>
-                  )}
-
-                  <a
-                    href={`/products/${encodeURIComponent(product.slug)}`}
-                    className="product-see-more"
+                  <div
+                    style={{
+                      minWidth: 0,
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 4,
+                    }}
                   >
-                    {t.learnMore}
-                  </a>
+                    <span
+                      className="product-category"
+                      style={{
+                        fontSize: 8,
+                        lineHeight: 1.4,
+                      }}
+                    >
+                      {product.category?.name ||
+                        getProductTypeLabel(product.type)}
+                    </span>
+
+                    <h3
+                      style={{
+                        margin: 0,
+                        fontSize: 16,
+                        lineHeight: 1.35,
+                        overflowWrap: "anywhere",
+                      }}
+                    >
+                      {product.name}
+                    </h3>
+
+                    {productDescription && (
+                      <p
+                        style={{
+                          minHeight: 0,
+                          margin: 0,
+                          fontSize: 10,
+                          lineHeight: 1.5,
+                          display: "-webkit-box",
+                          WebkitLineClamp: 2,
+                          WebkitBoxOrient: "vertical",
+                          overflow: "hidden",
+                        }}
+                      >
+                        {productDescription}
+                      </p>
+                    )}
+                  </div>
+
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "stretch",
+                      justifyContent: "center",
+                      gap: 7,
+                      minWidth: 88,
+                    }}
+                  >
+                    {action.disabled ? (
+                      <span
+                        className="product-action product-action-disabled"
+                        style={{
+                          margin: 0,
+                          textAlign: "center",
+                          fontSize: 9,
+                        }}
+                      >
+                        {action.label}
+                      </span>
+                    ) : (
+                      <a
+                        href={action.href}
+                        className="product-action"
+                        target={
+                          action.href.startsWith("http")
+                            ? "_blank"
+                            : undefined
+                        }
+                        rel={
+                          action.href.startsWith("http")
+                            ? "noopener noreferrer"
+                            : undefined
+                        }
+                        style={{
+                          margin: 0,
+                          padding: "9px 10px",
+                          borderRadius: 9,
+                          textAlign: "center",
+                          fontSize: 9,
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {action.label}
+                      </a>
+                    )}
+
+                    <a
+                      href={`/products/${encodeURIComponent(product.slug)}`}
+                      className="product-see-more"
+                      style={{
+                        margin: 0,
+                        textAlign: "center",
+                        fontSize: 9,
+                      }}
+                    >
+                      {t.learnMore}
+                    </a>
+                  </div>
                 </article>
               );
             })}
@@ -743,33 +769,128 @@ export default function Home() {
 
       <FashionEntryCard />
 
-      <section className="about-section" id="about">
-        <div className="about-emblem">
-          <div className="about-emblem-ring" />
-          <BrandMark large />
+      <section
+        className="home-brand-loop"
+        aria-label="Dimension Nexus brand animation"
+      >
+        <div className="home-brand-loop-glow" />
+
+        <div className="home-brand-loop-unit">
+          <BrandLogo
+            size={82}
+            className="home-brand-loop-logo"
+          />
+          <BrandWordmark />
         </div>
 
-        <div className="about-copy">
-          <span className="section-eyebrow">02 / OUR PHILOSOPHY</span>
-          <h2>{t.aboutTitle}</h2>
-          <p>{t.aboutText}</p>
-          <a href="/about" className="text-link">
-            {t.about}
-          </a>
-        </div>
-      </section>
+        <p>INNOVATING BEYOND DIMENSIONS</p>
 
-      <section className="updates-section" id="updates">
-        <div>
-          <span className="section-eyebrow">03 / LATEST UPDATES</span>
-          <h2>{t.updates}</h2>
-          <p>{t.updatesText}</p>
-          <a href="/updates" className="text-link">
-            {t.view}
-          </a>
-        </div>
+        <style>{`
+          .home-brand-loop {
+            position: relative;
+            min-height: 205px;
+            margin: 0 auto;
+            padding: 35px 20px 40px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 15px;
+            overflow: hidden;
+            isolation: isolate;
+            border-top: 1px solid rgba(169,220,220,.08);
+          }
 
-        <div className="updates-symbol">✦</div>
+          .home-brand-loop-glow {
+            position: absolute;
+            z-index: -1;
+            width: 260px;
+            height: 150px;
+            border-radius: 50%;
+            background: rgba(0,190,205,.13);
+            filter: blur(55px);
+            animation: homeBrandGlow 4s ease-in-out infinite alternate;
+          }
+
+          .home-brand-loop-unit {
+            width: min(390px, 85vw);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            animation: homeBrandFloat 4s ease-in-out infinite;
+          }
+
+          .home-brand-loop-logo {
+            flex: 0 0 58px;
+            width: 58px;
+            height: 58px;
+            filter: drop-shadow(0 0 13px rgba(0,210,220,.28));
+          }
+
+          .home-brand-loop-unit .brand-wordmark {
+            width: min(270px, calc(100% - 70px));
+          }
+
+          .home-brand-loop > p {
+            margin: 0;
+            color: #78aeb2;
+            font-size: 8px;
+            font-weight: 750;
+            letter-spacing: .24em;
+            text-align: center;
+          }
+
+          @keyframes homeBrandFloat {
+            0%, 100% {
+              transform: translateY(0) scale(1);
+              filter: brightness(1);
+            }
+            50% {
+              transform: translateY(-5px) scale(1.025);
+              filter: brightness(1.13);
+            }
+          }
+
+          @keyframes homeBrandGlow {
+            from {
+              opacity: .45;
+              transform: scale(.85);
+            }
+            to {
+              opacity: 1;
+              transform: scale(1.15);
+            }
+          }
+
+          @media (prefers-reduced-motion: reduce) {
+            .home-brand-loop-unit,
+            .home-brand-loop-glow {
+              animation: none !important;
+            }
+          }
+
+          @media (max-width: 420px) {
+            .home-product-card {
+              grid-template-columns: 48px minmax(0, 1fr) auto !important;
+              gap: 9px !important;
+              padding: 11px !important;
+            }
+
+            .home-product-card .product-icon {
+              width: 46px !important;
+              height: 46px !important;
+            }
+
+            .home-product-card h3 {
+              font-size: 13px !important;
+            }
+
+            .home-product-card > div:last-child {
+              min-width: 76px !important;
+            }
+          }
+        `}</style>
       </section>
 
       <footer className="site-footer" id="help">
@@ -783,7 +904,7 @@ export default function Home() {
 
           <div className="footer-navigation">
             <a href="/products">{t.products}</a>
-            <a href="/updates">{t.updates}</a>
+            <a href="/updates">What's New</a>
             <a href="/about">{t.about}</a>
             <a href="/help">{t.help}</a>
             <a href="/contact">{t.contact}</a>
@@ -797,8 +918,12 @@ export default function Home() {
         </div>
 
         <div className="footer-bottom">
-          <span>© 2026 DIMENSION NEXUS. All rights reserved.</span>
-          <span>INNOVATING BEYOND DIMENSIONS ✦</span>
+          <span>
+            © 2026 DIMENSION NEXUS. All rights reserved.
+          </span>
+          <span>
+            INNOVATING BEYOND DIMENSIONS ✦
+          </span>
         </div>
       </footer>
     </main>
