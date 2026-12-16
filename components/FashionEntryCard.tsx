@@ -1,4 +1,3 @@
-
 import Link from "next/link";
 
 export default function FashionEntryCard() {
@@ -7,28 +6,34 @@ export default function FashionEntryCard() {
       className="fashion-entry-section"
       aria-labelledby="fashion-entry-title"
     >
-      <div className="fashion-entry-card">
+      <Link
+        href="/fashion"
+        className="fashion-entry-card"
+        aria-label="Explore Fashion — Open Fashion collections"
+      >
+        <div className="fashion-entry-background" aria-hidden="true">
+          <span className="fashion-orbit fashion-orbit-one" />
+          <span className="fashion-orbit fashion-orbit-two" />
+          <span className="fashion-orbit fashion-orbit-three" />
+          <span className="fashion-entry-glow" />
+        </div>
+
         <div className="fashion-entry-content">
           <span className="fashion-entry-eyebrow">
             DIMENSION NEXUS / STYLE COLLECTION
           </span>
 
-          <h2 id="fashion-entry-title">
-            FASHION
-          </h2>
-
-          <h3>
-            Discover Your <span>Style.</span>
-          </h3>
+          <h2 id="fashion-entry-title">FASHION</h2>
 
           <p>
-            Explore fashion products, discover new collections
-            and find pieces that express your individuality.
+            Discover your style. Explore curated collections and
+            find pieces that express your individuality.
           </p>
 
-          <Link href="/fashion" className="fashion-entry-button">
-            Explore Fashion <span aria-hidden="true">↗</span>
-          </Link>
+          <span className="fashion-entry-button">
+            View Fashion
+            <span aria-hidden="true">↗</span>
+          </span>
 
           <span className="fashion-entry-footnote">
             STYLE / EXPRESSION / IDENTITY
@@ -36,391 +41,507 @@ export default function FashionEntryCard() {
         </div>
 
         <div className="fashion-entry-visual" aria-hidden="true">
-          <div className="fashion-visual-glow" />
+          <div className="fashion-visual-orbit" />
 
-          <div className="fashion-visual-frame">
-            <svg
-              viewBox="0 0 420 440"
-              role="img"
-              aria-label="Fashion clothing illustration"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <defs>
-                <linearGradient id="fashionFabric" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#8ce8e3" />
-                  <stop offset="55%" stopColor="#35b9c8" />
-                  <stop offset="100%" stopColor="#12627c" />
-                </linearGradient>
+          <svg
+            className="fashion-clothing-art"
+            viewBox="0 0 520 390"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <defs>
+              <linearGradient id="fashionShirt" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#B9FFF1" />
+                <stop offset="48%" stopColor="#42D8D0" />
+                <stop offset="100%" stopColor="#167F9D" />
+              </linearGradient>
 
-                <linearGradient id="fashionShadow" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#173e52" />
-                  <stop offset="100%" stopColor="#071b2a" />
-                </linearGradient>
+              <linearGradient id="fashionJacket" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#DCE8FF" />
+                <stop offset="100%" stopColor="#6684C8" />
+              </linearGradient>
 
-                <linearGradient id="fashionMetal" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#d5ffff" />
-                  <stop offset="100%" stopColor="#48aab7" />
-                </linearGradient>
-              </defs>
+              <linearGradient id="fashionPants" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#426D91" />
+                <stop offset="100%" stopColor="#17334F" />
+              </linearGradient>
 
-              <ellipse
-                cx="210"
-                cy="390"
-                rx="130"
-                ry="19"
-                fill="#020d18"
-                opacity=".55"
-              />
+              <linearGradient id="fashionBag" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#E8C99A" />
+                <stop offset="100%" stopColor="#A8754D" />
+              </linearGradient>
 
+              <filter id="fashionShadow">
+                <feGaussianBlur stdDeviation="9" />
+              </filter>
+            </defs>
+
+            {/* Background shadows */}
+            <ellipse
+              cx="270"
+              cy="338"
+              rx="190"
+              ry="19"
+              fill="#000"
+              opacity=".38"
+              filter="url(#fashionShadow)"
+            />
+
+            {/* Jacket on the left */}
+            <g transform="translate(34 72) rotate(-13 105 130)">
               <path
-                d="M120 78 L300 78 L330 355 L90 355 Z"
-                fill="url(#fashionShadow)"
-                opacity=".55"
-              />
-
-              <path
-                d="M210 38 C210 38 194 52 194 68
-                   L210 85 L226 68 C226 52 210 38 210 38Z"
-                fill="none"
-                stroke="url(#fashionMetal)"
-                strokeWidth="5"
-                strokeLinecap="round"
-              />
-
-              <path
-                d="M210 85 L210 110"
-                stroke="url(#fashionMetal)"
-                strokeWidth="5"
-                strokeLinecap="round"
-              />
-
-              <path
-                d="M210 110
-                   C184 110 165 123 145 143
-                   L112 174
-                   L139 211
-                   L164 192
-                   L164 330
-                   Q210 351 256 330
-                   L256 192
-                   L281 211
-                   L308 174
-                   L275 143
-                   C255 123 236 110 210 110Z"
-                fill="url(#fashionFabric)"
-                stroke="#a9f8ef"
+                d="M80 25 L112 8 L145 25 L177 55 L207 110 L177 131 L158 105 L164 244 L52 244 L58 105 L39 131 L9 110 L39 55 Z"
+                fill="url(#fashionJacket)"
+                stroke="#D9E7FF"
                 strokeWidth="3"
                 strokeLinejoin="round"
               />
-
               <path
-                d="M164 192 L139 211 L112 174 L145 143"
-                fill="none"
-                stroke="#c3fff5"
-                strokeWidth="3"
-                opacity=".75"
-              />
-
-              <path
-                d="M256 192 L281 211 L308 174 L275 143"
-                fill="none"
-                stroke="#c3fff5"
-                strokeWidth="3"
-                opacity=".75"
-              />
-
-              <path
-                d="M190 112 L210 146 L230 112"
-                fill="none"
-                stroke="#d6fff8"
-                strokeWidth="3"
+                d="M112 8 L92 65 L112 91 L132 65 L145 25"
+                stroke="#F0F5FF"
+                strokeWidth="4"
                 strokeLinejoin="round"
               />
-
               <path
-                d="M210 146 L210 328"
-                stroke="#d6fff8"
-                strokeWidth="2"
-                opacity=".45"
-              />
-
-              <path
-                d="M175 225 Q210 242 245 225"
-                fill="none"
-                stroke="#d6fff8"
+                d="M112 91 L112 241"
+                stroke="#D8E6FF"
                 strokeWidth="2"
                 opacity=".65"
               />
-
               <path
-                d="M178 270 Q210 286 242 270"
-                fill="none"
-                stroke="#d6fff8"
+                d="M59 105 L82 128 M164 105 L142 128"
+                stroke="#F0F5FF"
+                strokeWidth="3"
+              />
+              <path
+                d="M74 175 L96 175 M130 175 L151 175"
+                stroke="#F0F5FF"
+                strokeWidth="3"
+                opacity=".7"
+              />
+              <circle cx="112" cy="121" r="3" fill="#F5FFFF" />
+              <circle cx="112" cy="146" r="3" fill="#F5FFFF" />
+            </g>
+
+            {/* Main shirt */}
+            <g transform="translate(184 38) rotate(5 105 140)">
+              <path
+                d="M105 20 C92 20 81 29 69 40 L27 70 L3 125 L43 147 L64 112 L61 278 Q105 296 149 278 L146 112 L167 147 L207 125 L183 70 L141 40 C129 29 118 20 105 20Z"
+                fill="url(#fashionShirt)"
+                stroke="#C9FFF4"
+                strokeWidth="3"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M78 35 L105 78 L132 35"
+                stroke="#E5FFF9"
+                strokeWidth="4"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M105 78 L105 278"
+                stroke="#D5FFF7"
                 strokeWidth="2"
-                opacity=".45"
+                opacity=".6"
               />
-
               <path
-                d="M145 143 L164 192 M275 143 L256 192"
-                stroke="#0c5269"
-                strokeWidth="5"
-                opacity=".5"
+                d="M68 164 Q105 178 142 164"
+                stroke="#E5FFF9"
+                strokeWidth="2"
+                opacity=".55"
               />
+              <circle cx="105" cy="106" r="3" fill="#EFFFFF" />
+              <circle cx="105" cy="128" r="3" fill="#EFFFFF" />
+              <circle cx="105" cy="150" r="3" fill="#EFFFFF" />
+            </g>
 
-              <circle cx="210" cy="178" r="4" fill="#e4ffff" />
-              <circle cx="210" cy="198" r="4" fill="#e4ffff" />
-              <circle cx="210" cy="218" r="4" fill="#e4ffff" />
-
+            {/* Pants on the right */}
+            <g transform="translate(365 120) rotate(12 55 105)">
               <path
-                d="M90 355 L330 355"
-                stroke="url(#fashionMetal)"
-                strokeWidth="5"
-                strokeLinecap="round"
-              />
-
-              <path
-                d="M210 355 L210 390"
-                stroke="url(#fashionMetal)"
-                strokeWidth="5"
-                strokeLinecap="round"
-              />
-
-              <path
-                d="M150 390 L270 390"
-                stroke="url(#fashionMetal)"
-                strokeWidth="5"
-                strokeLinecap="round"
-              />
-
-              <path
-                d="M84 95 L96 107 M90 101 L78 113"
-                stroke="#78e4df"
+                d="M12 0 L113 0 L108 91 L91 211 L53 211 L48 91 L31 211 L-7 211 L-1 91 Z"
+                fill="url(#fashionPants)"
+                stroke="#8DBDD7"
                 strokeWidth="3"
-                strokeLinecap="round"
+                strokeLinejoin="round"
               />
-
               <path
-                d="M326 115 L338 127 M332 121 L320 133"
-                stroke="#78e4df"
+                d="M12 0 L10 27 L112 27 L113 0"
+                stroke="#A9D9F0"
                 strokeWidth="3"
-                strokeLinecap="round"
               />
-
               <path
-                d="M330 285 L340 285 M335 280 L335 290"
-                stroke="#78e4df"
-                strokeWidth="3"
-                strokeLinecap="round"
+                d="M60 27 L48 91 M60 27 L91 91"
+                stroke="#A9D9F0"
+                strokeWidth="2"
+                opacity=".65"
               />
-            </svg>
-          </div>
+            </g>
 
-          <span className="fashion-visual-label">
+            {/* Floating bag */}
+            <g transform="translate(360 22) rotate(13 42 42)">
+              <path
+                d="M13 37 L71 37 L79 104 L5 104 Z"
+                fill="url(#fashionBag)"
+                stroke="#FFE4BB"
+                strokeWidth="3"
+              />
+              <path
+                d="M25 38 C25 0 59 0 59 38"
+                stroke="#EAC79A"
+                strokeWidth="5"
+                fill="none"
+              />
+              <path
+                d="M27 61 L57 61"
+                stroke="#FFE8C9"
+                strokeWidth="3"
+                opacity=".7"
+              />
+            </g>
+
+            {/* Floating fashion details */}
+            <g fill="#8DEFE3">
+              <circle cx="67" cy="45" r="4" />
+              <circle cx="456" cy="88" r="3" />
+              <circle cx="448" cy="278" r="5" />
+              <circle cx="162" cy="319" r="3" />
+            </g>
+
+            <g
+              stroke="#8DEFE3"
+              strokeWidth="3"
+              strokeLinecap="round"
+              opacity=".85"
+            >
+              <path d="M70 270 L86 286 M86 270 L70 286" />
+              <path d="M450 158 L465 173 M465 158 L450 173" />
+              <path d="M280 18 L292 30 M292 18 L280 30" />
+            </g>
+          </svg>
+
+          <span className="fashion-visual-caption">
             THE FASHION EDIT
           </span>
         </div>
 
-        <div className="fashion-entry-corner">DN / 01</div>
-      </div>
+        <span className="fashion-entry-index">DN / 01</span>
+      </Link>
 
       <style>{`
         .fashion-entry-section {
           width: 100%;
           max-width: 1320px;
           margin: 0 auto;
-          padding: 30px 6.2% 75px;
+          padding: 24px 6.2% 48px;
         }
 
         .fashion-entry-card {
           position: relative;
           display: grid;
-          grid-template-columns: 1.05fr .95fr;
+          grid-template-columns: 1.08fr .92fr;
           align-items: center;
-          min-height: 390px;
+          width: 100%;
+          aspect-ratio: 16 / 9;
+          min-height: 270px;
+          max-height: 490px;
           overflow: hidden;
-          border: 1px solid rgba(56,223,245,.25);
-          border-radius: 22px;
+          isolation: isolate;
+          border: 1px solid rgba(93, 226, 220, .25);
+          border-radius: 23px;
           background:
-            radial-gradient(circle at 78% 45%, rgba(22,143,189,.22), transparent 36%),
-            linear-gradient(125deg, #0b2935, #061923 75%);
+            radial-gradient(
+              ellipse at 77% 48%,
+              rgba(28, 143, 160, .23),
+              transparent 42%
+            ),
+            linear-gradient(120deg, #102F3B 0%, #071D29 57%, #061923 100%);
+          text-decoration: none;
+          color: inherit;
+          -webkit-tap-highlight-color: transparent;
+          transition:
+            border-color .25s ease,
+            transform .25s ease,
+            box-shadow .25s ease;
+        }
+
+        .fashion-entry-card:hover {
+          border-color: rgba(93, 226, 220, .55);
+          transform: translateY(-3px);
+          box-shadow: 0 18px 50px rgba(0, 0, 0, .2);
+        }
+
+        .fashion-entry-card:focus-visible {
+          outline: 2px solid #58E5D9;
+          outline-offset: 4px;
+        }
+
+        .fashion-entry-background {
+          position: absolute;
+          inset: 0;
+          z-index: -1;
+          overflow: hidden;
+          pointer-events: none;
+        }
+
+        .fashion-entry-glow {
+          position: absolute;
+          width: 50%;
+          aspect-ratio: 1;
+          top: 8%;
+          right: 3%;
+          border-radius: 50%;
+          background: rgba(37, 204, 196, .15);
+          filter: blur(65px);
+        }
+
+        .fashion-orbit {
+          position: absolute;
+          border: 1px solid rgba(93, 226, 220, .12);
+          border-radius: 50%;
+          transform: rotate(-24deg);
+        }
+
+        .fashion-orbit-one {
+          width: 390px;
+          height: 180px;
+          top: 8%;
+          right: -5%;
+        }
+
+        .fashion-orbit-two {
+          width: 330px;
+          height: 150px;
+          top: 25%;
+          right: 5%;
+          transform: rotate(34deg);
+        }
+
+        .fashion-orbit-three {
+          width: 270px;
+          height: 120px;
+          top: 38%;
+          right: 13%;
+          transform: rotate(-48deg);
         }
 
         .fashion-entry-content {
           position: relative;
           z-index: 2;
-          padding: 45px;
+          min-width: 0;
+          padding: 35px 0 35px 9%;
         }
 
         .fashion-entry-eyebrow {
-          color: #79d7d1;
-          font-size: 9px;
-          font-weight: 800;
+          display: block;
+          color: #83D9D0;
+          font-size: clamp(7px, .85vw, 10px);
+          font-weight: 850;
           letter-spacing: .2em;
         }
 
         .fashion-entry-content h2 {
-          margin: 17px 0 5px;
-          color: #f0fbfa;
+          margin: 17px 0 12px;
+          color: #F3FFFC;
           font-family: "Space Grotesk", sans-serif;
-          font-size: clamp(48px, 7vw, 76px);
+          font-size: clamp(43px, 7.2vw, 88px);
           font-weight: 900;
-          line-height: 1;
-          letter-spacing: -.07em;
-        }
-
-        .fashion-entry-content h3 {
-          margin: 13px 0 12px;
-          color: #eaf8f8;
-          font-size: clamp(20px, 3vw, 29px);
-          font-weight: 750;
-          letter-spacing: -.04em;
-        }
-
-        .fashion-entry-content h3 span {
-          color: #38dff5;
+          line-height: .95;
+          letter-spacing: -.075em;
+          text-shadow: 0 8px 35px rgba(0, 0, 0, .2);
         }
 
         .fashion-entry-content p {
-          max-width: 420px;
+          max-width: 390px;
           margin: 0;
-          color: #9bb4b9;
-          font-size: 13px;
-          line-height: 1.9;
+          color: #A7C2C5;
+          font-size: clamp(9px, 1.1vw, 13px);
+          line-height: 1.8;
         }
 
         .fashion-entry-button {
-          min-height: 47px;
-          width: fit-content;
-          margin-top: 25px;
-          padding: 0 19px;
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          gap: 15px;
-          border: 1px solid rgba(56,223,245,.4);
+          gap: 20px;
+          min-height: 40px;
+          margin-top: 22px;
+          padding: 0 17px;
+          border: 1px solid rgba(91, 229, 219, .42);
           border-radius: 8px;
-          background: rgba(56,223,245,.11);
-          color: #b8f5f4;
-          font-size: 11px;
+          background: rgba(67, 213, 204, .12);
+          color: #C9FFF6;
+          font-size: 10px;
           font-weight: 850;
-          text-decoration: none;
-          transition: background .2s ease, transform .2s ease;
+          letter-spacing: .04em;
+          transition: background .2s ease, gap .2s ease;
         }
 
-        .fashion-entry-button:hover {
-          transform: translateY(-2px);
-          background: rgba(56,223,245,.2);
+        .fashion-entry-card:hover .fashion-entry-button {
+          gap: 27px;
+          background: rgba(67, 213, 204, .2);
         }
 
         .fashion-entry-footnote {
           display: block;
-          margin-top: 25px;
-          color: #668c98;
+          margin-top: 22px;
+          color: #709DA3;
           font-size: 8px;
-          font-weight: 750;
-          letter-spacing: .2em;
+          font-weight: 800;
+          letter-spacing: .18em;
         }
 
         .fashion-entry-visual {
           position: relative;
           display: grid;
           place-items: center;
-          min-height: 350px;
+          width: 100%;
+          height: 100%;
+          min-width: 0;
           overflow: hidden;
         }
 
-        .fashion-visual-glow {
+        .fashion-visual-orbit {
           position: absolute;
-          width: 270px;
-          height: 270px;
+          width: 74%;
+          aspect-ratio: 1;
+          border: 1px solid rgba(111, 232, 220, .16);
           border-radius: 50%;
-          background: rgba(56,223,245,.12);
-          filter: blur(55px);
+          box-shadow:
+            0 0 0 22px rgba(111, 232, 220, .025),
+            0 0 0 48px rgba(111, 232, 220, .02);
         }
 
-        .fashion-visual-frame {
+        .fashion-clothing-art {
           position: relative;
           z-index: 1;
-          display: grid;
-          place-items: center;
-          width: min(100%, 360px);
-          height: 330px;
-          border: 1px solid rgba(56,223,245,.18);
-          border-radius: 48% 48% 22px 22px;
-          background: linear-gradient(150deg, rgba(21,74,87,.38), rgba(5,25,36,.35));
+          display: block;
+          width: 112%;
+          max-width: 570px;
+          height: auto;
+          max-height: 100%;
+          overflow: visible;
+          filter: drop-shadow(0 18px 22px rgba(0, 0, 0, .28));
+          animation: fashionArtFloat 5s ease-in-out infinite;
         }
 
-        .fashion-visual-frame svg {
-          width: 100%;
-          max-width: 320px;
-          height: 100%;
-          filter: drop-shadow(0 15px 22px rgba(0,0,0,.28));
-        }
-
-        .fashion-visual-label {
+        .fashion-visual-caption {
           position: absolute;
-          bottom: 12px;
-          color: #79b5bb;
+          right: 8%;
+          bottom: 8%;
+          color: #85BDB9;
           font-size: 8px;
-          font-weight: 800;
-          letter-spacing: .22em;
+          font-weight: 850;
+          letter-spacing: .2em;
         }
 
-        .fashion-entry-corner {
+        .fashion-entry-index {
           position: absolute;
-          top: 17px;
-          right: 19px;
-          color: rgba(121,215,209,.65);
+          top: 18px;
+          right: 20px;
+          color: rgba(131, 217, 208, .65);
           font-size: 9px;
-          font-weight: 800;
+          font-weight: 850;
           letter-spacing: .15em;
+        }
+
+        @keyframes fashionArtFloat {
+          0%, 100% {
+            transform: translateY(0);
+          }
+          50% {
+            transform: translateY(-7px);
+          }
         }
 
         @media (max-width: 700px) {
           .fashion-entry-section {
-            padding: 18px 19px 55px;
+            padding: 17px 19px 35px;
           }
 
           .fashion-entry-card {
-            grid-template-columns: 1fr;
-            min-height: auto;
+            grid-template-columns: 1.05fr .95fr;
+            min-height: 0;
+            max-height: none;
+            border-radius: 17px;
           }
 
           .fashion-entry-content {
-            padding: 30px 23px 5px;
+            padding: 22px 0 20px 8%;
+          }
+
+          .fashion-entry-eyebrow {
+            font-size: 6px;
+            letter-spacing: .12em;
           }
 
           .fashion-entry-content h2 {
-            font-size: 57px;
-          }
-
-          .fashion-entry-content h3 {
-            font-size: 22px;
+            margin: 13px 0 9px;
+            font-size: clamp(30px, 8vw, 49px);
           }
 
           .fashion-entry-content p {
-            font-size: 12px;
+            max-width: 210px;
+            font-size: clamp(7px, 1.9vw, 10px);
+            line-height: 1.65;
           }
 
-          .fashion-entry-visual {
-            min-height: 270px;
-          }
-
-          .fashion-visual-frame {
-            width: min(85%, 310px);
-            height: 250px;
-          }
-
-          .fashion-visual-frame svg {
-            max-width: 245px;
+          .fashion-entry-button {
+            min-height: 31px;
+            margin-top: 13px;
+            padding: 0 11px;
+            gap: 10px;
+            border-radius: 6px;
+            font-size: 8px;
           }
 
           .fashion-entry-footnote {
-            margin-top: 18px;
+            margin-top: 12px;
+            font-size: 6px;
+            letter-spacing: .1em;
+          }
+
+          .fashion-visual-caption {
+            right: 7%;
+            bottom: 6%;
+            font-size: 6px;
+          }
+
+          .fashion-entry-index {
+            top: 10px;
+            right: 11px;
+            font-size: 7px;
+          }
+
+          .fashion-clothing-art {
+            width: 125%;
+          }
+        }
+
+        @media (max-width: 390px) {
+          .fashion-entry-section {
+            padding-right: 15px;
+            padding-left: 15px;
+          }
+
+          .fashion-entry-content h2 {
+            font-size: 29px;
+          }
+
+          .fashion-entry-content p {
+            font-size: 7px;
+          }
+
+          .fashion-entry-footnote {
+            font-size: 5px;
           }
         }
 
         @media (prefers-reduced-motion: reduce) {
+          .fashion-clothing-art {
+            animation: none;
+          }
+
+          .fashion-entry-card,
           .fashion-entry-button {
             transition: none;
           }
