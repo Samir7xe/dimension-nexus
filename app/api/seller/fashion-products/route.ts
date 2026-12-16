@@ -2,12 +2,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSellerSession } from "@/lib/seller-auth";
-import { ProductType } from "@/app/generated/prisma/client";
+import {
+  Prisma,
+  ProductType,
+} from "@/app/generated/prisma/client";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_GALLERY_IMAGES = 30;
+const MAX_PRICE = 9999999999.99;
 
 type JsonRecord = Record<string, unknown>;
 
@@ -43,6 +47,86 @@ function isHttpUrl(value: string): boolean {
   }
 }
 
+function parsePrice(value: unknown): Prisma.Decimal | null {
+  if (
+    value === undefined ||
+    value === null ||
+    (typeof value === "string" && value.trim() === "")
+  ) {
+    return null;
+  }
+
+  const raw =
+    typeof value === "number" || typeof value === "string"
+      ? String(value).trim()
+      : "";
+
+  if (
+    !raw ||
+    !/^\d{1,10}(?:\.\d{1,2})?$/.test(raw)
+  ) {
+    throw new Error(
+      "Enter a valid price with up to 2 decimal places."
+    );
+  }
+
+  const number = Number(raw);
+
+  if (
+    !Number.isFinite(number) ||
+    number < 0 ||
+    number > MAX_PRICE
+  ) {
+    throw new Error("The entered price is outside the allowed range.");
+  }
+
+  return new Prisma.Decimal(raw);
+}
+
+function getDiscountPercent(
+  sellingPrice: Prisma.Decimal | number | string | null,
+  originalPrice: Prisma.Decimal | number | string | null
+): number | null {
+  if (sellingPrice === null || originalPrice === null) {
+    return null;
+  }
+
+  const selling = Number(sellingPrice);
+  const original = Number(originalPrice);
+
+  if (
+    !Number.isFinite(selling) ||
+    !Number.isFinite(original) ||
+    original <= selling ||
+    original <= 0
+  ) {
+    return null;
+  }
+
+  return Math.round(
+    ((original - selling) / original) * 100
+  );
+}
+
+function formatProductPricing<
+  T extends {
+    sellingPrice: Prisma.Decimal | null;
+    originalPrice: Prisma.Decimal | null;
+    currency: string;
+  }
+>(product: T) {
+  return {
+    ...product,
+    sellingPrice: product.sellingPrice?.toString() ?? null,
+    originalPrice: product.originalPrice?.toString() ?? null,
+    currency: product.currency,
+    discountPercent: getDiscountPercent(
+      product.sellingPrice,
+      product.originalPrice
+    ),
+  };
+}
+
 async function getApprovedSeller() {
   const session = await getSellerSession();
 
@@ -62,7 +146,10 @@ async function getApprovedSeller() {
     },
   });
 
-  if (!user || user.email.toLowerCase() !== session.email.toLowerCase()) {
+  if (
+    !user ||
+    user.email.toLowerCase() !== session.email.toLowerCase()
+  ) {
     return { error: "UNAUTHORIZED" as const };
   }
 
@@ -103,7 +190,9 @@ async function getApprovedSeller() {
   return { seller };
 }
 
-function authError(error: "UNAUTHORIZED" | "NOT_APPROVED") {
+function authError(
+  error: "UNAUTHORIZED" | "NOT_APPROVED"
+) {
   if (error === "UNAUTHORIZED") {
     return json(
       {
@@ -165,12 +254,18 @@ export async function GET() {
         fashionAffiliateUrl: true,
         fashionAvailability: true,
         fashionSeason: true,
+
+        sellingPrice: true,
+        originalPrice: true,
+        currency: true,
+
         status: true,
         publishStatus: true,
         isVisible: true,
         createdAt: true,
         updatedAt: true,
         publishedAt: true,
+
         logo: {
           select: {
             id: true,
@@ -179,6 +274,7 @@ export async function GET() {
             altText: true,
           },
         },
+
         subcategory: {
           select: {
             id: true,
@@ -186,6 +282,7 @@ export async function GET() {
             slug: true,
           },
         },
+
         fashionCollectionItems: {
           select: {
             collection: {
@@ -197,6 +294,7 @@ export async function GET() {
             },
           },
         },
+
         fashionColorImages: {
           orderBy: [
             { displayOrder: "asc" },
@@ -224,7 +322,7 @@ export async function GET() {
 
     return json({
       success: true,
-      products,
+      products: products.map(formatProductPricing),
     });
   } catch (error) {
     console.error("Fashion seller products list failed:", error);
@@ -273,11 +371,15 @@ export async function POST(request: NextRequest) {
 
     const data = body;
 
-    if (data.type !== undefined && data.type !== "FASHION") {
+    if (
+      data.type !== undefined &&
+      data.type !== "FASHION"
+    ) {
       return json(
         {
           success: false,
-          message: "Seller accounts can submit Fashion products only.",
+          message:
+            "Seller accounts can submit Fashion products only.",
         },
         400
       );
@@ -294,11 +396,78 @@ export async function POST(request: NextRequest) {
     const availability = clean(data.availability, 40);
     const season = clean(data.season, 40);
 
+    let sellingPrice: Prisma.Decimal | null;
+    let originalPrice: Prisma.Decimal | null;
+
+    try {
+      sellingPrice = parsePrice(data.sellingPrice);
+      originalPrice = parsePrice(data.originalPrice);
+    } catch (error) {
+      return json(
+        {
+          success: false,
+          message:
+            error instanceof Error
+              ? error.message
+              : "Invalid product price.",
+        },
+        400
+      );
+    }
+
+    const currencyInput =
+      data.currency === undefined ||
+      data.currency === null ||
+      data.currency === ""
+        ? "INR"
+        : clean(data.currency, 3).toUpperCase();
+
+    if (!/^[A-Z]{3}$/.test(currencyInput)) {
+      return json(
+        {
+          success: false,
+          message:
+            "Currency must be a valid 3-letter uppercase currency code.",
+        },
+        400
+      );
+    }
+
+    if (
+      originalPrice !== null &&
+      sellingPrice === null
+    ) {
+      return json(
+        {
+          success: false,
+          message:
+            "Selling Price is required when Original Price is entered.",
+        },
+        400
+      );
+    }
+
+    if (
+      sellingPrice !== null &&
+      originalPrice !== null &&
+      originalPrice.lessThanOrEqualTo(sellingPrice)
+    ) {
+      return json(
+        {
+          success: false,
+          message:
+            "Original Price must be greater than Selling Price.",
+        },
+        400
+      );
+    }
+
     if (name.length < 2) {
       return json(
         {
           success: false,
-          message: "Product name must contain at least 2 characters.",
+          message:
+            "Product name must contain at least 2 characters.",
         },
         400
       );
@@ -319,7 +488,8 @@ export async function POST(request: NextRequest) {
       return json(
         {
           success: false,
-          message: "Enter a valid HTTP or HTTPS Affiliate URL.",
+          message:
+            "Enter a valid HTTP or HTTPS Affiliate URL.",
         },
         400
       );
@@ -339,7 +509,8 @@ export async function POST(request: NextRequest) {
       return json(
         {
           success: false,
-          message: "Select an active Fashion Collection and Category.",
+          message:
+            "Select an active Fashion Collection and Category.",
         },
         400
       );
@@ -355,7 +526,8 @@ export async function POST(request: NextRequest) {
       return json(
         {
           success: false,
-          message: "Select a valid product availability.",
+          message:
+            "Select a valid product availability.",
         },
         400
       );
@@ -401,7 +573,11 @@ export async function POST(request: NextRequest) {
       displayOrder: number;
     }[] = [];
 
-    for (let index = 0; index < rawGallery.length; index++) {
+    for (
+      let index = 0;
+      index < rawGallery.length;
+      index++
+    ) {
       const item = rawGallery[index];
 
       if (!isObject(item)) {
@@ -441,11 +617,14 @@ export async function POST(request: NextRequest) {
       ...galleryImages.map((item) => item.mediaId),
     ];
 
-    if (new Set(allMediaIds).size !== allMediaIds.length) {
+    if (
+      new Set(allMediaIds).size !== allMediaIds.length
+    ) {
       return json(
         {
           success: false,
-          message: "The same image cannot be selected more than once.",
+          message:
+            "The same image cannot be selected more than once.",
         },
         400
       );
@@ -465,7 +644,8 @@ export async function POST(request: NextRequest) {
       return json(
         {
           success: false,
-          message: "Fashion Marketplace is not available right now.",
+          message:
+            "Fashion Marketplace is not available right now.",
         },
         503
       );
@@ -564,64 +744,75 @@ export async function POST(request: NextRequest) {
     const autoPublish =
       auth.seller.autoPublishFashionProducts;
 
-    const product = await prisma.$transaction(async (tx) => {
-      return tx.product.create({
-        data: {
-          name,
-          slug,
-          description: description || null,
-          shortDescription: shortDescription || null,
+    const product = await prisma.$transaction(
+      async (tx) => {
+        return tx.product.create({
+          data: {
+            name,
+            slug,
+            description: description || null,
+            shortDescription: shortDescription || null,
 
-          type: ProductType.FASHION,
-          categoryId: fashionCategory.id,
-          subcategoryId: subcategory.id,
-          logoMediaId: mainImageId,
+            type: ProductType.FASHION,
+            categoryId: fashionCategory.id,
+            subcategoryId: subcategory.id,
+            logoMediaId: mainImageId,
 
-          fashionAffiliateUrl: affiliateUrl,
-          fashionAvailability: availability,
-          fashionSeason: season || null,
+            fashionAffiliateUrl: affiliateUrl,
+            fashionAvailability: availability,
+            fashionSeason: season || null,
 
-          sellerId: auth.seller.id,
+            sellingPrice,
+            originalPrice,
+            currency: currencyInput,
 
-          status: autoPublish ? "published" : "draft",
-          publishStatus: autoPublish ? "published" : "draft",
-          isVisible: autoPublish,
-          isFeatured: false,
-          isVerified: false,
-          displayOrder: 0,
-          priority: 0,
-          publishedAt: autoPublish ? new Date() : null,
+            sellerId: auth.seller.id,
 
-          fashionCollectionItems: {
-            create: {
-              collectionId: collection.id,
-              displayOrder: 0,
+            status: autoPublish ? "published" : "draft",
+            publishStatus: autoPublish ? "published" : "draft",
+            isVisible: autoPublish,
+            isFeatured: false,
+            isVerified: false,
+            displayOrder: 0,
+            priority: 0,
+            publishedAt: autoPublish ? new Date() : null,
+
+            fashionCollectionItems: {
+              create: {
+                collectionId: collection.id,
+                displayOrder: 0,
+              },
+            },
+
+            fashionColorImages: {
+              create: galleryImages.map((image) => ({
+                mediaId: image.mediaId,
+                colorName: image.colorName,
+                displayOrder: image.displayOrder,
+              })),
             },
           },
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            type: true,
 
-          fashionColorImages: {
-            create: galleryImages.map((image) => ({
-              mediaId: image.mediaId,
-              colorName: image.colorName,
-              displayOrder: image.displayOrder,
-            })),
+            sellingPrice: true,
+            originalPrice: true,
+            currency: true,
+
+            fashionAvailability: true,
+            fashionSeason: true,
+            status: true,
+            publishStatus: true,
+            isVisible: true,
+            createdAt: true,
+            publishedAt: true,
           },
-        },
-        select: {
-          id: true,
-          name: true,
-          slug: true,
-          type: true,
-          fashionAvailability: true,
-          fashionSeason: true,
-          status: true,
-          publishStatus: true,
-          isVisible: true,
-          createdAt: true,
-          publishedAt: true,
-        },
-      });
-    });
+        });
+      }
+    );
 
     return json(
       {
@@ -629,12 +820,15 @@ export async function POST(request: NextRequest) {
         message: autoPublish
           ? "Fashion product published successfully."
           : "Fashion product submitted successfully. It will remain hidden until it is approved by Admin.",
-        product,
+        product: formatProductPricing(product),
       },
       201
     );
   } catch (error) {
-    console.error("Fashion seller product submission failed:", error);
+    console.error(
+      "Fashion seller product submission failed:",
+      error
+    );
 
     return json(
       {
