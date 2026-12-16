@@ -67,6 +67,30 @@ function parseProductIds(value: unknown): string[] | null {
   return ids;
 }
 
+function getDiscountPercent(
+  sellingPrice: unknown,
+  originalPrice: unknown
+): number | null {
+  if (sellingPrice == null || originalPrice == null) {
+    return null;
+  }
+
+  const selling = Number(sellingPrice);
+  const original = Number(originalPrice);
+
+  if (
+    !Number.isFinite(selling) ||
+    !Number.isFinite(original) ||
+    selling < 0 ||
+    original <= selling ||
+    original <= 0
+  ) {
+    return null;
+  }
+
+  return Math.round(((original - selling) / original) * 100);
+}
+
 async function requireAdmin() {
   const session = await getAdminSession();
   return session !== null;
@@ -288,6 +312,12 @@ export async function GET() {
           slug: true,
           websiteUrl: true,
           accessUrl: true,
+
+          // Current product pricing
+          sellingPrice: true,
+          originalPrice: true,
+          currency: true,
+
           logo: {
             select: {
               fileUrl: true,
@@ -325,10 +355,18 @@ export async function GET() {
       }),
     ]);
 
+    const productsWithDiscount = fashionProducts.map((product) => ({
+      ...product,
+      discountPercent: getDiscountPercent(
+        product.sellingPrice,
+        product.originalPrice
+      ),
+    }));
+
     return json({
       success: true,
       collections,
-      fashionProducts,
+      fashionProducts: productsWithDiscount,
     });
   } catch (error) {
     console.error("Admin fashion collections GET failed:", error);
