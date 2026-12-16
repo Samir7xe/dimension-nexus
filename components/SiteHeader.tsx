@@ -1,9 +1,11 @@
+
 "use client";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import BrandLogo from "@/components/BrandLogo";
 import BrandWordmark from "@/components/BrandWordmark";
+import { useTheme } from "@/components/ThemeProvider";
 
 export type SiteLanguage =
   | "EN"
@@ -89,6 +91,8 @@ export default function SiteHeader({
   const headerRef = useRef<HTMLElement>(null);
 
   const language = controlledLanguage ?? internalLanguage;
+
+  const { theme, toggleTheme } = useTheme();
 
   useEffect(() => {
     if (controlledLanguage) {
@@ -342,6 +346,85 @@ export default function SiteHeader({
                   </span>
                 </Link>
               ))}
+
+              <div
+                className="theme-menu-item"
+                style={{
+                  minHeight: 52,
+                  padding: "10px 12px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 10,
+                  borderTop: "1px solid rgba(169,220,220,.12)",
+                  color: "#c5dadd",
+                  fontSize: 12,
+                  fontWeight: 600,
+                }}
+              >
+                <span
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 3,
+                  }}
+                >
+                  <span>Theme</span>
+                  <span
+                    style={{
+                      color: "#8daeb5",
+                      fontSize: 10,
+                      fontWeight: 500,
+                    }}
+                  >
+                    {theme === "dark" ? "Dark Mode" : "Light Mode"}
+                  </span>
+                </span>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={theme === "light"}
+                  aria-label="Toggle light and dark theme"
+                  onClick={toggleTheme}
+                  style={{
+                    width: 54,
+                    height: 29,
+                    padding: 3,
+                    flexShrink: 0,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent:
+                      theme === "light" ? "flex-end" : "flex-start",
+                    border: "1px solid var(--line)",
+                    borderRadius: 30,
+                    background:
+                      theme === "light"
+                        ? "rgba(7,157,184,.24)"
+                        : "rgba(56,223,245,.12)",
+                    cursor: "pointer",
+                    transition: "background .2s ease",
+                  }}
+                >
+                  <span
+                    style={{
+                      width: 21,
+                      height: 21,
+                      display: "grid",
+                      placeItems: "center",
+                      borderRadius: "50%",
+                      background:
+                        theme === "light" ? "#079db8" : "#38dff5",
+                      color: "#04131b",
+                      fontSize: 12,
+                      lineHeight: 1,
+                      boxShadow: "0 1px 5px rgba(0,0,0,.2)",
+                    }}
+                  >
+                    {theme === "light" ? "☀" : "☾"}
+                  </span>
+                </button>
+              </div>
             </nav>
 
             <div
@@ -357,4 +440,4 @@ export default function SiteHeader({
       )}
     </>
   );
-            }
+}
