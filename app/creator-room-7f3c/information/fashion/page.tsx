@@ -8,6 +8,10 @@ type FashionProduct = {
   id: string;
   name: string;
   slug: string;
+  sellingPrice: string | number | null;
+  originalPrice: string | number | null;
+  currency: string;
+  discountPercent: number | null;
   seller?: {
     businessName: string;
     status: string;
@@ -77,6 +81,89 @@ function createSlug(value: string) {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 120);
+}
+
+function formatPrice(
+  price: string | number | null | undefined,
+  currency: string
+): string | null {
+  if (price === null || price === undefined || price === "") {
+    return null;
+  }
+
+  const amount = Number(price);
+
+  if (!Number.isFinite(amount)) {
+    return null;
+  }
+
+  const code = /^[A-Z]{3}$/.test(currency) ? currency : "INR";
+
+  try {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: code,
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return `${code} ${amount.toFixed(2)}`;
+  }
+}
+
+function ProductPrice({ product }: { product: FashionProduct }) {
+  const selling = formatPrice(
+    product.sellingPrice,
+    product.currency
+  );
+  const original = formatPrice(
+    product.originalPrice,
+    product.currency
+  );
+
+  if (!selling && !original) {
+    return (
+      <small style={{ color: "#64748b", display: "block", marginTop: 4 }}>
+        Price not set
+      </small>
+    );
+  }
+
+  return (
+    <span
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 7,
+        flexWrap: "wrap",
+        marginTop: 5,
+      }}
+    >
+      {selling && (
+        <strong style={{ color: "#67e8f9", fontSize: 12 }}>
+          {selling}
+        </strong>
+      )}
+
+      {original && original !== selling && (
+        <del style={{ color: "#94a3b8", fontSize: 11 }}>
+          {original}
+        </del>
+      )}
+
+      {product.discountPercent !== null &&
+        product.discountPercent > 0 && (
+          <small
+            style={{
+              color: "#6ee7b7",
+              fontSize: 10,
+              fontWeight: 800,
+            }}
+          >
+            {product.discountPercent}% OFF
+          </small>
+        )}
+    </span>
+  );
 }
 
 export default function FashionManagementPage() {
@@ -618,8 +705,13 @@ export default function FashionManagementPage() {
                         }
                         onChange={() => toggleProduct(product.id)}
                       />
-                      <span style={{ flex: 1 }}>{product.name}</span>
-                      <small style={{ color: "#94a3b8" }}>
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <strong style={{ display: "block" }}>
+                          {product.name}
+                        </strong>
+                        <ProductPrice product={product} />
+                      </span>
+                      <small style={{ color: "#94a3b8", textAlign: "right" }}>
                         {product.seller?.businessName || "Admin Product"}
                       </small>
                     </label>
@@ -834,7 +926,13 @@ export default function FashionManagementPage() {
                                 background: "#07111f",
                               }}
                             >
-                              <span>{item.product.name}</span>
+                              <span style={{ flex: 1, minWidth: 0 }}>
+                                <strong style={{ display: "block" }}>
+                                  {item.product.name}
+                                </strong>
+                                <ProductPrice product={item.product} />
+                              </span>
+
                               <div style={{ display: "flex", gap: 6 }}>
                                 <button
                                   type="button"
