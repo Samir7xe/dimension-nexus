@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import ProductDiscovery from "@/components/ProductDiscovery";
+import SiteHeader from "@/components/SiteHeader";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,119 +34,9 @@ export default async function ProductsPage() {
 
   return (
     <main className="products-page">
-      <style>{`
-        .products-page {
-          min-height: 100vh;
-          padding: 42px 18px 70px;
-          color: #e8f5ff;
-          background:
-            radial-gradient(ellipse at top, #12354d 0%, transparent 55%),
-            #061321;
-        }
-
-        .products-container {
-          width: 100%;
-          max-width: 1200px;
-          margin: 0 auto;
-        }
-
-        .products-topbar {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 15px;
-          margin-bottom: 38px;
-        }
-
-        .products-brand {
-          color: #e8f5ff;
-          font-size: 14px;
-          font-weight: 900;
-          letter-spacing: 1.5px;
-          text-decoration: none;
-        }
-
-        .products-brand span {
-          color: #35d5e9;
-        }
-
-        .home-link {
-          padding: 9px 14px;
-          border: 1px solid #31536e;
-          border-radius: 9px;
-          color: #b8d8e8;
-          background: #0b2035;
-          font-size: 12px;
-          font-weight: 700;
-          text-decoration: none;
-        }
-
-        .products-heading {
-          margin-bottom: 30px;
-          text-align: center;
-        }
-
-        .products-eyebrow {
-          color: #35d5e9;
-          font-size: 11px;
-          font-weight: 800;
-          letter-spacing: 2px;
-        }
-
-        .products-heading h1 {
-          margin: 12px 0;
-          color: #f1f8ff;
-          font-size: clamp(30px, 6vw, 48px);
-          font-weight: 900;
-        }
-
-        .products-heading h1 span {
-          color: #35d5e9;
-        }
-
-        .products-heading p {
-          max-width: 650px;
-          margin: 0 auto;
-          color: #9fb5c9;
-          font-size: 14px;
-          line-height: 1.8;
-        }
-
-        .products-footer {
-          margin-top: 55px;
-          padding-top: 20px;
-          border-top: 1px solid #1d354b;
-          color: #7891a7;
-          font-size: 12px;
-          text-align: center;
-        }
-
-        @media (max-width: 600px) {
-          .products-page {
-            padding: 28px 13px 55px;
-          }
-
-          .products-topbar {
-            margin-bottom: 30px;
-          }
-
-          .products-heading {
-            margin-bottom: 24px;
-          }
-        }
-      `}</style>
+      <SiteHeader variant="back" backHref="/" />
 
       <div className="products-container">
-        <nav className="products-topbar" aria-label="Main navigation">
-          <Link href="/" className="products-brand">
-            DIMENSION <span>NEXUS</span>
-          </Link>
-
-          <Link href="/" className="home-link">
-            ← Home
-          </Link>
-        </nav>
-
         <header className="products-heading">
           <span className="products-eyebrow">
             DISCOVER THE ECOSYSTEM
@@ -158,7 +48,7 @@ export default async function ProductsPage() {
 
           <p>
             Discover applications, websites, online tools and digital
-            products. Search, filter and find what you need.
+            products. Explore the ecosystem and find what you need.
           </p>
         </header>
 
@@ -168,6 +58,96 @@ export default async function ProductsPage() {
           © {new Date().getFullYear()} DIMENSION NEXUS. All rights reserved.
         </footer>
       </div>
+
+      <style>{`
+        .products-page {
+          min-height: 100vh;
+          color: var(--text);
+          background:
+            radial-gradient(
+              ellipse at 50% 0%,
+              rgba(18, 95, 112, .16),
+              transparent 48%
+            ),
+            var(--bg);
+        }
+
+        .products-container {
+          width: 100%;
+          max-width: 1200px;
+          margin: 0 auto;
+          padding: 28px 22px 65px;
+        }
+
+        .products-heading {
+          margin: 0 auto 27px;
+          text-align: center;
+        }
+
+        .products-eyebrow {
+          display: inline-block;
+          color: var(--cyan);
+          font-size: 9px;
+          font-weight: 850;
+          letter-spacing: .2em;
+        }
+
+        .products-heading h1 {
+          margin: 10px 0 8px;
+          color: var(--text);
+          font-family: "Space Grotesk", sans-serif;
+          font-size: clamp(29px, 5vw, 43px);
+          font-weight: 800;
+          line-height: 1.15;
+          letter-spacing: -.055em;
+        }
+
+        .products-heading h1 span {
+          color: var(--cyan);
+        }
+
+        .products-heading p {
+          max-width: 560px;
+          margin: 0 auto;
+          color: var(--muted);
+          font-size: 12px;
+          line-height: 1.75;
+        }
+
+        .products-footer {
+          margin-top: 45px;
+          padding-top: 19px;
+          border-top: 1px solid var(--line);
+          color: #78949b;
+          font-size: 10px;
+          text-align: center;
+        }
+
+        @media (max-width: 600px) {
+          .products-container {
+            padding: 23px 14px 48px;
+          }
+
+          .products-heading {
+            margin-bottom: 21px;
+          }
+
+          .products-heading h1 {
+            font-size: 31px;
+          }
+
+          .products-heading p {
+            max-width: 340px;
+            font-size: 11px;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .products-page {
+            scroll-behavior: auto;
+          }
+        }
+      `}</style>
     </main>
   );
 }
