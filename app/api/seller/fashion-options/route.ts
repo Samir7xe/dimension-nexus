@@ -1,4 +1,3 @@
-
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSellerSession } from "@/lib/seller-auth";
@@ -7,7 +6,10 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-function json(data: Record<string, unknown>, status = 200) {
+function json(
+  data: Record<string, unknown>,
+  status = 200
+) {
   return NextResponse.json(data, {
     status,
     headers: {
@@ -19,12 +21,18 @@ function json(data: Record<string, unknown>, status = 200) {
 async function getApprovedSeller() {
   const session = await getSellerSession();
 
-  if (!session) {
+  if (
+    !session ||
+    (session.provider !== "google" &&
+      session.provider !== "facebook")
+  ) {
     return { error: "UNAUTHORIZED" as const };
   }
 
   const user = await prisma.user.findUnique({
-    where: { id: session.userId },
+    where: {
+      id: session.userId,
+    },
     select: {
       id: true,
       email: true,
@@ -33,13 +41,16 @@ async function getApprovedSeller() {
     },
   });
 
+  if (!user) {
+    return { error: "UNAUTHORIZED" as const };
+  }
+
   const linkedProviderId =
     session.provider === "facebook"
-      ? user?.facebookId
-      : user?.googleId;
+      ? user.facebookId
+      : user.googleId;
 
   if (
-    !user ||
     !linkedProviderId ||
     linkedProviderId !== session.providerId ||
     user.email.toLowerCase() !== session.email.toLowerCase()
@@ -48,7 +59,9 @@ async function getApprovedSeller() {
   }
 
   const seller = await prisma.sellerProfile.findUnique({
-    where: { userId: user.id },
+    where: {
+      userId: user.id,
+    },
     select: {
       id: true,
       status: true,
@@ -56,29 +69,46 @@ async function getApprovedSeller() {
     },
   });
 
-  if (!seller || seller.status !== "APPROVED" || !seller.isActive) {
+  if (
+    !seller ||
+    seller.status !== "APPROVED" ||
+    !seller.isActive
+  ) {
     return { error: "NOT_APPROVED" as const };
   }
 
   return { seller };
 }
 
+function authError(
+  error: "UNAUTHORIZED" | "NOT_APPROVED"
+) {
+  if (error === "UNAUTHORIZED") {
+    return json(
+      {
+        success: false,
+        message: "Please sign in with your seller account.",
+      },
+      401
+    );
+  }
+
+  return json(
+    {
+      success: false,
+      message:
+        "Only approved and active sellers can load Fashion upload options.",
+    },
+    403
+  );
+}
+
 export async function GET() {
   try {
     const auth = await getApprovedSeller();
 
-    if (auth.error === "UNAUTHORIZED") {
-      return json({
-        success: false,
-        message: "Please sign in with your seller account.",
-      }, 401);
-    }
-
-    if (auth.error === "NOT_APPROVED") {
-      return json({
-        success: false,
-        message: "Only approved and active sellers can submit products.",
-      }, 403);
+    if ("error" in auth && auth.error) {
+      return authError(auth.error);
     }
 
     const fashionCategory = await prisma.category.findFirst({
@@ -101,8 +131,12 @@ export async function GET() {
             displayOrder: true,
           },
           orderBy: [
-            { displayOrder: "asc" },
-            { name: "asc" },
+            {
+              displayOrder: "asc",
+            },
+            {
+              name: "asc",
+            },
           ],
         },
       },
@@ -129,8 +163,12 @@ export async function GET() {
         displayOrder: true,
       },
       orderBy: [
-        { displayOrder: "asc" },
-        { name: "asc" },
+        {
+          displayOrder: "asc",
+        },
+        {
+          name: "asc",
+        },
       ],
     });
 
@@ -140,11 +178,17 @@ export async function GET() {
       categories: fashionCategory.subcategories,
     });
   } catch (error) {
-    console.error("Seller Fashion options API failed:", error);
+    console.error(
+      "Seller Fashion options API failed:",
+      error
+    );
 
-    return json({
-      success: false,
-      message: "Could not load Fashion upload options.",
-    }, 500);
+    return json(
+      {
+        success: false,
+        message: "Could not load Fashion upload options.",
+      },
+      500
+    );
   }
 }
