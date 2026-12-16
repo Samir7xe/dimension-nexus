@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -11,6 +12,10 @@ type Product = {
   type: string;
   isVerified?: boolean;
   isFeatured?: boolean;
+  sellingPrice?: string | number | null;
+  originalPrice?: string | number | null;
+  currency?: string | null;
+  discountPercent?: number | null;
   category?: {
     name: string;
     slug: string;
@@ -33,6 +38,78 @@ type ApiResponse = {
   total?: number;
 };
 
+function formatPrice(
+  value: string | number | null | undefined,
+  currency = "INR"
+): string | null {
+  if (value === null || value === undefined || value === "") {
+    return null;
+  }
+
+  const amount = Number(value);
+
+  if (!Number.isFinite(amount) || amount < 0) {
+    return null;
+  }
+
+  try {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: /^[A-Z]{3}$/.test(currency) ? currency : "INR",
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return `${currency} ${amount.toFixed(2)}`;
+  }
+}
+
+function ProductPrice({ product }: { product: Product }) {
+  const currency = product.currency || "INR";
+
+  const sellingPrice = formatPrice(
+    product.sellingPrice,
+    currency
+  );
+
+  const originalPrice = formatPrice(
+    product.originalPrice,
+    currency
+  );
+
+  const discount =
+    typeof product.discountPercent === "number" &&
+    Number.isFinite(product.discountPercent) &&
+    product.discountPercent > 0
+      ? Math.round(product.discountPercent)
+      : null;
+
+  if (!sellingPrice) return null;
+
+  const showOriginalPrice =
+    originalPrice !== null &&
+    Number(product.originalPrice) > Number(product.sellingPrice);
+
+  return (
+    <div className="product-price">
+      <strong className="selling-price">{sellingPrice}</strong>
+
+      {showOriginalPrice && (
+        <div className="price-details">
+          <span className="original-price">
+            {originalPrice}
+          </span>
+
+          {discount !== null && (
+            <span className="discount-badge">
+              {discount}% OFF
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function TrendingPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -51,7 +128,9 @@ export default function TrendingPage() {
         const data = (await response.json()) as ApiResponse;
 
         if (!response.ok || !data.success) {
-          throw new Error(data.message || "Could not load trending products.");
+          throw new Error(
+            data.message || "Could not load trending products."
+          );
         }
 
         if (active) {
@@ -66,7 +145,9 @@ export default function TrendingPage() {
           );
         }
       } finally {
-        if (active) setLoading(false);
+        if (active) {
+          setLoading(false);
+        }
       }
     }
 
@@ -81,8 +162,14 @@ export default function TrendingPage() {
     <main className="trending-page">
       <div className="trending-container">
         <header className="trending-header">
-          <span className="eyebrow">WHAT PEOPLE ARE EXPLORING</span>
-          <h1>Trending Products <span>↗</span></h1>
+          <span className="eyebrow">
+            WHAT PEOPLE ARE EXPLORING
+          </span>
+
+          <h1>
+            Trending Products <span>↗</span>
+          </h1>
+
           <p>
             Discover products gaining attention across Dimension Nexus.
           </p>
@@ -102,6 +189,7 @@ export default function TrendingPage() {
           <div className="state-box error" role="alert">
             <h2>Unable to load trending products</h2>
             <p>{error}</p>
+
             <button
               type="button"
               onClick={() => window.location.reload()}
@@ -112,25 +200,40 @@ export default function TrendingPage() {
         ) : products.length === 0 ? (
           <div className="state-box">
             <div className="empty-icon">↗</div>
+
             <h2>No trending products yet</h2>
+
             <p>
               Products will appear here as they gain activity.
             </p>
+
             <Link href="/discover" className="action-link">
               Explore All Products
             </Link>
           </div>
         ) : (
-          <section className="trending-grid" aria-label="Trending products">
+          <section
+            className="trending-grid"
+            aria-label="Trending products"
+          >
             {products.map((product, index) => (
-              <article className="trending-card" key={product.id}>
+              <article
+                className="trending-card"
+                key={product.id}
+              >
                 <div className="card-top">
-                  <span className="rank">#{index + 1}</span>
+                  <span className="rank">
+                    #{index + 1}
+                  </span>
+
                   <span className="type-label">
                     {product.type.replaceAll("_", " ")}
                   </span>
+
                   {product.isVerified && (
-                    <span className="verified">✓ Verified</span>
+                    <span className="verified">
+                      ✓ Verified
+                    </span>
                   )}
                 </div>
 
@@ -147,19 +250,27 @@ export default function TrendingPage() {
                     "Explore this popular product."}
                 </p>
 
+                <ProductPrice product={product} />
+
                 <div className="activity">
                   <div>
                     <strong>
-                      {(product._count?.views ?? 0).toLocaleString()}
+                      {(
+                        product._count?.views ?? 0
+                      ).toLocaleString()}
                     </strong>
                     <span>Views</span>
                   </div>
+
                   <div>
                     <strong>
-                      {(product._count?.wishlists ?? 0).toLocaleString()}
+                      {(
+                        product._count?.wishlists ?? 0
+                      ).toLocaleString()}
                     </strong>
                     <span>Saves</span>
                   </div>
+
                   {product.rating && (
                     <div>
                       <strong>
@@ -184,7 +295,9 @@ export default function TrendingPage() {
         )}
 
         <div className="browse-more">
-          <Link href="/discover">Browse All Products →</Link>
+          <Link href="/discover">
+            Browse All Products →
+          </Link>
         </div>
       </div>
 
@@ -317,6 +430,41 @@ export default function TrendingPage() {
           overflow-wrap: anywhere;
         }
 
+        .product-price {
+          display: grid;
+          gap: 7px;
+          margin: 2px 0 12px;
+        }
+
+        .selling-price {
+          color: #e8fbff;
+          font-size: 19px;
+          font-weight: 900;
+          overflow-wrap: anywhere;
+        }
+
+        .price-details {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 9px;
+        }
+
+        .original-price {
+          color: #829db3;
+          font-size: 12px;
+          text-decoration: line-through;
+        }
+
+        .discount-badge {
+          padding: 4px 7px;
+          border-radius: 5px;
+          background: #123a31;
+          color: #a6f1c9;
+          font-size: 10px;
+          font-weight: 800;
+        }
+
         .activity {
           display: flex;
           flex-wrap: wrap;
@@ -400,7 +548,9 @@ export default function TrendingPage() {
         }
 
         @keyframes spin {
-          to { transform: rotate(360deg); }
+          to {
+            transform: rotate(360deg);
+          }
         }
 
         .browse-more {
@@ -436,5 +586,4 @@ export default function TrendingPage() {
       `}</style>
     </main>
   );
-      }
-              
+}
