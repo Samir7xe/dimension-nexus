@@ -20,7 +20,13 @@ const PRODUCT_TYPES = [
   "DIGITAL_PRODUCT",
 ] as const;
 
-const FREE_VALUES = ["FREE", "free", "Free", "FREEWARE", "freeware"];
+const FREE_VALUES = [
+  "FREE",
+  "free",
+  "Free",
+  "FREEWARE",
+  "freeware",
+];
 
 const ACTIVE_SELLER_FILTER: Prisma.ProductWhereInput = {
   OR: [
@@ -36,6 +42,8 @@ const ACTIVE_SELLER_FILTER: Prisma.ProductWhereInput = {
   ],
 };
 
+type ProductTypeValue = (typeof PRODUCT_TYPES)[number];
+
 function getParam(params: URLSearchParams, key: string) {
   return (params.get(key) || "").trim();
 }
@@ -45,23 +53,57 @@ function getBoolean(value: string) {
 }
 
 function isValidStorageKey(value: string) {
-  return /^(image|video)\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.[a-z0-9]{1,10}$/i.test(value);
+  return /^(image|video)\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.[a-z0-9]{1,10}$/i.test(
+    value
+  );
 }
 
 function isSafeHttpUrl(value: string) {
   try {
     const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:";
+
+    return (
+      url.protocol === "https:" ||
+      url.protocol === "http:"
+    );
   } catch {
     return false;
   }
 }
 
-async function createSignedReadUrl(storageKey: string) {
-  const baseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, "");
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+function isValidProductType(
+  value: string
+): value is ProductTypeValue {
+  return PRODUCT_TYPES.includes(value as ProductTypeValue);
+}
 
-  if (!baseUrl || !serviceKey || !isValidStorageKey(storageKey)) {
+function getPublicProductFilter(
+  type?: ProductTypeValue
+): Prisma.ProductWhereInput {
+  return {
+    publishStatus: "published",
+    isVisible: true,
+    ...ACTIVE_SELLER_FILTER,
+    type: type
+      ? (type as ProductType)
+      : { not: "FASHION" },
+  };
+}
+
+async function createSignedReadUrl(storageKey: string) {
+  const baseUrl = process.env.SUPABASE_URL?.replace(
+    /\/+$/,
+    ""
+  );
+
+  const serviceKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (
+    !baseUrl ||
+    !serviceKey ||
+    !isValidStorageKey(storageKey)
+  ) {
     return null;
   }
 
@@ -80,13 +122,19 @@ async function createSignedReadUrl(storageKey: string) {
           Authorization: `Bearer ${serviceKey}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ expiresIn: 3600 }),
+        body: JSON.stringify({
+          expiresIn: 3600,
+        }),
         cache: "no-store",
       }
     );
 
     if (!response.ok) {
-      console.error("Product logo signing failed:", response.status);
+      console.error(
+        "Product logo signing failed:",
+        response.status
+      );
+
       return null;
     }
 
@@ -101,7 +149,9 @@ async function createSignedReadUrl(storageKey: string) {
 
     if (!signedPath) return null;
 
-    if (isSafeHttpUrl(signedPath)) return signedPath;
+    if (isSafeHttpUrl(signedPath)) {
+      return signedPath;
+    }
 
     if (signedPath.startsWith("/storage/v1/")) {
       return `${baseUrl}${signedPath}`;
@@ -113,7 +163,11 @@ async function createSignedReadUrl(storageKey: string) {
 
     return null;
   } catch (error) {
-    console.error("Product logo signing error:", error);
+    console.error(
+      "Product logo signing error:",
+      error
+    );
+
     return null;
   }
 }
@@ -127,19 +181,27 @@ async function getLogoUrl(
 ) {
   if (!logo) return null;
 
-  if (logo.folder === STORAGE_BUCKET && logo.storageKey) {
-    return await createSignedReadUrl(logo.storageKey);
+  if (
+    logo.folder === STORAGE_BUCKET &&
+    logo.storageKey
+  ) {
+    return await createSignedReadUrl(
+      logo.storageKey
+    );
   }
 
-  return isSafeHttpUrl(logo.fileUrl) ? logo.fileUrl : null;
+  return isSafeHttpUrl(logo.fileUrl)
+    ? logo.fileUrl
+    : null;
 }
 
-async function getCategoryFacets() {
-  const publishedProductFilter: Prisma.ProductWhereInput = {
-    publishStatus: "published",
-    isVisible: true,
-    ...ACTIVE_SELLER_FILTER,
-  };
+async function getProductFacets(
+  selectedType: ProductTypeValue | null,
+  selectedCategory: string
+) {
+  const publicFilter = getPublicProductFilter(
+    selectedType || undefined
+  );
 
   const categorySelect = {
     id: true,
@@ -152,49 +214,88 @@ async function getCategoryFacets() {
     { name: "asc" },
   ] satisfies Prisma.CategoryOrderByWithRelationInput[];
 
-  const [allCategories, ...typeCategories] = await Promise.all([
+  const categoryQueries = [
     prisma.category.findMany({
       where: {
         isVisible: true,
         products: {
-          some: publishedProductFilter,
+          some: publicFilter,
         },
       },
       select: categorySelect,
       orderBy: categoryOrder,
     }),
 
-    ...PRODUCT_TYPES.map((type) =>
+    ...PRODUCT_TYPES.map((productType) =>
       prisma.category.findMany({
         where: {
           isVisible: true,
           products: {
-            some: {
-              ...publishedProductFilter,
-              type: type as ProductType,
-            },
+            some: getPublicProductFilter(
+              productType
+            ),
           },
         },
         select: categorySelect,
         orderBy: categoryOrder,
       })
     ),
-  ]);
+  ];
+
+  const [allCategories, ...typeCategories] =
+    await Promise.all(categoryQueries);
 
   const categoriesByType: Record<
     string,
-    { id: string; name: string; slug: string }[]
+    {
+      id: string;
+      name: string;
+      slug: string;
+    }[]
   > = {
     all: allCategories,
   };
 
-  PRODUCT_TYPES.forEach((type, index) => {
-    categoriesByType[type] = typeCategories[index];
+  PRODUCT_TYPES.forEach((productType, index) => {
+    categoriesByType[productType] =
+      typeCategories[index];
   });
+
+  let subcategories: {
+    id: string;
+    name: string;
+    slug: string;
+  }[] = [];
+
+  if (selectedCategory) {
+    subcategories =
+      await prisma.subcategory.findMany({
+        where: {
+          isVisible: true,
+          category: {
+            slug: selectedCategory,
+            isVisible: true,
+          },
+          products: {
+            some: publicFilter,
+          },
+        },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+        },
+        orderBy: [
+          { displayOrder: "asc" },
+          { name: "asc" },
+        ],
+      });
+  }
 
   return {
     categories: allCategories,
     categoriesByType,
+    subcategories,
   };
 }
 
@@ -202,89 +303,170 @@ export async function GET(request: NextRequest) {
   try {
     const params = request.nextUrl.searchParams;
 
-    const search = getParam(params, "q").slice(0, 100);
-    const category = getParam(params, "category").slice(0, 100);
-    const subcategory = getParam(params, "subcategory").slice(0, 100);
-    const type = getParam(params, "type").toUpperCase();
-    const platform = getParam(params, "platform").slice(0, 50);
-    const pricing = getParam(params, "pricing").toLowerCase();
-    const featured = getParam(params, "featured");
-    const verified = getParam(params, "verified");
-    const sort = getParam(params, "sort").toLowerCase();
+    const search = getParam(params, "q").slice(
+      0,
+      100
+    );
 
-    const requestedPage = Number(params.get("page") || 1);
-    const requestedLimit = Number(params.get("limit") || 24);
+    const category = getParam(
+      params,
+      "category"
+    ).slice(0, 100);
+
+    const subcategory = getParam(
+      params,
+      "subcategory"
+    ).slice(0, 100);
+
+    const requestedType = getParam(
+      params,
+      "type"
+    ).toUpperCase();
+
+    const platform = getParam(
+      params,
+      "platform"
+    ).slice(0, 50);
+
+    const pricing = getParam(
+      params,
+      "pricing"
+    ).toLowerCase();
+
+    const featured = getParam(
+      params,
+      "featured"
+    );
+
+    const verified = getParam(
+      params,
+      "verified"
+    );
+
+    const sort = getParam(
+      params,
+      "sort"
+    ).toLowerCase();
+
+    const requestedPage = Number(
+      params.get("page") || 1
+    );
+
+    const requestedLimit = Number(
+      params.get("limit") || 24
+    );
 
     const page =
-      Number.isFinite(requestedPage) && requestedPage > 0
-        ? Math.floor(requestedPage)
+      Number.isFinite(requestedPage) &&
+      requestedPage > 0
+        ? Math.min(
+            Math.floor(requestedPage),
+            100000
+          )
         : 1;
 
     const limit =
-      Number.isFinite(requestedLimit) && requestedLimit > 0
-        ? Math.min(Math.floor(requestedLimit), 100)
+      Number.isFinite(requestedLimit) &&
+      requestedLimit > 0
+        ? Math.min(
+            Math.floor(requestedLimit),
+            100
+          )
         : 24;
 
-    const validType = PRODUCT_TYPES.includes(
-      type as (typeof PRODUCT_TYPES)[number]
+    const validType = isValidProductType(
+      requestedType
     );
 
-    const where: Prisma.ProductWhereInput = {
-      publishStatus: "published",
-      isVisible: true,
-      ...ACTIVE_SELLER_FILTER,
-    };
+    const selectedType = validType
+      ? requestedType
+      : null;
+
+    const where: Prisma.ProductWhereInput =
+      getPublicProductFilter(
+        selectedType || undefined
+      );
 
     if (search) {
-      where.OR = [
-        { name: { contains: search, mode: "insensitive" } },
-        { shortDescription: { contains: search, mode: "insensitive" } },
-        { description: { contains: search, mode: "insensitive" } },
-        { developerName: { contains: search, mode: "insensitive" } },
-        {
-          tags: {
-            some: {
-              tag: {
-                name: { contains: search, mode: "insensitive" },
+      const searchConditions: Prisma.ProductWhereInput[] =
+        [
+          {
+            name: {
+              contains: search,
+              mode: "insensitive",
+            },
+          },
+          {
+            shortDescription: {
+              contains: search,
+              mode: "insensitive",
+            },
+          },
+          {
+            description: {
+              contains: search,
+              mode: "insensitive",
+            },
+          },
+          {
+            developerName: {
+              contains: search,
+              mode: "insensitive",
+            },
+          },
+          {
+            tags: {
+              some: {
+                tag: {
+                  name: {
+                    contains: search,
+                    mode: "insensitive",
+                  },
+                },
               },
             },
           },
-        },
-      ];
+        ];
 
-      // Keep the active-seller restriction when applying search.
       where.AND = [
+        ...(Array.isArray(where.AND)
+          ? where.AND
+          : []),
         {
-          ...ACTIVE_SELLER_FILTER,
-        },
-        {
-          OR: where.OR,
+          OR: searchConditions,
         },
       ];
-      delete where.OR;
     }
 
     if (category) {
-      where.category = { slug: category };
+      where.category = {
+        slug: category,
+        isVisible: true,
+      };
     }
 
     if (subcategory) {
-      where.subcategory = { slug: subcategory };
-    }
-
-    if (validType) {
-      where.type = type as ProductType;
+      where.subcategory = {
+        slug: subcategory,
+        isVisible: true,
+      };
     }
 
     if (platform) {
-      where.platforms = { has: platform };
+      where.platforms = {
+        has: platform,
+      };
     }
 
     if (pricing === "free") {
-      where.pricingModel = { in: FREE_VALUES };
+      where.pricingModel = {
+        in: FREE_VALUES,
+      };
     } else if (pricing === "paid") {
       where.AND = [
-        ...(Array.isArray(where.AND) ? where.AND : []),
+        ...(Array.isArray(where.AND)
+          ? where.AND
+          : []),
         {
           pricingModel: {
             notIn: FREE_VALUES,
@@ -330,20 +512,36 @@ export async function GET(request: NextRequest) {
         break;
 
       case "name":
-        orderBy = [{ name: "asc" }];
+        orderBy = [
+          { name: "asc" },
+        ];
         break;
 
       case "trending":
         orderBy = [
-          { views: { _count: "desc" } },
-          { publishedAt: "desc" },
+          {
+            views: {
+              _count: "desc",
+            },
+          },
+          {
+            publishedAt: "desc",
+          },
         ];
         break;
 
       case "popular":
         orderBy = [
-          { downloadEvents: { _count: "desc" } },
-          { views: { _count: "desc" } },
+          {
+            downloadEvents: {
+              _count: "desc",
+            },
+          },
+          {
+            views: {
+              _count: "desc",
+            },
+          },
         ];
         break;
 
@@ -358,9 +556,14 @@ export async function GET(request: NextRequest) {
 
     const skip = (page - 1) * limit;
 
-    const [products, total, facets] = await Promise.all([
+    const [
+      products,
+      total,
+      facets,
+    ] = await Promise.all([
       prisma.product.findMany({
         where,
+
         select: {
           id: true,
           name: true,
@@ -438,7 +641,9 @@ export async function GET(request: NextRequest) {
           _count: {
             select: {
               reviews: {
-                where: { status: "APPROVED" },
+                where: {
+                  status: "APPROVED",
+                },
               },
               views: true,
               downloadEvents: true,
@@ -446,28 +651,45 @@ export async function GET(request: NextRequest) {
             },
           },
         },
+
         orderBy,
         skip,
         take: limit,
       }),
 
-      prisma.product.count({ where }),
+      prisma.product.count({
+        where,
+      }),
 
-      getCategoryFacets(),
+      getProductFacets(
+        selectedType,
+        category
+      ),
     ]);
 
-    const productIds = products.map((product) => product.id);
+    const productIds = products.map(
+      (product) => product.id
+    );
 
     const ratingGroups =
       productIds.length > 0
         ? await prisma.productReview.groupBy({
             by: ["productId"],
+
             where: {
-              productId: { in: productIds },
+              productId: {
+                in: productIds,
+              },
               status: "APPROVED",
             },
-            _avg: { rating: true },
-            _count: { rating: true },
+
+            _avg: {
+              rating: true,
+            },
+
+            _count: {
+              rating: true,
+            },
           })
         : [];
 
@@ -476,45 +698,63 @@ export async function GET(request: NextRequest) {
         item.productId,
         {
           average: item._avg.rating
-            ? Number(item._avg.rating.toFixed(1))
+            ? Number(
+                item._avg.rating.toFixed(1)
+              )
             : 0,
+
           count: item._count.rating,
         },
       ])
     );
 
-    const formattedProducts = await Promise.all(
-      products.map(async (product) => ({
-        ...product,
-        logo: product.logo
-          ? {
-              ...product.logo,
-              fileUrl: (await getLogoUrl(product.logo)) || "",
-            }
-          : null,
-        tags: product.tags.map((item) => item.tag),
-        rating: ratingMap.get(product.id) || {
-          average: 0,
-          count: 0,
-        },
-      }))
-    );
+    const formattedProducts =
+      await Promise.all(
+        products.map(async (product) => ({
+          ...product,
+
+          logo: product.logo
+            ? {
+                ...product.logo,
+                fileUrl:
+                  (await getLogoUrl(
+                    product.logo
+                  )) || "",
+              }
+            : null,
+
+          tags: product.tags.map(
+            (item) => item.tag
+          ),
+
+          rating:
+            ratingMap.get(product.id) || {
+              average: 0,
+              count: 0,
+            },
+        }))
+      );
 
     return NextResponse.json(
       {
         success: true,
+
         count: formattedProducts.length,
         total,
         page,
         limit,
-        totalPages: Math.ceil(total / limit),
+
+        totalPages: Math.ceil(
+          total / limit
+        ),
+
         hasMore: page * limit < total,
 
         filters: {
           q: search || null,
           category: category || null,
           subcategory: subcategory || null,
-          type: validType ? type : null,
+          type: selectedType,
           platform: platform || null,
           pricing: pricing || null,
           sort: sort || "default",
@@ -526,13 +766,18 @@ export async function GET(request: NextRequest) {
       },
       {
         status: 200,
+
         headers: {
-          "Cache-Control": "no-store, no-cache, must-revalidate",
+          "Cache-Control":
+            "no-store, no-cache, must-revalidate",
         },
       }
     );
   } catch (error) {
-    console.error("Public products API failed:", error);
+    console.error(
+      "Public products API failed:",
+      error
+    );
 
     return NextResponse.json(
       {
@@ -544,6 +789,7 @@ export async function GET(request: NextRequest) {
       },
       {
         status: 500,
+
         headers: {
           "Cache-Control": "no-store",
         },
