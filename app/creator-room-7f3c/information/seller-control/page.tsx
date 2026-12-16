@@ -1,6 +1,8 @@
+
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { AdminShell } from "../../admin-shell";
 
 type SellerStatus = "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED";
@@ -148,7 +150,9 @@ export default function SellerControlPage() {
     return () => window.clearTimeout(timer);
   }, [loadSellers]);
 
-  async function performAction(action: "SUSPEND" | "ACTIVATE" | "VERIFY" | "UNVERIFY") {
+  async function performAction(
+    action: "SUSPEND" | "ACTIVATE" | "VERIFY" | "UNVERIFY"
+  ) {
     if (!selected || saving) return;
 
     const messages: Record<string, string> = {
@@ -208,7 +212,9 @@ export default function SellerControlPage() {
       <main className="seller-control">
         <section className="hero">
           <div className="hero-copy">
-            <span className="eyebrow">DIMENSION NEXUS / FASHION MARKETPLACE</span>
+            <span className="eyebrow">
+              DIMENSION NEXUS / FASHION MARKETPLACE
+            </span>
             <h2>
               Seller <span>Control Center</span>
             </h2>
@@ -219,6 +225,26 @@ export default function SellerControlPage() {
           </div>
           <div className="hero-icon" aria-hidden="true">♧</div>
         </section>
+
+        <div className="audit-action">
+          <div className="audit-action-copy">
+            <span className="audit-action-icon">◷</span>
+            <div>
+              <strong>Verification Audit History</strong>
+              <p>
+                Review seller verification changes, admin activity
+                and recorded reasons.
+              </p>
+            </div>
+          </div>
+
+          <Link
+            href="/creator-room-7f3c/information/seller-control/audit"
+            className="audit-link"
+          >
+            View Audit History <span aria-hidden="true">→</span>
+          </Link>
+        </div>
 
         <section className="stats-grid">
           {[
@@ -241,7 +267,9 @@ export default function SellerControlPage() {
             <div>
               <span className="eyebrow">SELLER DATABASE</span>
               <h3>Seller Accounts</h3>
-              <p>Open a seller account to manage its access and verification.</p>
+              <p>
+                Open a seller account to manage its access and verification.
+              </p>
             </div>
 
             <button
@@ -413,7 +441,9 @@ export default function SellerControlPage() {
 
                 <div className="detail-item">
                   <span>Verification</span>
-                  <strong>{selected.isVerified ? "Verified" : "Not verified"}</strong>
+                  <strong>
+                    {selected.isVerified ? "Verified" : "Not verified"}
+                  </strong>
                 </div>
 
                 <div className="detail-item">
@@ -563,7 +593,10 @@ export default function SellerControlPage() {
             linear-gradient(125deg, #112c47, #0b192d);
         }
 
-        .hero-copy { max-width: 680px; }
+        .hero-copy {
+          max-width: 680px;
+        }
+
         .eyebrow {
           color: #68dedb;
           font-size: 9px;
@@ -577,7 +610,10 @@ export default function SellerControlPage() {
           line-height: 1.25;
         }
 
-        .hero h2 span { color: #6ce1dc; }
+        .hero h2 span {
+          color: #6ce1dc;
+        }
+
         .hero p {
           margin: 0;
           color: #9bb1c8;
@@ -598,6 +634,74 @@ export default function SellerControlPage() {
           font-size: 36px;
         }
 
+        .audit-action {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 14px;
+          margin-top: 15px;
+          padding: 15px 17px;
+          border: 1px solid #285367;
+          border-radius: 13px;
+          background: linear-gradient(110deg, #102b40, #0d2033);
+        }
+
+        .audit-action-copy {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          min-width: 0;
+        }
+
+        .audit-action-icon {
+          display: grid;
+          place-items: center;
+          width: 39px;
+          height: 39px;
+          flex-shrink: 0;
+          border: 1px solid #36717c;
+          border-radius: 11px;
+          background: #12394a;
+          color: #75e4dd;
+          font-size: 21px;
+        }
+
+        .audit-action-copy strong {
+          display: block;
+          color: #edf5ff;
+          font-size: 12px;
+        }
+
+        .audit-action-copy p {
+          margin: 5px 0 0;
+          color: #91a9c0;
+          font-size: 10px;
+          line-height: 1.6;
+        }
+
+        .audit-link {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          min-height: 37px;
+          flex-shrink: 0;
+          padding: 0 13px;
+          border: 1px solid #347b83;
+          border-radius: 9px;
+          background: #123b46;
+          color: #8ce8e5;
+          font-size: 10px;
+          font-weight: 800;
+          text-decoration: none;
+          transition: background 160ms ease, border-color 160ms ease;
+        }
+
+        .audit-link:hover {
+          border-color: #58cbd0;
+          background: #174b57;
+        }
+
         .stats-grid {
           display: grid;
           grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -614,9 +718,20 @@ export default function SellerControlPage() {
           background: #0e2034;
         }
 
-        .stat-icon { color: #70dfda; font-size: 17px; }
-        .stat-label { color: #91a9c0; font-size: 9px; }
-        .stat-card strong { color: #72e1dc; font-size: 23px; }
+        .stat-icon {
+          color: #70dfda;
+          font-size: 17px;
+        }
+
+        .stat-label {
+          color: #91a9c0;
+          font-size: 9px;
+        }
+
+        .stat-card strong {
+          color: #72e1dc;
+          font-size: 23px;
+        }
 
         .seller-panel {
           padding: 19px;
@@ -632,7 +747,11 @@ export default function SellerControlPage() {
           gap: 12px;
         }
 
-        .panel-heading h3 { margin: 7px 0 5px; font-size: 18px; }
+        .panel-heading h3 {
+          margin: 7px 0 5px;
+          font-size: 18px;
+        }
+
         .panel-heading p {
           margin: 0;
           color: #91a8bf;
@@ -640,7 +759,8 @@ export default function SellerControlPage() {
           line-height: 1.7;
         }
 
-        .refresh-button, .pagination button {
+        .refresh-button,
+        .pagination button {
           min-height: 35px;
           padding: 0 11px;
           border: 1px solid #31566d;
@@ -652,7 +772,10 @@ export default function SellerControlPage() {
           cursor: pointer;
         }
 
-        button:disabled { opacity: 0.45; cursor: not-allowed; }
+        button:disabled {
+          opacity: 0.45;
+          cursor: not-allowed;
+        }
 
         .filters {
           display: grid;
@@ -661,7 +784,8 @@ export default function SellerControlPage() {
           margin: 19px 0;
         }
 
-        .filters input, .filters select {
+        .filters input,
+        .filters select {
           width: 100%;
           min-width: 0;
           padding: 12px;
@@ -669,20 +793,15 @@ export default function SellerControlPage() {
           border-radius: 10px;
           outline: none;
           background: #091627;
-   
+          color: #edf5ff;
+          font: inherit;
+          font-size: 11px;
         }
 
         .filters input:focus,
         .filters select:focus {
           border-color: #51cbd0;
           box-shadow: 0 0 0 2px #51cbd022;
-        }
-
-        .filters input,
-        .filters select {
-          color: #edf5ff;
-          font: inherit;
-          font-size: 11px;
         }
 
         .seller-list {
@@ -1033,6 +1152,17 @@ export default function SellerControlPage() {
           }
         }
 
+        @media (max-width: 520px) {
+          .audit-action {
+            align-items: flex-start;
+            flex-direction: column;
+          }
+
+          .audit-link {
+            width: 100%;
+          }
+        }
+
         @media (max-width: 420px) {
           .detail-grid {
             grid-template-columns: 1fr;
@@ -1044,6 +1174,12 @@ export default function SellerControlPage() {
 
           .seller-modal {
             padding: 14px;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .audit-link {
+            transition: none;
           }
         }
       `}</style>
