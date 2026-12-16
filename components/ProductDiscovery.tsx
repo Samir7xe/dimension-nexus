@@ -1,3 +1,4 @@
+
 "use client";
 
 import {
@@ -20,6 +21,10 @@ type Product = {
   isFeatured?: boolean;
   isVerified?: boolean;
   pricingModel?: string | null;
+  sellingPrice?: string | number | null;
+  originalPrice?: string | number | null;
+  currency?: string | null;
+  discountPercent?: number | null;
   logo?: {
     fileUrl?: string;
     altText?: string | null;
@@ -68,6 +73,68 @@ const SORT_OPTIONS = [
   { value: "name", label: "Name A–Z" },
 ];
 
+function formatPrice(
+  price: string | number | null | undefined,
+  currency: string | null | undefined
+): string {
+  if (price === null || price === undefined || price === "") {
+    return "";
+  }
+
+  const amount = Number(price);
+
+  if (!Number.isFinite(amount) || amount < 0) {
+    return "";
+  }
+
+  const currencyCode = (currency || "INR").toUpperCase();
+
+  try {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: currencyCode,
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return `${currencyCode} ${amount.toFixed(2)}`;
+  }
+}
+
+function getDiscount(
+  product: Product
+): number | null {
+  const selling = Number(product.sellingPrice);
+  const original = Number(product.originalPrice);
+
+  if (
+    product.sellingPrice === null ||
+    product.sellingPrice === undefined ||
+    product.originalPrice === null ||
+    product.originalPrice === undefined ||
+    product.sellingPrice === "" ||
+    product.originalPrice === "" ||
+    !Number.isFinite(selling) ||
+    !Number.isFinite(original) ||
+    selling < 0 ||
+    original <= selling ||
+    original <= 0
+  ) {
+    return null;
+  }
+
+  const apiDiscount = Number(product.discountPercent);
+
+  if (
+    Number.isFinite(apiDiscount) &&
+    apiDiscount > 0 &&
+    apiDiscount <= 100
+  ) {
+    return apiDiscount;
+  }
+
+  return Math.round(((original - selling) / original) * 100);
+}
+
 export default function ProductDiscovery({
   initialProducts = [],
   categories: initialCategories = [],
@@ -107,10 +174,7 @@ export default function ProductDiscovery({
         return false;
       }
 
-      if (
-        subcategory &&
-        item.subcategory?.slug !== subcategory
-      ) {
+      if (subcategory && item.subcategory?.slug !== subcategory) {
         return false;
       }
 
@@ -172,11 +236,7 @@ export default function ProductDiscovery({
           [];
 
         setCategories(categoryFacets);
-
-        setSubcategories(
-          data.facets?.subcategories || []
-        );
-
+        setSubcategories(data.facets?.subcategories || []);
         setTotal(data.total || 0);
         setPage(data.page || nextPage);
         setHasMore(Boolean(data.hasMore));
@@ -469,6 +529,39 @@ export default function ProductDiscovery({
           overflow-wrap: anywhere;
         }
 
+        .pd-pricing {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 7px;
+          margin-top: 12px;
+          min-width: 0;
+        }
+
+        .pd-selling-price {
+          color: var(--cyan);
+          font-size: 14px;
+          font-weight: 900;
+          overflow-wrap: anywhere;
+        }
+
+        .pd-original-price {
+          color: var(--muted);
+          font-size: 10px;
+          text-decoration: line-through;
+          overflow-wrap: anywhere;
+        }
+
+        .pd-discount {
+          padding: 4px 7px;
+          border: 1px solid rgba(76,227,160,.22);
+          border-radius: 20px;
+          background: rgba(76,227,160,.09);
+          color: var(--green);
+          font-size: 9px;
+          font-weight: 800;
+        }
+
         .pd-badges,
         .pd-tags {
           display: flex;
@@ -620,6 +713,14 @@ export default function ProductDiscovery({
             font-size: 10px;
           }
 
+          .pd-selling-price {
+            font-size: 12px;
+          }
+
+          .pd-original-price {
+            font-size: 9px;
+          }
+
           .pd-button {
             min-height: 33px;
             font-size: 9px;
@@ -664,9 +765,7 @@ export default function ProductDiscovery({
             id="pd-type"
             className="pd-select"
             value={type}
-            onChange={(event) =>
-              handleTypeChange(event.target.value)
-            }
+            onChange={(event) => handleTypeChange(event.target.value)}
           >
             {PRODUCT_TYPES.map((item) => (
               <option key={item.value} value={item.value}>
@@ -685,9 +784,7 @@ export default function ProductDiscovery({
             id="pd-category"
             className="pd-select"
             value={category}
-            onChange={(event) =>
-              handleCategoryChange(event.target.value)
-            }
+            onChange={(event) => handleCategoryChange(event.target.value)}
           >
             <option value="">All Categories</option>
 
@@ -709,9 +806,7 @@ export default function ProductDiscovery({
             className="pd-select"
             value={subcategory}
             disabled={!category}
-            onChange={(event) =>
-              setSubcategory(event.target.value)
-            }
+            onChange={(event) => setSubcategory(event.target.value)}
           >
             <option value="">All Subcategories</option>
 
@@ -747,9 +842,7 @@ export default function ProductDiscovery({
         </button>
       </div>
 
-      {!hasActiveFilters && (
-        <FashionEntryCard />
-      )}
+      {!hasActiveFilters && <FashionEntryCard />}
 
       <div className="pd-results">
         <span>
@@ -789,75 +882,110 @@ export default function ProductDiscovery({
         </div>
       ) : (
         <div className="pd-grid">
-          {availableProducts.map((product) => (
-            <article className="pd-card" key={product.id}>
-              <div className="pd-card-top">
-                <div className="pd-logo">
-                  {product.logo?.fileUrl ? (
-                    <img
-                      src={product.logo.fileUrl}
-                      alt={
-                        product.logo.altText || product.name
-                      }
-                      loading="lazy"
-                    />
-                  ) : (
-                    "✦"
+          {availableProducts.map((product) => {
+            const sellingPrice = formatPrice(
+              product.sellingPrice,
+              product.currency
+            );
+
+            const originalPrice = formatPrice(
+              product.originalPrice,
+              product.currency
+            );
+
+            const discount = getDiscount(product);
+
+            return (
+              <article className="pd-card" key={product.id}>
+                <div className="pd-card-top">
+                  <div className="pd-logo">
+                    {product.logo?.fileUrl ? (
+                      <img
+                        src={product.logo.fileUrl}
+                        alt={product.logo.altText || product.name}
+                        loading="lazy"
+                      />
+                    ) : (
+                      "✦"
+                    )}
+                  </div>
+
+                  <div className="pd-heading">
+                    <h3>{product.name}</h3>
+
+                    <div className="pd-category">
+                      {product.category?.name ||
+                        product.type.replace(/_/g, " ")}
+                    </div>
+                  </div>
+                </div>
+
+                <p className="pd-description">
+                  {getSummary(product)}
+                </p>
+
+                {sellingPrice && (
+                  <div
+                    className="pd-pricing"
+                    aria-label="Product price"
+                  >
+                    <span className="pd-selling-price">
+                      {sellingPrice}
+                    </span>
+
+                    {discount !== null && originalPrice && (
+                      <>
+                        <span className="pd-original-price">
+                          {originalPrice}
+                        </span>
+
+                        <span className="pd-discount">
+                          {discount}% OFF
+                        </span>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                <div className="pd-badges">
+                  {product.isVerified && (
+                    <span className="pd-badge pd-verified">
+                      ✓ Verified
+                    </span>
+                  )}
+
+                  {product.isFeatured && (
+                    <span className="pd-badge pd-featured">
+                      ★ Featured
+                    </span>
+                  )}
+
+                  {product.pricingModel && (
+                    <span className="pd-badge">
+                      {product.pricingModel}
+                    </span>
                   )}
                 </div>
 
-                <div className="pd-heading">
-                  <h3>{product.name}</h3>
-
-                  <div className="pd-category">
-                    {product.category?.name ||
-                      product.type.replace(/_/g, " ")}
+                {product.tags && product.tags.length > 0 && (
+                  <div className="pd-tags">
+                    {product.tags.slice(0, 4).map((tag) => (
+                      <span className="pd-tag" key={tag.id}>
+                        #{tag.name}
+                      </span>
+                    ))}
                   </div>
-                </div>
-              </div>
-
-              <p className="pd-description">
-                {getSummary(product)}
-              </p>
-
-              <div className="pd-badges">
-                {product.isVerified && (
-                  <span className="pd-badge pd-verified">
-                    ✓ Verified
-                  </span>
                 )}
 
-                {product.isFeatured && (
-                  <span className="pd-badge pd-featured">
-                    ★ Featured
-                  </span>
-                )}
-
-                {product.pricingModel && (
-                  <span className="pd-badge">
-                    {product.pricingModel}
-                  </span>
-                )}
-              </div>
-
-              {product.tags && product.tags.length > 0 && (
-                <div className="pd-tags">
-                  {product.tags.slice(0, 4).map((tag) => (
-                    <span className="pd-tag" key={tag.id}>
-                      #{tag.name}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              <Link
-                className="pd-button"
-                href={`/products/${product.slug}`}
-              >
-                Explore Product →
-              </Link>
-            </article>
-          ))}
+                <Link
+                  className="pd-button"
+                  href={`/products/${product.slug}`}
+                >
+                  Explore Product →
+                </Link>
+              </article>
+            );
+          })}
         </div>
       )}
 
