@@ -2,11 +2,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSellerSession } from "@/lib/seller-auth";
+import { ProductType } from "@/app/generated/prisma/client";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type JsonRecord = Record<string, unknown>;
+
+const ALLOWED_TYPES = [
+  ProductType.ANDROID_APK,
+  ProductType.PLAY_STORE_APP,
+  ProductType.WEBSITE,
+  ProductType.WEB_APP,
+  ProductType.ONLINE_TOOL,
+  ProductType.DIGITAL_PRODUCT,
+] as const;
+
+type SellerProductType = (typeof ALLOWED_TYPES)[number];
 
 function json(data: JsonRecord, status = 200) {
   return NextResponse.json(data, {
@@ -32,6 +44,10 @@ function validUrl(value: string): boolean {
   } catch {
     return false;
   }
+}
+
+function isAllowedType(value: string): value is SellerProductType {
+  return ALLOWED_TYPES.includes(value as SellerProductType);
 }
 
 async function getApprovedSeller() {
@@ -68,7 +84,6 @@ async function getApprovedSeller() {
       id: true,
       status: true,
       isActive: true,
-      autoPublishFashionProducts: true,
     },
   });
 
@@ -82,13 +97,19 @@ async function getApprovedSeller() {
 function authError(error: "UNAUTHORIZED" | "NOT_APPROVED") {
   if (error === "UNAUTHORIZED") {
     return json(
-      { success: false, message: "Please sign in with your linked seller account." },
+      {
+        success: false,
+        message: "Please sign in with your linked seller account.",
+      },
       401
     );
   }
 
   return json(
-    { success: false, message: "Only approved and active sellers can manage Fashion products." },
+    {
+      success: false,
+      message: "Only approved and active sellers can manage products.",
+    },
     403
   );
 }
@@ -97,18 +118,22 @@ async function validateCategory(categoryId: string, subcategoryId: string) {
   if (categoryId) {
     const category = await prisma.category.findUnique({
       where: { id: categoryId },
-      select: { id: true, isVisible: true },
+      select: { id: true, slug: true, isVisible: true },
     });
 
-    if (!category || !category.isVisible) {
-      return "Selected category is unavailable.";
+    if (!category || !category.isVisible || category.slug === "fashion") {
+      return "Selected category is unavailable for general products.";
     }
   }
 
   if (subcategoryId) {
     const subcategory = await prisma.subcategory.findUnique({
       where: { id: subcategoryId },
-      select: { id: true, categoryId: true, isVisible: true },
+      select: {
+        id: true,
+        categoryId: true,
+        isVisible: true,
+      },
     });
 
     if (
@@ -119,6 +144,62 @@ async function validateCategory(categoryId: string, subcategoryId: string) {
     ) {
       return "Selected subcategory does not belong to the selected category.";
     }
+  }
+
+  return null;
+}
+
+function getProductInput(body: JsonRecord) {
+  const name = clean(body.name, 120);
+  const slug = clean(body.slug, 140).toLowerCase();
+  const typeValue = clean(body.type, 60);
+
+  return {
+    name,
+    slug,
+    typeValue,
+    categoryId: clean(body.categoryId, 100),
+    subcategoryId: clean(body.subcategoryId, 100),
+    description: clean(body.description, 20000),
+    shortDescription: clean(body.shortDescription, 2000),
+    websiteUrl: clean(body.websiteUrl, 2000),
+    accessUrl: clean(body.accessUrl, 2000),
+    developerName: clean(body.developerName, 160),
+    developerUrl: clean(body.developerUrl, 2000),
+    documentationUrl: clean(body.documentationUrl, 2000),
+    supportUrl: clean(body.supportUrl, 2000),
+    pricingModel: clean(body.pricingModel, 80),
+    licenseType: clean(body.licenseType, 120),
+  };
+}
+
+function validateProductInput(input: ReturnType<typeof getProductInput>) {
+  if (input.name.length < 2) {
+    return "Product name must contain at least 2 characters.";
+  }
+
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(input.slug)) {
+    return "Enter a valid lowercase product URL slug.";
+  }
+
+  if (!isAllowedType(input.typeValue)) {
+    return "Select a valid product type.";
+  }
+
+  if (!input.description) {
+    return "Product description is required.";
+  }
+
+  const urls = [
+    input.websiteUrl,
+    input.accessUrl,
+    input.developerUrl,
+    input.documentationUrl,
+    input.supportUrl,
+  ];
+
+  if (urls.some((url) => !validUrl(url))) {
+    return "One or more URLs are invalid. Use HTTP or HTTPS links.";
   }
 
   return null;
@@ -135,7 +216,7 @@ export async function GET() {
     const products = await prisma.product.findMany({
       where: {
         sellerId: auth.seller.id,
-        type: "FASHION",
+        type: { not: ProductType.FASHION },
       },
       select: {
         id: true,
@@ -146,31 +227,12 @@ export async function GET() {
         publishStatus: true,
         isVisible: true,
         isVerified: true,
-        fashionAffiliateUrl: true,
-        fashionAvailability: true,
-        fashionSeason: true,
         createdAt: true,
-        updatedAt: true,
         category: {
           select: { id: true, name: true },
         },
         subcategory: {
           select: { id: true, name: true },
-        },
-        mediaItems: {
-          orderBy: { displayOrder: "asc" },
-          select: {
-            id: true,
-            displayOrder: true,
-            media: {
-              select: {
-                id: true,
-                fileUrl: true,
-                altText: true,
-                mimeType: true,
-              },
-            },
-          },
         },
       },
       orderBy: { createdAt: "desc" },
@@ -178,9 +240,13 @@ export async function GET() {
 
     return json({ success: true, products });
   } catch (error) {
-    console.error("Seller Fashion products list failed:", error);
+    console.error("Seller products list failed:", error);
+
     return json(
-      { success: false, message: "Could not load your Fashion products." },
+      {
+        success: false,
+        message: "Could not load your products.",
+      },
       500
     );
   }
@@ -199,81 +265,69 @@ export async function POST(request: NextRequest) {
     try {
       body = await request.json();
     } catch {
-      return json({ success: false, message: "Invalid JSON request." }, 400);
+      return json(
+        { success: false, message: "Invalid JSON request." },
+        400
+      );
     }
 
     if (!isObject(body)) {
-      return json({ success: false, message: "Invalid product data." }, 400);
-    }
-
-    const name = clean(body.name, 120);
-    const slug = clean(body.slug, 140).toLowerCase();
-    const description = clean(body.description, 20000);
-    const shortDescription = clean(body.shortDescription, 2000);
-    const categoryId = clean(body.categoryId, 100);
-    const subcategoryId = clean(body.subcategoryId, 100);
-    const fashionAffiliateUrl = clean(body.fashionAffiliateUrl, 2000);
-    const fashionAvailability = clean(body.fashionAvailability, 80);
-    const fashionSeason = clean(body.fashionSeason, 80);
-
-    if (name.length < 2) {
       return json(
-        { success: false, message: "Product name must contain at least 2 characters." },
+        { success: false, message: "Invalid product data." },
         400
       );
     }
 
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
-      return json(
-        { success: false, message: "Enter a valid lowercase product URL slug." },
-        400
-      );
+    const input = getProductInput(body);
+    const validationError = validateProductInput(input);
+
+    if (validationError) {
+      return json({ success: false, message: validationError }, 400);
     }
 
-    if (!description) {
-      return json(
-        { success: false, message: "Fashion product description is required." },
-        400
-      );
-    }
-
-    if (!validUrl(fashionAffiliateUrl)) {
-      return json(
-        { success: false, message: "Enter a valid HTTP or HTTPS affiliate URL." },
-        400
-      );
-    }
-
-    const categoryError = await validateCategory(categoryId, subcategoryId);
+    const categoryError = await validateCategory(
+      input.categoryId,
+      input.subcategoryId
+    );
 
     if (categoryError) {
       return json({ success: false, message: categoryError }, 400);
     }
 
     const duplicate = await prisma.product.findUnique({
-      where: { slug },
+      where: { slug: input.slug },
       select: { id: true },
     });
 
     if (duplicate) {
       return json(
-        { success: false, message: "This product URL slug is already in use." },
+        {
+          success: false,
+          message: "This product URL slug is already in use.",
+        },
         409
       );
     }
 
     const product = await prisma.product.create({
       data: {
-        name,
-        slug,
-        type: "FASHION",
-        description,
-        shortDescription: shortDescription || null,
-        categoryId: categoryId || null,
-        subcategoryId: subcategoryId || null,
-        fashionAffiliateUrl: fashionAffiliateUrl || null,
-        fashionAvailability: fashionAvailability || null,
-        fashionSeason: fashionSeason || null,
+        name: input.name,
+        slug: input.slug,
+        type: input.typeValue,
+        description: input.description,
+        shortDescription: input.shortDescription || null,
+
+        categoryId: input.categoryId || null,
+        subcategoryId: input.subcategoryId || null,
+
+        websiteUrl: input.websiteUrl || null,
+        accessUrl: input.accessUrl || null,
+        developerName: input.developerName || null,
+        developerUrl: input.developerUrl || null,
+        documentationUrl: input.documentationUrl || null,
+        supportUrl: input.supportUrl || null,
+        pricingModel: input.pricingModel || null,
+        licenseType: input.licenseType || null,
 
         sellerId: auth.seller.id,
 
@@ -293,9 +347,6 @@ export async function POST(request: NextRequest) {
         status: true,
         publishStatus: true,
         isVisible: true,
-        fashionAffiliateUrl: true,
-        fashionAvailability: true,
-        fashionSeason: true,
         createdAt: true,
       },
     });
@@ -303,16 +354,20 @@ export async function POST(request: NextRequest) {
     return json(
       {
         success: true,
-        message: "Fashion product submitted successfully. It is saved as a draft and requires Admin review before publishing.",
+        message:
+          "Product submitted successfully. It is saved as a draft and requires Admin review before publishing.",
         product,
       },
       201
     );
   } catch (error) {
-    console.error("Seller Fashion product submission failed:", error);
+    console.error("Seller product submission failed:", error);
 
     return json(
-      { success: false, message: "Could not submit your Fashion product. Please try again." },
+      {
+        success: false,
+        message: "Could not submit your product. Please try again.",
+      },
       500
     );
   }
