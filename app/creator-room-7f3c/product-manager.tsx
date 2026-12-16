@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -37,6 +36,9 @@ type Product = {
   isVisible: boolean;
   displayOrder: number;
   priority: number;
+  sellingPrice: string | number | null;
+  originalPrice: string | number | null;
+  currency: string | null;
   seoTitle: string | null;
   seoDescription: string | null;
   seoKeywords: string | null;
@@ -102,6 +104,9 @@ const EMPTY_FORM = {
   priority: "0",
   isFeatured: false,
   isVisible: true,
+  sellingPrice: "",
+  originalPrice: "",
+  currency: "INR",
   downloadMode: "",
   apkUrl: "",
   playStoreUrl: "",
@@ -188,6 +193,49 @@ function validateDescription(value: string): string[] {
   }
 
   return errors;
+}
+
+function calculateDiscount(
+  sellingPrice: string | number | null | undefined,
+  originalPrice: string | number | null | undefined
+): number | null {
+  const selling = Number(sellingPrice);
+  const original = Number(originalPrice);
+
+  if (
+    !Number.isFinite(selling) ||
+    !Number.isFinite(original) ||
+    selling < 0 ||
+    original <= 0 ||
+    original <= selling
+  ) {
+    return null;
+  }
+
+  return Math.round(((original - selling) / original) * 100);
+}
+
+function formatPrice(
+  price: string | number | null | undefined,
+  currency: string | null | undefined
+): string {
+  if (price === null || price === undefined || price === "") return "";
+
+  const amount = Number(price);
+
+  if (!Number.isFinite(amount)) return "";
+
+  const currencyCode = (currency || "INR").toUpperCase();
+
+  try {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: currencyCode,
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return `${currencyCode} ${amount.toFixed(2)}`;
+  }
 }
 
 export default function ProductManager() {
@@ -423,6 +471,13 @@ export default function ProductManager() {
       priority: String(product.priority ?? 0),
       isFeatured: Boolean(product.isFeatured),
       isVisible: product.isVisible !== false,
+
+      // Pricing inputs intentionally remain blank while editing.
+      // Saving the form replaces the old price values.
+      sellingPrice: "",
+      originalPrice: "",
+      currency: "INR",
+
       downloadMode: product.downloadConfig?.mode || "",
       apkUrl: product.downloadConfig?.apkUrl || "",
       playStoreUrl: product.downloadConfig?.playStoreUrl || "",
@@ -634,6 +689,56 @@ export default function ProductManager() {
       return;
     }
 
+    const sellingValue = form.sellingPrice.trim();
+    const originalValue = form.originalPrice.trim();
+
+    if (Boolean(sellingValue) !== Boolean(originalValue)) {
+      setMessage(
+        "Selling Price এবং Original Price দুটোই পূরণ করুন, অথবা দুটোই ফাঁকা রাখুন।"
+      );
+      setMessageType("error");
+      return;
+    }
+
+    if (sellingValue && originalValue) {
+      const selling = Number(sellingValue);
+      const original = Number(originalValue);
+
+      if (
+        !Number.isFinite(selling) ||
+        !Number.isFinite(original) ||
+        selling < 0 ||
+        original < 0
+      ) {
+        setMessage("সঠিক Price লিখুন।");
+        setMessageType("error");
+        return;
+      }
+
+      if (original < selling) {
+        setMessage("Original Price, Selling Price-এর সমান বা বেশি হতে হবে।");
+        setMessageType("error");
+        return;
+      }
+
+      if (
+        !/^\d{1,10}(\.\d{1,2})?$/.test(sellingValue) ||
+        !/^\d{1,10}(\.\d{1,2})?$/.test(originalValue)
+      ) {
+        setMessage("Price সর্বোচ্চ 2 decimal place পর্যন্ত লিখুন।");
+        setMessageType("error");
+        return;
+      }
+    }
+
+    const currency = form.currency.trim().toUpperCase();
+
+    if (!/^[A-Z]{3}$/.test(currency)) {
+      setMessage("Currency অবশ্যই 3 অক্ষরের Code হতে হবে, যেমন INR বা USD।");
+      setMessageType("error");
+      return;
+    }
+
     setSaving(true);
     setMessage("");
 
@@ -642,6 +747,11 @@ export default function ProductManager() {
       ...form,
       displayOrder: Number(form.displayOrder),
       priority: Number(form.priority),
+
+      // Explicit null values clear old prices during an edit.
+      sellingPrice: sellingValue ? Number(sellingValue) : null,
+      originalPrice: originalValue ? Number(originalValue) : null,
+      currency,
     };
 
     try {
@@ -887,7 +997,8 @@ export default function ProductManager() {
                 ))}
               </select>
             </label>
-                        <div className="pm-full">
+
+            <div className="pm-full">
               <ProductTypeFields
                 type={form.type as
                   | "ANDROID_APK"
@@ -947,9 +1058,109 @@ export default function ProductManager() {
           </div>
         </section>
 
+        {/* Pricing */}
         <section className="pm-section">
           <div className="pm-section-heading">
             <span className="pm-section-number">02</span>
+            <div>
+              <span className="pm-eyebrow">PRODUCT PRICING</span>
+              <h3>Price & Discount</h3>
+              <p>
+                Product-এর বর্তমান Selling Price, Original Price এবং Currency নির্ধারণ করুন।
+              </p>
+            </div>
+          </div>
+
+          <div className="pm-fields">
+            <label>
+              Selling Price
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                max="9999999999.99"
+                value={form.sellingPrice}
+                onChange={(e) =>
+                  updateField("sellingPrice", e.target.value)
+                }
+                placeholder="যেমন: 499"
+              />
+              <small>ক্রেতা যে দাম দেবেন।</small>
+            </label>
+
+            <label>
+              Original Price
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                max="9999999999.99"
+                value={form.originalPrice}
+                onChange={(e) =>
+                  updateField("originalPrice", e.target.value)
+                }
+                placeholder="যেমন: 999"
+              />
+              <small>Discount দেখানোর জন্য আগের/মূল দাম।</small>
+            </label>
+
+            <label>
+              Currency
+              <input
+                type="text"
+                maxLength={3}
+                minLength={3}
+                value={form.currency}
+                onChange={(e) =>
+                  updateField("currency", e.target.value.toUpperCase())
+                }
+                placeholder="INR"
+              />
+              <small>৩ অক্ষরের Currency Code, যেমন INR, USD, EUR।</small>
+            </label>
+
+            <div className="pm-price-preview">
+              <strong>Price Preview</strong>
+              {form.sellingPrice.trim() ? (
+                <div className="pm-price-preview-values">
+                  <b>
+                    {formatPrice(form.sellingPrice, form.currency)}
+                  </b>
+                  {form.originalPrice.trim() && (
+                    <>
+                      <del>
+                        {formatPrice(form.originalPrice, form.currency)}
+                      </del>
+                      {calculateDiscount(
+                        form.sellingPrice,
+                        form.originalPrice
+                      ) !== null && (
+                        <span>
+                          {calculateDiscount(
+                            form.sellingPrice,
+                            form.originalPrice
+                          )}% OFF
+                        </span>
+                      )}
+                    </>
+                  )}
+                </div>
+              ) : (
+                <small>Price ফাঁকা রাখলে Product Free হিসেবে দেখানো হবে।</small>
+              )}
+            </div>
+          </div>
+
+          {editingId && (
+            <div className="pm-inline-note">
+              Edit করার সময় আগের Price দেখানো হয় না। নতুন Price লিখে Save করলে আগের Price প্রতিস্থাপিত হবে। Price ফাঁকা রেখে Save করলে আগের Price মুছে যাবে।
+            </div>
+          )}
+        </section>
+
+        <section className="pm-section">
+          <div className="pm-section-heading">
+            <span className="pm-section-number">03</span>
             <div>
               <span className="pm-eyebrow">PRODUCT ORGANIZATION</span>
               <h3>Category & Subcategory</h3>
@@ -1011,7 +1222,7 @@ export default function ProductManager() {
 
         <section className="pm-section">
           <div className="pm-section-heading">
-            <span className="pm-section-number">03</span>
+            <span className="pm-section-number">04</span>
             <div>
               <span className="pm-eyebrow">MEDIA LIBRARY</span>
               <h3>Product Logo & Gallery</h3>
@@ -1199,7 +1410,7 @@ export default function ProductManager() {
 
         <section className="pm-section">
           <div className="pm-section-heading">
-            <span className="pm-section-number">04</span>
+            <span className="pm-section-number">05</span>
             <div>
               <span className="pm-eyebrow">DOWNLOAD CONFIGURATION</span>
               <h3>Download Options</h3>
@@ -1277,7 +1488,7 @@ export default function ProductManager() {
 
         <section className="pm-section">
           <div className="pm-section-heading">
-            <span className="pm-section-number">05</span>
+            <span className="pm-section-number">06</span>
             <div>
               <span className="pm-eyebrow">PUBLISHING CONTROL</span>
               <h3>Visibility & Display</h3>
@@ -1370,7 +1581,7 @@ export default function ProductManager() {
             onClick={() => setShowSeo((current) => !current)}
             aria-expanded={showSeo}
           >
-            <span className="pm-section-number">06</span>
+            <span className="pm-section-number">07</span>
             <span className="pm-seo-title">
               <span className="pm-eyebrow">SEARCH ENGINE OPTIMIZATION</span>
               <strong>SEO Information</strong>
@@ -1551,6 +1762,18 @@ export default function ProductManager() {
               const logoPreview = product.logo
                 ? previewUrls[product.logo.id]
                 : "";
+              const sellingPrice = formatPrice(
+                product.sellingPrice,
+                product.currency
+              );
+              const originalPrice = formatPrice(
+                product.originalPrice,
+                product.currency
+              );
+              const discount = calculateDiscount(
+                product.sellingPrice,
+                product.originalPrice
+              );
 
               return (
                 <article className="pm-product-card" key={product.id}>
@@ -1578,6 +1801,20 @@ export default function ProductManager() {
                     <p className="pm-short-description">
                       {product.shortDescription}
                     </p>
+                  )}
+
+                  {(sellingPrice || originalPrice) && (
+                    <div className="pm-saved-price">
+                      <strong>
+                        {sellingPrice || "Price unavailable"}
+                      </strong>
+                      {originalPrice && originalPrice !== sellingPrice && (
+                        <del>{originalPrice}</del>
+                      )}
+                      {discount !== null && (
+                        <span>{discount}% OFF</span>
+                      )}
+                    </div>
                   )}
 
                   <div className="pm-product-tags">
@@ -1697,6 +1934,16 @@ export default function ProductManager() {
         .pm-description-block p{margin:0;font-size:10px;line-height:1.6}
         .pm-description-block small{color:#ffadb8;font-size:9px}
         .pm-inline-note{padding:12px;border:1px dashed #38566b;border-radius:10px;background:#0b2030;color:#9db7c9;font-size:10px;line-height:1.8}
+        .pm-price-preview{display:grid;align-content:start;gap:9px;padding:13px;border:1px solid #31546b;border-radius:10px;background:#0b2030}
+        .pm-price-preview>strong{color:#b9d8e9;font-size:10px}
+        .pm-price-preview>small{color:#91a8c2;font-size:9px}
+        .pm-price-preview-values{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+        .pm-price-preview-values b{color:#8af0c9;font-size:17px}
+        .pm-price-preview-values del{color:#91a8c2;font-size:11px}
+        .pm-price-preview-values span,.pm-saved-price span{padding:5px 7px;border:1px solid #286b61;border-radius:6px;background:#10372f;color:#8af0c9;font-size:9px;font-weight:850}
+        .pm-saved-price{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:13px;padding:11px 12px;border:1px solid #31546b;border-radius:9px;background:#0b2030}
+        .pm-saved-price strong{color:#8af0c9;font-size:15px}
+        .pm-saved-price del{color:#91a8c2;font-size:10px}
         .pm-download-field{padding:13px;border:1px solid #31546b;border-radius:11px;background:#0b2030}
         .pm-switch-list{display:grid;gap:10px}
         .pm-switch{display:flex!important;align-items:center;gap:11px;padding:12px;border:1px solid #29465d;border-radius:11px;background:#0b1d30;cursor:pointer}
