@@ -424,6 +424,83 @@ export function AdminShell({
           outline-offset: 2px;
         }
 
+        /* LIGHT THEME */
+        html[data-theme="light"] {
+          background: #f5f8fa;
+        }
+
+        html[data-theme="light"] body {
+          background: #f5f8fa;
+        }
+
+        html[data-theme="light"] .nx-admin {
+          color: #102b3a;
+          background:
+            radial-gradient(
+              ellipse at 88% 8%,
+              rgba(255, 205, 75, 0.17),
+              transparent 35%
+            ),
+            radial-gradient(
+              ellipse at 8% 58%,
+              rgba(255, 225, 135, 0.11),
+              transparent 36%
+            ),
+            #f5f8fa;
+        }
+
+        html[data-theme="light"] .nx-header {
+          border-bottom-color: rgba(20, 72, 91, 0.14);
+          background: rgba(248, 251, 252, 0.94);
+        }
+
+        html[data-theme="light"] .nx-brand-name small {
+          color: #617985;
+        }
+
+        html[data-theme="light"] .nx-breadcrumb {
+          color: #718894;
+        }
+
+        html[data-theme="light"] .nx-breadcrumb-separator {
+          color: #8ba6b1;
+        }
+
+        html[data-theme="light"] .nx-page-heading h1 {
+          color: #102b3a;
+        }
+
+        html[data-theme="light"] .nx-description {
+          color: #526d79;
+        }
+
+        html[data-theme="light"] .nx-bottom-nav {
+          border-top-color: rgba(20, 72, 91, 0.16);
+          background: rgba(248, 251, 252, 0.96);
+          box-shadow: 0 -8px 30px rgba(25, 66, 82, 0.06);
+        }
+
+        html[data-theme="light"] .nx-nav-item {
+          color: #627d89;
+        }
+
+        html[data-theme="light"] .nx-nav-subtitle {
+          color: #8299a2;
+        }
+
+        html[data-theme="light"] .nx-nav-active {
+          color: #087f91;
+          background: rgba(7, 157, 184, 0.09);
+        }
+
+        html[data-theme="light"] .nx-nav-active .nx-nav-icon {
+          color: #079db8;
+        }
+
+        html[data-theme="light"] .nx-nav-active .nx-nav-subtitle {
+          color: #397f88;
+        }
+
         @media (min-width: 800px) {
           .nx-main {
             padding-top: 42px;
@@ -444,6 +521,11 @@ export function AdminShell({
 
           .nx-admin {
             padding-bottom: 125px;
+          }
+
+          html[data-theme="light"] .nx-bottom-nav {
+            border: 1px solid rgba(20, 72, 91, 0.16);
+            box-shadow: 0 14px 40px rgba(25, 66, 82, 0.12);
           }
         }
 
