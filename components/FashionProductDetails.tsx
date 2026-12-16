@@ -36,6 +36,10 @@ type Props = {
   actionUrl: string | null;
   actionLabel: string;
   comingSoon: boolean;
+  sellingPrice?: number | null;
+  originalPrice?: number | null;
+  currency?: string;
+  discountPercent?: number | null;
 };
 
 type LikeResponse = {
@@ -44,6 +48,18 @@ type LikeResponse = {
   liked?: boolean;
   message?: string;
 };
+
+function formatFashionPrice(value: number, currency: string) {
+  try {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 2,
+    }).format(value);
+  } catch {
+    return `${currency} ${value.toFixed(2)}`;
+  }
+}
 
 export default function FashionProductDetails({
   name,
@@ -54,7 +70,28 @@ export default function FashionProductDetails({
   colorGalleryItems,
   actionUrl,
   comingSoon,
+  sellingPrice = null,
+  originalPrice = null,
+  currency = "INR",
+  discountPercent = null,
 }: Props) {
+  const formattedSellingPrice =
+    sellingPrice !== null && Number.isFinite(sellingPrice)
+      ? formatFashionPrice(sellingPrice, currency)
+      : null;
+
+  const formattedOriginalPrice =
+    originalPrice !== null && Number.isFinite(originalPrice)
+      ? formatFashionPrice(originalPrice, currency)
+      : null;
+
+  const showPrice =
+    formattedSellingPrice !== null ||
+    (formattedOriginalPrice !== null &&
+      sellingPrice !== null &&
+      originalPrice !== null &&
+      originalPrice > sellingPrice);
+
   const colorImages = colorGalleryItems
     .filter((item) => item.mediaType === "IMAGE" && Boolean(item.url))
     .map((item) => ({
@@ -346,6 +383,34 @@ export default function FashionProductDetails({
           )}
         </div>
 
+        {showPrice && (
+          <section className="fashion-price-section" aria-label="Product price">
+            {formattedSellingPrice && (
+              <div className="fashion-current-price">
+                {formattedSellingPrice}
+              </div>
+            )}
+
+            {formattedOriginalPrice &&
+              sellingPrice !== null &&
+              originalPrice !== null &&
+              originalPrice > sellingPrice && (
+                <div className="fashion-price-comparison">
+                  <span className="fashion-original-price">
+                    {formattedOriginalPrice}
+                  </span>
+
+                  {discountPercent !== null &&
+                    discountPercent > 0 && (
+                      <span className="fashion-discount">
+                        {discountPercent}% OFF
+                      </span>
+                    )}
+                </div>
+              )}
+          </section>
+        )}
+
         {likeError && (
           <p className="fashion-like-error" role="alert">
             {likeError}
@@ -612,6 +677,46 @@ export default function FashionProductDetails({
           height: 100%;
           object-fit: cover;
           border-radius: 5px;
+        }
+
+        .fashion-price-section {
+          display: grid;
+          justify-items: center;
+          gap: 9px;
+          margin: 22px 0 4px;
+          text-align: center;
+        }
+
+        .fashion-current-price {
+          color: #eafcff;
+          font-size: clamp(25px, 5vw, 34px);
+          font-weight: 900;
+          line-height: 1.2;
+          overflow-wrap: anywhere;
+        }
+
+        .fashion-price-comparison {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          flex-wrap: wrap;
+          gap: 10px;
+        }
+
+        .fashion-original-price {
+          color: #8da8b5;
+          font-size: 14px;
+          text-decoration: line-through;
+        }
+
+        .fashion-discount {
+          padding: 5px 10px;
+          border: 1px solid rgba(76,227,160,.25);
+          border-radius: 20px;
+          background: rgba(76,227,160,.09);
+          color: #72e6b0;
+          font-size: 10px;
+          font-weight: 900;
         }
 
         .fashion-like-error {
