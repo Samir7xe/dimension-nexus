@@ -1,5 +1,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
+import {
+  Prisma,
+} from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
 
@@ -18,6 +21,7 @@ const PRODUCT_TYPES = [
 const PUBLISH_STATUSES = ["draft", "published", "archived"] as const;
 const DOWNLOAD_MODES = ["APK", "PLAY_STORE", "COMING_SOON"] as const;
 const DESCRIPTION_FORMAT = "dimension-nexus-description-v1";
+const MAX_PRICE = "9999999999.99";
 
 type ProductType = (typeof PRODUCT_TYPES)[number];
 type PublishStatus = (typeof PUBLISH_STATUSES)[number];
@@ -44,6 +48,9 @@ type ProductInput = {
   canonicalUrl: string;
   websiteUrl: string;
   accessUrl: string;
+  sellingPrice: string | null;
+  originalPrice: string | null;
+  currency: string;
   downloadMode: DownloadMode | "";
   apkUrl: string;
   playStoreUrl: string;
@@ -67,6 +74,49 @@ function validHttpUrl(value: string) {
   } catch {
     return false;
   }
+}
+
+function parsePrice(
+  value: unknown,
+  fieldName: string
+):
+  | { success: true; value: string | null }
+  | { success: false; message: string } {
+  if (value === null || value === undefined || value === "") {
+    return { success: true, value: null };
+  }
+
+  const raw =
+    typeof value === "number" && Number.isFinite(value)
+      ? String(value)
+      : typeof value === "string"
+        ? value.trim()
+        : "";
+
+  if (!raw) {
+    return { success: true, value: null };
+  }
+
+  if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(raw)) {
+    return {
+      success: false,
+      message: `${fieldName} সঠিকভাবে লিখুন। সর্বোচ্চ ২টি decimal digit ব্যবহার করা যাবে।`,
+    };
+  }
+
+  const normalized = new Prisma.Decimal(raw).toFixed(2);
+
+  if (new Prisma.Decimal(normalized).greaterThan(MAX_PRICE)) {
+    return {
+      success: false,
+      message: `${fieldName} অনুমোদিত সর্বোচ্চ সীমার বেশি।`,
+    };
+  }
+
+  return {
+    success: true,
+    value: normalized,
+  };
 }
 
 function validateProductDescription(value: string): string | null {
@@ -193,6 +243,57 @@ function parseProductInput(
   const comingSoonMessage = text(value.comingSoonMessage);
   const displayOrder = Number(value.displayOrder ?? 0);
   const priority = Number(value.priority ?? 0);
+
+  const currency =
+    (text(value.currency) || "INR").toUpperCase();
+
+  const sellingPriceResult = parsePrice(
+    value.sellingPrice,
+    "Selling Price"
+  );
+
+  if (!sellingPriceResult.success) {
+    return sellingPriceResult;
+  }
+
+  const originalPriceResult = parsePrice(
+    value.originalPrice,
+    "Original Price"
+  );
+
+  if (!originalPriceResult.success) {
+    return originalPriceResult;
+  }
+
+  const sellingPrice = sellingPriceResult.value;
+  const originalPrice = originalPriceResult.value;
+
+  if (!/^[A-Z]{3}$/.test(currency)) {
+    return {
+      success: false,
+      message: "Currency অবশ্যই ৩ অক্ষরের currency code হতে হবে।",
+    };
+  }
+
+  if (!sellingPrice && originalPrice) {
+    return {
+      success: false,
+      message: "Original Price দেওয়ার আগে Selling Price দিতে হবে।",
+    };
+  }
+
+  if (
+    sellingPrice !== null &&
+    originalPrice !== null &&
+    new Prisma.Decimal(originalPrice).lessThan(
+      new Prisma.Decimal(sellingPrice)
+    )
+  ) {
+    return {
+      success: false,
+      message: "Original Price, Selling Price-এর চেয়ে কম হতে পারবে না।",
+    };
+  }
 
   const mediaIds =
     value.mediaIds === undefined
@@ -327,7 +428,6 @@ function parseProductInput(
     };
   }
 
-  // Server-side validation: client-side checks cannot be trusted alone.
   if (downloadMode === "APK" && !apkUrl) {
     return {
       success: false,
@@ -365,6 +465,9 @@ function parseProductInput(
       canonicalUrl,
       websiteUrl,
       accessUrl,
+      sellingPrice,
+      originalPrice,
+      currency,
       downloadMode: downloadMode as DownloadMode | "",
       apkUrl,
       playStoreUrl,
@@ -485,6 +588,19 @@ function productData(data: ProductInput) {
     canonicalUrl: data.canonicalUrl || null,
     websiteUrl: data.websiteUrl || null,
     accessUrl: data.accessUrl || null,
+
+    // Product pricing
+    sellingPrice:
+      data.sellingPrice === null
+        ? null
+        : new Prisma.Decimal(data.sellingPrice),
+
+    originalPrice:
+      data.originalPrice === null
+        ? null
+        : new Prisma.Decimal(data.originalPrice),
+
+    currency: data.currency,
   };
 }
 
