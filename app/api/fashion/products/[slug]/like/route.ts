@@ -1,3 +1,4 @@
+
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@/app/generated/prisma/client";
@@ -8,6 +9,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 const COOKIE_NAME = "dn_fashion_visitor";
+const COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 
 type RouteContext = {
   params: Promise<{ slug: string }>;
@@ -16,11 +18,11 @@ type RouteContext = {
 function getOrCreateVisitorId(request: NextRequest) {
   const existing = request.cookies.get(COOKIE_NAME)?.value;
 
-  if (
-    existing &&
-    /^[a-f0-9-]{36}$/i.test(existing)
-  ) {
-    return { visitorId: existing, isNew: false };
+  if (existing && /^[a-f0-9-]{36}$/i.test(existing)) {
+    return {
+      visitorId: existing,
+      isNew: false,
+    };
   }
 
   return {
@@ -42,7 +44,7 @@ function attachVisitorCookie(
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       path: "/",
-      maxAge: 60 * 60 * 24 * 365,
+      maxAge: COOKIE_MAX_AGE,
     });
   }
 
@@ -85,21 +87,38 @@ export async function GET(
 ) {
   try {
     const { slug } = await context.params;
+
+    if (!slug || slug.length > 200) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Invalid product.",
+        },
+        { status: 400 }
+      );
+    }
+
     const { visitorId, isNew } = getOrCreateVisitorId(request);
 
     const product = await findPublicFashionProduct(slug);
 
     if (!product) {
       return NextResponse.json(
-        { success: false, message: "Fashion product not found." },
+        {
+          success: false,
+          message: "Fashion product not found.",
+        },
         { status: 404 }
       );
     }
 
     const [count, existingLike] = await Promise.all([
       prisma.fashionProductLike.count({
-        where: { productId: product.id },
+        where: {
+          productId: product.id,
+        },
       }),
+
       prisma.fashionProductLike.findUnique({
         where: {
           productId_visitorId: {
@@ -107,7 +126,9 @@ export async function GET(
             visitorId,
           },
         },
-        select: { id: true },
+        select: {
+          id: true,
+        },
       }),
     ]);
 
@@ -129,7 +150,10 @@ export async function GET(
     console.error("Fashion Like GET failed:", error);
 
     return NextResponse.json(
-      { success: false, message: "Could not load Like information." },
+      {
+        success: false,
+        message: "Could not load Like information.",
+      },
       { status: 500 }
     );
   }
@@ -141,13 +165,27 @@ export async function POST(
 ) {
   try {
     const { slug } = await context.params;
+
+    if (!slug || slug.length > 200) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Invalid product.",
+        },
+        { status: 400 }
+      );
+    }
+
     const { visitorId, isNew } = getOrCreateVisitorId(request);
 
     const product = await findPublicFashionProduct(slug);
 
     if (!product) {
       return NextResponse.json(
-        { success: false, message: "Fashion product not found." },
+        {
+          success: false,
+          message: "Fashion product not found.",
+        },
         { status: 404 }
       );
     }
@@ -175,7 +213,9 @@ export async function POST(
     }
 
     const count = await prisma.fashionProductLike.count({
-      where: { productId: product.id },
+      where: {
+        productId: product.id,
+      },
     });
 
     const response = NextResponse.json(
@@ -197,9 +237,11 @@ export async function POST(
     console.error("Fashion Like POST failed:", error);
 
     return NextResponse.json(
-      { success: false, message: "Could not save Like." },
+      {
+        success: false,
+        message: "Could not save Like.",
+      },
       { status: 500 }
     );
   }
-      }
-      
+}
