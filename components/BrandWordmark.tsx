@@ -1,5 +1,7 @@
 
-import React from "react";
+"use client";
+
+import React, { useId } from "react";
 
 type BrandWordmarkProps = {
   compact?: boolean;
@@ -10,78 +12,55 @@ export default function BrandWordmark({
   compact = false,
   className = "",
 }: BrandWordmarkProps) {
+  const id = useId().replace(/:/g, "");
+
+  const nexusGradient = `dn-nexus-${id}`;
+
   return (
     <span
-      className={`brand-wordmark ${compact ? "brand-wordmark-compact" : ""} ${className}`}
-      style={{ display: "inline-block", width: "100%" }}
+      className={[
+        "brand-wordmark",
+        compact ? "brand-wordmark-compact" : "",
+        className,
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      style={{
+        display: "inline-block",
+        width: "100%",
+        lineHeight: 0,
+        verticalAlign: "middle",
+      }}
     >
       <svg
         viewBox="0 0 840 200"
         width="100%"
+        height="auto"
         role="img"
         aria-label="DIMENSION NEXUS"
         xmlns="http://www.w3.org/2000/svg"
-        preserveAspectRatio="none"
+        preserveAspectRatio="xMidYMid meet"
+        style={{
+          display: "block",
+          width: "100%",
+          height: "auto",
+          overflow: "visible",
+        }}
       >
         <defs>
           <linearGradient
-            id="dnN"
+            id={nexusGradient}
             x1="0"
-            y1="0"
-            x2="155"
-            y2="0"
-            gradientUnits="userSpaceOnUse"
-          >
-            <stop offset="0%" stopColor="#00D5E8" />
-            <stop offset="100%" stopColor="#079DEB" />
-          </linearGradient>
-
-          <linearGradient
-            id="dnE"
-            x1="170"
-            y1="0"
-            x2="325"
-            y2="0"
-            gradientUnits="userSpaceOnUse"
-          >
-            <stop offset="0%" stopColor="#08D7E5" />
-            <stop offset="100%" stopColor="#087DCE" />
-          </linearGradient>
-
-          <linearGradient
-            id="dnX"
-            x1="330"
-            y1="0"
-            x2="515"
-            y2="0"
-            gradientUnits="userSpaceOnUse"
-          >
-            <stop offset="0%" stopColor="#087ED0" />
-            <stop offset="100%" stopColor="#08D5D8" />
-          </linearGradient>
-
-          <linearGradient
-            id="dnU"
-            x1="515"
-            y1="0"
-            x2="680"
-            y2="0"
-            gradientUnits="userSpaceOnUse"
-          >
-            <stop offset="0%" stopColor="#08D8D4" />
-            <stop offset="100%" stopColor="#00D99A" />
-          </linearGradient>
-
-          <linearGradient
-            id="dnS"
-            x1="680"
             y1="0"
             x2="840"
             y2="0"
             gradientUnits="userSpaceOnUse"
           >
-            <stop offset="0%" stopColor="#00D99B" />
-            <stop offset="100%" stopColor="#08D5D5" />
+            <stop offset="0%" stopColor="#08E0DF" />
+            <stop offset="28%" stopColor="#079FE8" />
+            <stop offset="53%" stopColor="#087DCE" />
+            <stop offset="75%" stopColor="#08D8CE" />
+            <stop offset="100%" stopColor="#00E6A2" />
           </linearGradient>
         </defs>
 
@@ -103,13 +82,19 @@ export default function BrandWordmark({
 
         {/* N */}
         <path
-          fill="url(#dnN)"
-          d="M5 87 H36 L119 163 V87 H149 V197 H118 L35 121 V197 H5 Z"
+          fill={`url(#${nexusGradient})`}
+          d="
+            M5 87 H36
+            L119 163 V87
+            H149 V197 H118
+            L35 121 V197
+            H5 Z
+          "
         />
 
         {/* E */}
         <path
-          fill="url(#dnE)"
+          fill={`url(#${nexusGradient})`}
           d="
             M178 87 H323 L304 116 H178 Z
             M178 128 H307 L290 155 H178 Z
@@ -119,23 +104,32 @@ export default function BrandWordmark({
 
         {/* X */}
         <path
-          fill="url(#dnX)"
+          fill={`url(#${nexusGradient})`}
           d="
-            M334 87 H382 L423 125 L465 87 H513
-            L446 142 L513 197 H465 L423 159
-            L382 197 H334 L400 142 Z
+            M334 87 H382
+            L423 125 L465 87 H513
+            L446 142 L513 197 H465
+            L423 159 L382 197 H334
+            L400 142 Z
           "
         />
 
-        {/* U — unchanged */}
+        {/* U */}
         <path
-          fill="url(#dnU)"
-          d="M525 87 H555 V150 C555 166 566 177 584 177 H612 C630 177 641 166 641 150 V87 H671 V151 C671 181 649 197 614 197 H582 C547 197 525 181 525 151 Z"
+          fill={`url(#${nexusGradient})`}
+          d="
+            M525 87 H555 V150
+            C555 166 566 177 584 177
+            H612 C630 177 641 166 641 150
+            V87 H671 V151
+            C671 181 649 197 614 197
+            H582 C547 197 525 181 525 151 Z
+          "
         />
 
         {/* S */}
         <path
-          fill="url(#dnS)"
+          fill={`url(#${nexusGradient})`}
           d="
             M835 87 H730
             C700 87 686 102 686 124
