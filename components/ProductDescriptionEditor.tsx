@@ -1,3 +1,4 @@
+
 "use client";
 
 import {
@@ -90,6 +91,7 @@ function validateDocument(document: DescriptionDocument) {
 
   for (const character of document.css) {
     if (character === "{") cssStack.push(character);
+
     if (character === "}") {
       if (cssStack.length === 0) {
         errors.push("CSS-এ অতিরিক্ত closing brace } পাওয়া গেছে।");
@@ -104,18 +106,8 @@ function validateDocument(document: DescriptionDocument) {
     errors.push("CSS-এর একটি বা একাধিক opening brace { বন্ধ করা হয়নি।");
   }
 
-  if (document.javascript.trim()) {
-    try {
-      // This parses JavaScript syntax only. It does not execute the code.
-      new Function(document.javascript);
-    } catch (error) {
-      errors.push(
-        `JavaScript Syntax Error: ${
-          error instanceof Error ? error.message : "Invalid JavaScript"
-        }`
-      );
-    }
-  }
+  // JavaScript is parsed and tested inside the isolated iframe preview.
+  // Avoid Function/eval here because production CSP may block unsafe-eval.
 
   if (!document.html.trim()) {
     warnings.push("HTML অংশটি এখনো খালি আছে।");
@@ -235,7 +227,9 @@ ${document.html}
         event.data?.type === "DN_DESCRIPTION_PREVIEW_ERROR"
       ) {
         setRuntimeErrors((current) => {
-          const message = String(event.data.message || "Runtime error");
+          const message = String(
+            event.data.message || "Runtime error"
+          );
 
           if (current.includes(message)) return current;
 
@@ -362,6 +356,7 @@ ${document.html}
       <div className="pde-validation">
         <div className="pde-validation-heading">
           <strong>Code Diagnostics</strong>
+
           <span className={hasErrors ? "error" : "valid"}>
             {hasErrors ? "Errors detected" : "No detected errors"}
           </span>
@@ -397,8 +392,9 @@ ${document.html}
 
         {!hasErrors && (
           <p className="pde-clean">
-            বর্তমান পরীক্ষায় কোনো Syntax Error পাওয়া যায়নি।
-            Preview-তে Runtime Error হলে এখানে দেখানো হবে।
+            HTML ও CSS-এর প্রাথমিক পরীক্ষা সম্পন্ন। JavaScript-এর
+            Syntax বা Runtime Error হলে Sandbox Preview-তে ধরা পড়ে
+            এখানে দেখানো হবে।
           </p>
         )}
       </div>
@@ -406,7 +402,9 @@ ${document.html}
       <div className="pde-preview-heading">
         <div>
           <strong>Live Preview</strong>
-          <small>আপনার Description এখানে কেমন দেখাবে তা পরীক্ষা করুন।</small>
+          <small>
+            আপনার Description এখানে কেমন দেখাবে তা পরীক্ষা করুন।
+          </small>
         </div>
 
         <button
@@ -724,5 +722,4 @@ ${document.html}
       `}</style>
     </div>
   );
-    }
-          
+}
