@@ -1,3 +1,4 @@
+
 generator client {
   provider = "prisma-client-js"
   output   = "../app/generated/prisma"
@@ -235,6 +236,11 @@ model Product {
   fashionAvailability String?
   fashionSeason       String?
 
+  // Product pricing
+  sellingPrice        Decimal?              @db.Decimal(12, 2)
+  originalPrice       Decimal?              @db.Decimal(12, 2)
+  currency            String                @default("INR") @db.VarChar(3)
+
   logoMediaId         String?
   categoryId          String?
   subcategoryId       String?
@@ -251,7 +257,7 @@ model Product {
   developerName       String?
   developerUrl        String?
   documentationUrl    String?
-  supportUrl           String?
+  supportUrl          String?
   platforms           String[]              @default([])
   systemRequirements  Json?
   pricingModel        String?
