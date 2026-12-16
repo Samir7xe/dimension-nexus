@@ -1,4 +1,6 @@
+
 import type { Metadata } from "next";
+import ThemeProvider from "../components/ThemeProvider";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -12,8 +14,29 @@ export default function RootLayout({
   children
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
-      <body>{children}</body>
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              (function () {
+                try {
+                  var theme = localStorage.getItem("dimension-nexus-theme");
+                  if (theme !== "light" && theme !== "dark") {
+                    theme = "dark";
+                  }
+                  document.documentElement.dataset.theme = theme;
+                } catch (error) {
+                  document.documentElement.dataset.theme = "dark";
+                }
+              })();
+            `
+          }}
+        />
+      </head>
+      <body>
+        <ThemeProvider>{children}</ThemeProvider>
+      </body>
     </html>
   );
 }
