@@ -150,14 +150,13 @@ async function validateCategory(categoryId: string, subcategoryId: string) {
 }
 
 function getProductInput(body: JsonRecord) {
-  const name = clean(body.name, 120);
-  const slug = clean(body.slug, 140).toLowerCase();
-  const typeValue = clean(body.type, 60);
-
   return {
-    name,
-    slug,
-    typeValue,
+    name: clean(body.name, 120),
+    slug: clean(body.slug, 140).toLowerCase(),
+
+    // Runtime validation is performed by validateProductInput.
+    typeValue: clean(body.type, 60) as SellerProductType,
+
     categoryId: clean(body.categoryId, 100),
     subcategoryId: clean(body.subcategoryId, 100),
     description: clean(body.description, 20000),
