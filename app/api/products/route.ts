@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import {
   Prisma,
@@ -88,6 +89,32 @@ function getPublicProductFilter(
       ? (type as ProductType)
       : { not: "FASHION" },
   };
+}
+
+function getDiscountPercent(
+  sellingPrice: string | null,
+  originalPrice: string | null
+): number | null {
+  if (!sellingPrice || !originalPrice) {
+    return null;
+  }
+
+  const selling = Number(sellingPrice);
+  const original = Number(originalPrice);
+
+  if (
+    !Number.isFinite(selling) ||
+    !Number.isFinite(original) ||
+    original <= 0 ||
+    selling < 0 ||
+    original <= selling
+  ) {
+    return null;
+  }
+
+  return Math.round(
+    ((original - selling) / original) * 100
+  );
 }
 
 async function createSignedReadUrl(storageKey: string) {
@@ -585,6 +612,12 @@ export async function GET(request: NextRequest) {
           systemRequirements: true,
           pricingModel: true,
           licenseType: true,
+
+          // Product pricing
+          sellingPrice: true,
+          originalPrice: true,
+          currency: true,
+
           publishedAt: true,
 
           category: {
@@ -710,29 +743,45 @@ export async function GET(request: NextRequest) {
 
     const formattedProducts =
       await Promise.all(
-        products.map(async (product) => ({
-          ...product,
+        products.map(async (product) => {
+          const sellingPrice =
+            product.sellingPrice?.toString() ?? null;
 
-          logo: product.logo
-            ? {
-                ...product.logo,
-                fileUrl:
-                  (await getLogoUrl(
-                    product.logo
-                  )) || "",
-              }
-            : null,
+          const originalPrice =
+            product.originalPrice?.toString() ?? null;
 
-          tags: product.tags.map(
-            (item) => item.tag
-          ),
+          return {
+            ...product,
 
-          rating:
-            ratingMap.get(product.id) || {
-              average: 0,
-              count: 0,
-            },
-        }))
+            sellingPrice,
+            originalPrice,
+
+            discountPercent: getDiscountPercent(
+              sellingPrice,
+              originalPrice
+            ),
+
+            logo: product.logo
+              ? {
+                  ...product.logo,
+                  fileUrl:
+                    (await getLogoUrl(
+                      product.logo
+                    )) || "",
+                }
+              : null,
+
+            tags: product.tags.map(
+              (item) => item.tag
+            ),
+
+            rating:
+              ratingMap.get(product.id) || {
+                average: 0,
+                count: 0,
+              },
+          };
+        })
       );
 
     return NextResponse.json(
