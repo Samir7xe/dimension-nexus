@@ -64,6 +64,15 @@ function getSupabaseConfig() {
     );
   }
 
+  const parsedUrl = new URL(url);
+
+  if (
+    parsedUrl.protocol !== "https:" &&
+    parsedUrl.hostname !== "localhost"
+  ) {
+    throw new Error("Invalid Supabase Storage URL.");
+  }
+
   return { url, key };
 }
 
@@ -128,6 +137,13 @@ async function getApprovedSeller() {
   const session = await getSellerSession();
 
   if (!session) {
+    return { error: "UNAUTHORIZED" as const };
+  }
+
+  if (
+    session.provider !== "google" &&
+    session.provider !== "facebook"
+  ) {
     return { error: "UNAUTHORIZED" as const };
   }
 
@@ -238,7 +254,7 @@ function validateFile(
 }
 
 function getReturnedSignedUrl(
-  data: Record<string, unknown>,
+  data: JsonRecord,
   baseUrl: string
 ) {
   const value =
@@ -252,17 +268,35 @@ function getReturnedSignedUrl(
 
   if (!value) return "";
 
-  if (/^https?:\/\//i.test(value)) {
-    return value;
-  }
+  let signedUrl: URL;
 
-  if (value.startsWith("/storage/v1/")) {
-    return `${baseUrl}${value}`;
-  }
+  try {
+    if (/^https?:\/\//i.test(value)) {
+      signedUrl = new URL(value);
+    } else if (value.startsWith("/storage/v1/")) {
+      signedUrl = new URL(value, baseUrl);
+    } else {
+      signedUrl = new URL(
+        `/storage/v1${value.startsWith("/") ? "" : "/"}${value}`,
+        baseUrl
+      );
+    }
 
-  return `${baseUrl}/storage/v1${
-    value.startsWith("/") ? "" : "/"
-  }${value}`;
+    const expectedOrigin = new URL(baseUrl).origin;
+
+    if (
+      signedUrl.origin !== expectedOrigin ||
+      !signedUrl.pathname.includes(
+        "/storage/v1/object/upload/sign/"
+      )
+    ) {
+      return "";
+    }
+
+    return signedUrl.toString();
+  } catch {
+    return "";
+  }
 }
 
 async function createUploadUrl(
@@ -322,10 +356,7 @@ async function createUploadUrl(
 
   const result = await response.json().catch(() => null);
 
-  if (
-    !response.ok ||
-    !isObject(result)
-  ) {
+  if (!response.ok || !isObject(result)) {
     console.error(
       "Seller signed upload error:",
       result
