@@ -451,8 +451,11 @@ export default function FashionProductDetails({
         .fashion-product-detail {
           min-height: 100vh;
           overflow: hidden;
-          background: #04131b;
-          color: #effafa;
+          background:
+            radial-gradient(ellipse at 88% 10%,var(--aurora-one),transparent 34%),
+            radial-gradient(ellipse at 8% 58%,var(--aurora-two),transparent 36%),
+            var(--bg);
+          color: var(--text);
         }
 
         .fashion-detail-nav {
@@ -462,12 +465,12 @@ export default function FashionProductDetails({
           align-items: center;
           justify-content: space-between;
           gap: 15px;
-          border-bottom: 1px solid rgba(103,232,249,.15);
-          background: #071b27;
+          border-bottom: 1px solid var(--line);
+          background: var(--surface-header);
         }
 
         .fashion-brand {
-          color: #f0fdff;
+          color: var(--heading-text);
           text-decoration: none;
           font-size: 13px;
           font-weight: 900;
@@ -479,7 +482,7 @@ export default function FashionProductDetails({
         }
 
         .fashion-back {
-          color: #a5f3fc;
+          color: var(--cyan);
           font-size: 10px;
           font-weight: 800;
           text-decoration: none;
@@ -498,7 +501,7 @@ export default function FashionProductDetails({
         }
 
         .fashion-eyebrow {
-          color: #67e8f9;
+          color: var(--cyan);
           font-size: 9px;
           font-weight: 900;
           letter-spacing: 3px;
@@ -523,9 +526,9 @@ export default function FashionProductDetails({
           max-height: 720px;
           aspect-ratio: 4 / 5;
           overflow: hidden;
-          border: 1px solid rgba(103,232,249,.18);
+          border: 1px solid var(--line);
           border-radius: 16px;
-          background: #0a202c;
+          background: var(--panel);
           touch-action: pan-y;
           user-select: none;
         }
@@ -546,8 +549,8 @@ export default function FashionProductDetails({
           z-index: 2;
           padding: 6px 10px;
           border-radius: 20px;
-          background: rgba(4,19,27,.78);
-          color: #e0f2fe;
+          background: color-mix(in srgb, var(--surface-strong) 88%, transparent);
+          color: var(--text);
           font-size: 11px;
           font-weight: 800;
         }
@@ -558,8 +561,8 @@ export default function FashionProductDetails({
           aspect-ratio: 4 / 5;
           width: 100%;
           border-radius: 16px;
-          background: #0a202c;
-          color: #67e8f9;
+          background: var(--panel);
+          color: var(--cyan);
           font-size: 80px;
         }
 
@@ -570,10 +573,10 @@ export default function FashionProductDetails({
           width: 40px;
           height: 40px;
           transform: translateY(-50%);
-          border: 1px solid rgba(255,255,255,.3);
+          border: 1px solid var(--line);
           border-radius: 50%;
-          background: rgba(4,19,27,.75);
-          color: white;
+          background: color-mix(in srgb, var(--surface-strong) 88%, transparent);
+          color: var(--text);
           font-size: 28px;
           cursor: pointer;
         }
@@ -597,10 +600,10 @@ export default function FashionProductDetails({
           min-width: 54px;
           min-height: 43px;
           padding: 7px 11px;
-          border: 1px solid rgba(255,255,255,.25);
+          border: 1px solid var(--line);
           border-radius: 30px;
-          background: rgba(4,19,27,.82);
-          color: white;
+          background: color-mix(in srgb, var(--surface-strong) 92%, transparent);
+          color: var(--text);
           cursor: pointer;
         }
 
@@ -638,13 +641,13 @@ export default function FashionProductDetails({
           padding: 0;
           border: 0;
           border-radius: 20px;
-          background: #49616d;
+          background: var(--muted);
           cursor: pointer;
         }
 
         .fashion-gallery-dots button.active {
           width: 22px;
-          background: #67e8f9;
+          background: var(--cyan);
         }
 
         .fashion-gallery-thumbnails {
@@ -662,14 +665,14 @@ export default function FashionProductDetails({
           height: 78px;
           padding: 3px;
           overflow: hidden;
-          border: 1px solid #294b5c;
+          border: 1px solid var(--line);
           border-radius: 8px;
-          background: #0a202c;
+          background: var(--panel);
           cursor: pointer;
         }
 
         .fashion-gallery-thumbnails button.selected {
-          border: 2px solid #67e8f9;
+          border: 2px solid var(--cyan);
         }
 
         .fashion-gallery-thumbnails img {
@@ -688,7 +691,7 @@ export default function FashionProductDetails({
         }
 
         .fashion-current-price {
-          color: #eafcff;
+          color: var(--heading-text);
           font-size: clamp(25px, 5vw, 34px);
           font-weight: 900;
           line-height: 1.2;
@@ -704,7 +707,7 @@ export default function FashionProductDetails({
         }
 
         .fashion-original-price {
-          color: #8da8b5;
+          color: var(--muted);
           font-size: 14px;
           text-decoration: line-through;
         }
@@ -750,16 +753,16 @@ export default function FashionProductDetails({
         }
 
         .fashion-shop-disabled {
-          border-color: #334155;
-          background: #172533;
-          color: #94a3b8;
+          border-color: var(--line);
+          background: var(--panel);
+          color: var(--muted);
         }
 
         .fashion-back-bottom {
           display: block;
           width: fit-content;
           margin: 28px auto 0;
-          color: #a5f3fc;
+          color: var(--cyan);
           text-decoration: none;
           font-size: 11px;
         }
@@ -770,13 +773,13 @@ export default function FashionProductDetails({
           flex-wrap: wrap;
           gap: 12px;
           padding: 22px 20px;
-          border-top: 1px solid rgba(103,232,249,.15);
-          color: #7895a3;
+          border-top: 1px solid var(--line);
+          color: var(--muted);
           font-size: 10px;
         }
 
         .fashion-detail-footer a {
-          color: #a5f3fc;
+          color: var(--cyan);
           text-decoration: none;
           font-weight: 900;
           letter-spacing: 1px;
