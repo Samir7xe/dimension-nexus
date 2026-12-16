@@ -160,7 +160,10 @@ function getProductInput(body: JsonRecord) {
   return {
     name: clean(body.name, 120),
     slug: clean(body.slug, 140).toLowerCase(),
-    typeValue: clean(body.type, 60),
+
+    // Keep Prisma enum type while validating the incoming value at runtime.
+    typeValue: clean(body.type, 60) as SellerProductType,
+
     categoryId: clean(body.categoryId, 100),
     subcategoryId: clean(body.subcategoryId, 100),
     description: clean(body.description, 20000),
