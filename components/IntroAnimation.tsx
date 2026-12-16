@@ -1,7 +1,7 @@
 
 "use client";
 
-import React from "react";
+import { useCallback, useRef, type AnimationEvent } from "react";
 import BrandLogo from "./BrandLogo";
 import BrandWordmark from "./BrandWordmark";
 
@@ -9,48 +9,83 @@ type IntroAnimationProps = {
   onComplete?: () => void;
 };
 
+const PARTICLES = Array.from({ length: 18 }, (_, index) => index + 1);
+
 export default function IntroAnimation({
   onComplete,
 }: IntroAnimationProps) {
+  const hasCompleted = useRef(false);
+
+  const handleAnimationEnd = useCallback(
+    (event: AnimationEvent<HTMLDivElement>) => {
+      if (
+        event.target !== event.currentTarget ||
+        event.animationName !== "introAnimationExit" ||
+        hasCompleted.current
+      ) {
+        return;
+      }
+
+      hasCompleted.current = true;
+      onComplete?.();
+    },
+    [onComplete]
+  );
+
   return (
     <div
       className="intro-animation"
       role="status"
       aria-label="Dimension Nexus introduction"
-      onAnimationEnd={(event) => {
-        if (
-          event.target === event.currentTarget &&
-          event.animationName === "introAnimationExit"
-        ) {
-          onComplete?.();
-        }
-      }}
+      onAnimationEnd={handleAnimationEnd}
     >
-      {/* Background glow */}
-      <div className="intro-animation-glow" />
+      {/* Ambient background glow */}
+      <div
+        className="intro-animation-glow"
+        aria-hidden="true"
+      />
 
       {/* Floating particles */}
-      <div className="intro-animation-particles" aria-hidden="true">
-        {Array.from({ length: 18 }, (_, index) => (
+      <div
+        className="intro-animation-particles"
+        aria-hidden="true"
+      >
+        {PARTICLES.map((particle) => (
           <span
-            key={index}
-            className={`intro-particle particle-${index + 1}`}
+            key={particle}
+            className={`intro-particle particle-${particle}`}
           />
         ))}
       </div>
 
       {/* Moving light trails */}
-      <div className="intro-light-trail trail-one" />
-      <div className="intro-light-trail trail-two" />
-      <div className="intro-light-trail trail-three" />
+      <div
+        className="intro-light-trail trail-one"
+        aria-hidden="true"
+      />
+      <div
+        className="intro-light-trail trail-two"
+        aria-hidden="true"
+      />
+      <div
+        className="intro-light-trail trail-three"
+        aria-hidden="true"
+      />
 
-      {/* Light flare */}
-      <div className="intro-flare" />
+      {/* Central light flare */}
+      <div
+        className="intro-flare"
+        aria-hidden="true"
+      />
 
       {/* Brand reveal */}
       <div className="intro-animation-brand">
         <div className="intro-emblem-reveal">
-          <div className="intro-emblem-aura" />
+          <div
+            className="intro-emblem-aura"
+            aria-hidden="true"
+          />
+
           <BrandLogo
             size={150}
             className="intro-emblem"
