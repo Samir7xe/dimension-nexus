@@ -1,3 +1,4 @@
+
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 
@@ -42,9 +43,7 @@ function getProductTypeLabel(type: string) {
   return labels[type] || "Digital Product";
 }
 
-function getSafeUrl(
-  value: string | null | undefined
-) {
+function getSafeUrl(value: string | null | undefined) {
   if (!value) return null;
 
   try {
@@ -66,9 +65,7 @@ function getSafeUrl(
 function encodeStoragePath(path: string) {
   return path
     .split("/")
-    .map((segment) =>
-      encodeURIComponent(segment)
-    )
+    .map((segment) => encodeURIComponent(segment))
     .join("/");
 }
 
@@ -79,22 +76,15 @@ function isValidStorageKey(value: string) {
 }
 
 function getSupabaseConfig() {
-  const url = process.env.SUPABASE_URL?.replace(
-    /\/+$/,
-    ""
-  );
-
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const url = process.env.SUPABASE_URL?.replace(/\/+$/, "");
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!url || !key) return null;
 
   return { url, key };
 }
 
-async function createSignedReadUrl(
-  storageKey: string
-) {
+async function createSignedReadUrl(storageKey: string) {
   if (!isValidStorageKey(storageKey)) {
     return null;
   }
@@ -116,23 +106,18 @@ async function createSignedReadUrl(
   try {
     const response = await fetch(endpoint, {
       method: "POST",
-
       headers: {
         apikey: config.key,
         Authorization: `Bearer ${config.key}`,
         "Content-Type": "application/json",
       },
-
       body: JSON.stringify({
         expiresIn: SIGNED_URL_EXPIRES_IN,
       }),
-
       cache: "no-store",
     });
 
-    const result = await response
-      .json()
-      .catch(() => null);
+    const result = await response.json().catch(() => null);
 
     if (
       !response.ok ||
@@ -186,9 +171,7 @@ async function getMediaUrl(media: MediaRecord) {
     media.folder === STORAGE_BUCKET &&
     media.storageKey
   ) {
-    return createSignedReadUrl(
-      media.storageKey
-    );
+    return createSignedReadUrl(media.storageKey);
   }
 
   return getSafeUrl(media.fileUrl);
@@ -204,27 +187,16 @@ function escapeHtml(value: string) {
 }
 
 function escapeInlineScript(value: string) {
-  return value.replace(
-    /<\/script/gi,
-    "<\\/script"
-  );
+  return value.replace(/<\/script/gi, "<\\/script");
 }
 
 function escapeStyle(value: string) {
-  return value.replace(
-    /<\/style/gi,
-    "<\\/style"
-  );
+  return value.replace(/<\/style/gi, "<\\/style");
 }
 
-function createDescriptionPreview(
-  description: string
-) {
+function createDescriptionPreview(description: string) {
   const fallback = {
-    html: escapeHtml(description).replace(
-      /\n/g,
-      "<br />"
-    ),
+    html: escapeHtml(description).replace(/\n/g, "<br />"),
     css: "",
     javascript: "",
   };
@@ -264,16 +236,13 @@ function createDescriptionPreview(
   }
 }
 
-function createSandboxDocument(
-  description: string
-) {
-  const content =
-    createDescriptionPreview(description);
+function createSandboxDocument(description: string) {
+  const content = createDescriptionPreview(description);
 
   const safeCss = escapeStyle(content.css);
-
-  const safeJavascript =
-    escapeInlineScript(content.javascript);
+  const safeJavascript = escapeInlineScript(
+    content.javascript
+  );
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -325,6 +294,49 @@ ${content.html}
 </html>`;
 }
 
+function formatPrice(
+  value: string | number | null,
+  currency: string
+) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  const amount = Number(value);
+
+  if (!Number.isFinite(amount)) {
+    return null;
+  }
+
+  try {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return `${currency} ${amount.toFixed(2)}`;
+  }
+}
+
+function getDiscountPercent(
+  sellingPrice: number | null,
+  originalPrice: number | null
+) {
+  if (
+    sellingPrice === null ||
+    originalPrice === null ||
+    originalPrice <= sellingPrice ||
+    originalPrice <= 0
+  ) {
+    return null;
+  }
+
+  return Math.round(
+    ((originalPrice - sellingPrice) / originalPrice) * 100
+  );
+}
+
 export default async function ProductDetailsPage({
   params,
 }: {
@@ -335,13 +347,11 @@ export default async function ProductDetailsPage({
   const product = await prisma.product.findFirst({
     where: {
       slug,
-
       publishStatus: "published",
       isVisible: true,
 
       OR: [
         { sellerId: null },
-
         {
           seller: {
             is: {
@@ -360,6 +370,10 @@ export default async function ProductDetailsPage({
       description: true,
       shortDescription: true,
       type: true,
+
+      sellingPrice: true,
+      originalPrice: true,
+      currency: true,
 
       fashionAffiliateUrl: true,
       websiteUrl: true,
@@ -453,26 +467,46 @@ export default async function ProductDetailsPage({
 
   const isFashionProduct =
     product.type === "FASHION" ||
-    product.category?.slug?.toLowerCase() ===
-      "fashion" ||
-    product.category?.name?.toLowerCase() ===
-      "fashion";
+    product.category?.slug?.toLowerCase() === "fashion" ||
+    product.category?.name?.toLowerCase() === "fashion";
+
+  const sellingPrice =
+    product.sellingPrice === null
+      ? null
+      : Number(product.sellingPrice);
+
+  const originalPrice =
+    product.originalPrice === null
+      ? null
+      : Number(product.originalPrice);
+
+  const currency = product.currency || "INR";
+
+  const formattedSellingPrice = formatPrice(
+    sellingPrice,
+    currency
+  );
+
+  const formattedOriginalPrice = formatPrice(
+    originalPrice,
+    currency
+  );
+
+  const discountPercent = getDiscountPercent(
+    sellingPrice,
+    originalPrice
+  );
 
   const config = product.downloadConfig;
 
-  const downloadEnabled = Boolean(
-    config?.isEnabled
-  );
+  const downloadEnabled = Boolean(config?.isEnabled);
 
   let actionUrl: string | null = null;
   let actionLabel = "";
   let comingSoon = false;
 
   if (isFashionProduct) {
-    actionUrl = getSafeUrl(
-      product.fashionAffiliateUrl
-    );
-
+    actionUrl = getSafeUrl(product.fashionAffiliateUrl);
     actionLabel = "Go to Shop";
   } else if (
     product.type === "ANDROID_APK" &&
@@ -486,10 +520,8 @@ export default async function ProductDetailsPage({
 
     if (!actionUrl) {
       comingSoon = true;
-
       actionLabel =
-        config.comingSoonMessage ||
-        "Coming Soon";
+        config.comingSoonMessage || "Coming Soon";
     }
   } else if (
     product.type === "PLAY_STORE_APP" &&
@@ -497,19 +529,14 @@ export default async function ProductDetailsPage({
     config
   ) {
     if (config.mode === "PLAY_STORE") {
-      actionUrl = getSafeUrl(
-        config.playStoreUrl
-      );
-
+      actionUrl = getSafeUrl(config.playStoreUrl);
       actionLabel = "Get on Play Store";
     }
 
     if (!actionUrl) {
       comingSoon = true;
-
       actionLabel =
-        config.comingSoonMessage ||
-        "Coming Soon";
+        config.comingSoonMessage || "Coming Soon";
     }
   } else {
     actionUrl =
@@ -524,15 +551,11 @@ export default async function ProductDetailsPage({
     };
 
     if (actionUrl) {
-      actionLabel =
-        labels[product.type] ||
-        "Open Product";
+      actionLabel = labels[product.type] || "Open Product";
     } else if (downloadEnabled && config) {
       comingSoon = true;
-
       actionLabel =
-        config.comingSoonMessage ||
-        "Coming Soon";
+        config.comingSoonMessage || "Coming Soon";
     }
   }
 
@@ -572,35 +595,31 @@ export default async function ProductDetailsPage({
     ),
 
     Promise.all(
-      product.fashionColorImages.map(
-        async (item) => ({
-          id: item.id,
-          mediaId: item.media.id,
-          colorName: item.colorName,
-          displayOrder: item.displayOrder,
-          name: item.media.name,
-          altText: item.media.altText,
-          mediaType: item.media.mediaType,
-          mimeType: item.media.mimeType,
-          url: await getMediaUrl(item.media),
-        })
-      )
+      product.fashionColorImages.map(async (item) => ({
+        id: item.id,
+        mediaId: item.media.id,
+        colorName: item.colorName,
+        displayOrder: item.displayOrder,
+        name: item.media.name,
+        altText: item.media.altText,
+        mediaType: item.media.mediaType,
+        mimeType: item.media.mimeType,
+        url: await getMediaUrl(item.media),
+      }))
     ),
   ]);
 
-  const imageGalleryItems =
-    galleryItems.filter(
-      (item) =>
-        item.mediaType === "IMAGE" &&
-        Boolean(item.url)
-    );
+  const imageGalleryItems = galleryItems.filter(
+    (item) =>
+      item.mediaType === "IMAGE" &&
+      Boolean(item.url)
+  );
 
-  const videoGalleryItems =
-    galleryItems.filter(
-      (item) =>
-        item.mediaType === "VIDEO" &&
-        Boolean(item.url)
-    );
+  const videoGalleryItems = galleryItems.filter(
+    (item) =>
+      item.mediaType === "VIDEO" &&
+      Boolean(item.url)
+  );
 
   const publicColorGalleryItems =
     colorGalleryItems.filter(
@@ -627,24 +646,16 @@ export default async function ProductDetailsPage({
         <FashionProductDetails
           name={product.name}
           slug={product.slug}
-          typeLabel={getProductTypeLabel(
-            product.type
-          )}
+          typeLabel={getProductTypeLabel(product.type)}
           categoryName={categoryName}
-          subcategoryName={
-            product.subcategory?.name || null
-          }
+          subcategoryName={product.subcategory?.name || null}
           status={productStatus}
-          shortDescription={
-            product.shortDescription
-          }
+          shortDescription={product.shortDescription}
           descriptionPreview={descriptionPreview}
           logoUrl={logoUrl}
           logoAlt={product.logo?.altText || null}
           imageGalleryItems={imageGalleryItems}
-          colorGalleryItems={
-            publicColorGalleryItems
-          }
+          colorGalleryItems={publicColorGalleryItems}
           videoGalleryItems={videoGalleryItems}
           actionUrl={actionUrl}
           actionLabel={actionLabel}
@@ -671,7 +682,6 @@ export default async function ProductDetailsPage({
 
               <p>
                 {categoryName}
-
                 {product.subcategory?.name
                   ? ` / ${product.subcategory.name}`
                   : ""}
@@ -690,6 +700,37 @@ export default async function ProductDetailsPage({
                     }
                   />
                 </div>
+              )}
+
+              {(formattedSellingPrice ||
+                formattedOriginalPrice) && (
+                <section
+                  className="product-price-section"
+                  aria-label="Product price"
+                >
+                  {formattedSellingPrice && (
+                    <div className="product-current-price">
+                      {formattedSellingPrice}
+                    </div>
+                  )}
+
+                  {formattedOriginalPrice &&
+                    originalPrice !== null &&
+                    sellingPrice !== null &&
+                    originalPrice > sellingPrice && (
+                      <div className="product-price-comparison">
+                        <span className="product-original-price">
+                          {formattedOriginalPrice}
+                        </span>
+
+                        {discountPercent !== null && (
+                          <span className="product-discount">
+                            {discountPercent}% OFF
+                          </span>
+                        )}
+                      </div>
+                    )}
+                </section>
               )}
 
               <h2>About this product</h2>
@@ -728,26 +769,24 @@ export default async function ProductDetailsPage({
                   <h2>Product Videos</h2>
 
                   <div className="product-video-gallery">
-                    {videoGalleryItems.map(
-                      (item) => (
-                        <div
-                          className="product-video-item"
-                          key={item.id}
-                        >
-                          <video
-                            src={item.url!}
-                            controls
-                            playsInline
-                            preload="metadata"
-                            aria-label={
-                              item.altText ||
-                              item.name ||
-                              `${product.name} video`
-                            }
-                          />
-                        </div>
-                      )
-                    )}
+                    {videoGalleryItems.map((item) => (
+                      <div
+                        className="product-video-item"
+                        key={item.id}
+                      >
+                        <video
+                          src={item.url!}
+                          controls
+                          playsInline
+                          preload="metadata"
+                          aria-label={
+                            item.altText ||
+                            item.name ||
+                            `${product.name} video`
+                          }
+                        />
+                      </div>
+                    ))}
                   </div>
                 </>
               )}
@@ -756,18 +795,14 @@ export default async function ProductDetailsPage({
 
               <ul>
                 <li>
-                  Product type:{" "}
-                  {getProductTypeLabel(product.type)}
+                  Product type: {getProductTypeLabel(product.type)}
                 </li>
 
-                <li>
-                  Category: {categoryName}
-                </li>
+                <li>Category: {categoryName}</li>
 
                 {product.subcategory?.name && (
                   <li>
-                    Subcategory:{" "}
-                    {product.subcategory.name}
+                    Subcategory: {product.subcategory.name}
                   </li>
                 )}
               </ul>
@@ -804,9 +839,7 @@ export default async function ProductDetailsPage({
             </section>
 
             <footer className="inner-page-footer">
-              <a href="/">
-                DIMENSION NEXUS
-              </a>
+              <a href="/">DIMENSION NEXUS</a>
 
               <span>
                 Innovating Beyond Dimensions.
@@ -826,8 +859,7 @@ export default async function ProductDetailsPage({
               name: product.name,
               slug: product.slug,
               type: product.type,
-              shortDescription:
-                product.shortDescription,
+              shortDescription: product.shortDescription,
             }}
             title="Recently Viewed Products"
             limit={6}
@@ -941,6 +973,50 @@ export default async function ProductDetailsPage({
           width: 100%;
           height: 100%;
           object-fit: cover;
+        }
+
+        .product-price-section {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 7px;
+          margin: 0 auto 24px;
+          padding: 17px;
+          border: 1px solid var(--line);
+          border-radius: 13px;
+          background: var(--bg-soft);
+          text-align: center;
+        }
+
+        .product-current-price {
+          color: var(--cyan);
+          font-size: clamp(24px, 5vw, 32px);
+          font-weight: 900;
+          line-height: 1.2;
+        }
+
+        .product-price-comparison {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          flex-wrap: wrap;
+          gap: 10px;
+        }
+
+        .product-original-price {
+          color: var(--muted);
+          font-size: 13px;
+          text-decoration: line-through;
+        }
+
+        .product-discount {
+          padding: 5px 9px;
+          border: 1px solid rgba(76,227,160,.24);
+          border-radius: 20px;
+          background: rgba(76,227,160,.08);
+          color: var(--green);
+          font-size: 10px;
+          font-weight: 800;
         }
 
         .product-description-preview {
