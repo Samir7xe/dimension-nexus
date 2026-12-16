@@ -2,7 +2,6 @@
 import { redirect } from "next/navigation";
 import BrandLogo from "@/components/BrandLogo";
 import {
-  getAdminSession,
   requestAdminOtp,
   verifyAdminOtp,
   resendAdminOtp,
@@ -241,11 +240,6 @@ export default async function AdminPage({
   }>;
 }) {
   const params = await searchParams;
-  const session = await getAdminSession();
-
-  if (session) {
-    redirect("/creator-room-7f3c/dashboard");
-  }
 
   const password = process.env.ADMIN_PASSWORD || "";
   const secret = process.env.ADMIN_SESSION_SECRET || "";
@@ -473,4 +467,3 @@ export default async function AdminPage({
     </main>
   );
 }
-
