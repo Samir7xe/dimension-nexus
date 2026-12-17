@@ -30,7 +30,7 @@ type MediaRecord = {
 
 type GalleryItem = {
   id: string;
-  name: string | null;
+  name: string;
   altText: string | null;
   mediaType: string;
   mimeType: string | null;
@@ -507,7 +507,7 @@ export default async function ProductDetailsPage({
       Promise.all(
         product.mediaItems.map(async (item): Promise<GalleryItem> => ({
           id: item.id,
-          name: item.media.name,
+          name: item.media.name || "Product image",
           altText: item.media.altText,
           mediaType: item.media.mediaType,
           mimeType: item.media.mimeType,
@@ -524,7 +524,7 @@ export default async function ProductDetailsPage({
           mediaId: item.media.id,
           colorName: item.colorName,
           displayOrder: item.displayOrder,
-          name: item.media.name,
+          name: item.media.name || item.colorName || "Product image",
           altText: item.media.altText,
           mediaType: item.media.mediaType,
           mimeType: item.media.mimeType,
