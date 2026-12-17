@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
@@ -10,6 +11,7 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 const BUCKET = "product-apks";
 const MAX_APK_SIZE = 200 * 1024 * 1024;
@@ -21,11 +23,27 @@ type RouteContext = {
 
 type VersionStatus = "draft" | "published" | "archived";
 
+const NO_STORE_HEADERS = {
+  "Cache-Control": "private, no-store, no-cache, must-revalidate",
+  Pragma: "no-cache",
+  Vary: "Cookie",
+};
+
 function jsonError(message: string, status = 400) {
   return NextResponse.json(
     { success: false, message },
-    { status }
+    { status, headers: NO_STORE_HEADERS }
   );
+}
+
+function jsonSuccess(
+  data: Record<string, unknown>,
+  status = 200
+) {
+  return NextResponse.json(data, {
+    status,
+    headers: NO_STORE_HEADERS,
+  });
 }
 
 async function isAdmin() {
@@ -56,7 +74,9 @@ function positiveInteger(value: unknown): number | null {
     : null;
 }
 
-function optionalPositiveInteger(value: unknown): number | null {
+function optionalPositiveInteger(
+  value: unknown
+): number | null {
   if (value === undefined || value === null || value === "") {
     return null;
   }
@@ -64,7 +84,9 @@ function optionalPositiveInteger(value: unknown): number | null {
   return positiveInteger(value);
 }
 
-function isVersionStatus(value: string): value is VersionStatus {
+function isVersionStatus(
+  value: string
+): value is VersionStatus {
   return (
     value === "draft" ||
     value === "published" ||
@@ -89,6 +111,64 @@ function serializeVersion<
   };
 }
 
+async function getProduct(productId: string) {
+  return prisma.product.findUnique({
+    where: { id: productId },
+    select: {
+      id: true,
+      name: true,
+      type: true,
+      packageName: true,
+    },
+  });
+}
+
+async function validateProductId(
+  context: RouteContext
+): Promise<string | null> {
+  const { productId } = await context.params;
+
+  if (
+    typeof productId !== "string" ||
+    !productId.trim() ||
+    productId.length > 100
+  ) {
+    return null;
+  }
+
+  return productId.trim();
+}
+
+async function requireApkProduct(productId: string) {
+  const product = await getProduct(productId);
+
+  if (!product) {
+    return {
+      product: null,
+      response: jsonError("Product not found.", 404),
+    };
+  }
+
+  if (product.type !== "ANDROID_APK") {
+    return {
+      product: null,
+      response: jsonError(
+        "APK Version Management শুধু Android APK Product-এর জন্য।",
+        409
+      ),
+    };
+  }
+
+  return {
+    product,
+    response: null,
+  };
+}
+
+/**
+ * GET
+ * Admin APK version history.
+ */
 export async function GET(
   _request: NextRequest,
   context: RouteContext
@@ -97,25 +177,17 @@ export async function GET(
     return jsonError("Unauthorized", 401);
   }
 
-  const { productId } = await context.params;
+  const productId = await validateProductId(context);
 
   if (!productId) {
-    return jsonError("Product ID is required.");
+    return jsonError("Invalid Product ID.");
   }
 
   try {
-    const product = await prisma.product.findUnique({
-      where: { id: productId },
-      select: {
-        id: true,
-        name: true,
-        type: true,
-      },
-    });
+    const { product, response } =
+      await requireApkProduct(productId);
 
-    if (!product) {
-      return jsonError("Product not found.", 404);
-    }
+    if (response) return response;
 
     const versions = await prisma.productApkVersion.findMany({
       where: { productId },
@@ -151,17 +223,24 @@ export async function GET(
       })
     );
 
-    return NextResponse.json({
-      success: true,
+    return jsonSuccess({
       product,
       versions: result,
     });
   } catch (error) {
     console.error("APK version history failed:", error);
-    return jsonError("Could not load APK version history.", 500);
+
+    return jsonError(
+      "Could not load APK version history.",
+      500
+    );
   }
 }
 
+/**
+ * POST
+ * Upload a new APK version.
+ */
 export async function POST(
   request: NextRequest,
   context: RouteContext
@@ -170,33 +249,57 @@ export async function POST(
     return jsonError("Unauthorized", 401);
   }
 
-  const { productId } = await context.params;
+  const productId = await validateProductId(context);
 
   if (!productId) {
-    return jsonError("Product ID is required.");
+    return jsonError("Invalid Product ID.");
   }
 
   let uploadedStorageKey: string | null = null;
 
   try {
+    const { product, response } =
+      await requireApkProduct(productId);
+
+    if (response) return response;
+
     const formData = await request.formData();
 
-    const formProductId = text(formData.get("productId"), 100);
+    const formProductId = text(
+      formData.get("productId"),
+      100
+    );
 
     if (formProductId && formProductId !== productId) {
       return jsonError("Product ID mismatch.");
     }
 
-    const versionName = text(formData.get("versionName"), 50);
-    const versionCode = positiveInteger(formData.get("versionCode"));
-    const packageName = text(formData.get("packageName"), 255);
-    const releaseNotes = text(formData.get("releaseNotes"), 10000);
-
-    const minSupportedVersionCode = optionalPositiveInteger(
-      formData.get("minSupportedVersionCode")
+    const versionName = text(
+      formData.get("versionName"),
+      50
     );
 
-    const forceUpdate = formData.get("forceUpdate") === "true";
+    const versionCode = positiveInteger(
+      formData.get("versionCode")
+    );
+
+    const packageName = text(
+      formData.get("packageName"),
+      255
+    );
+
+    const releaseNotes = text(
+      formData.get("releaseNotes"),
+      10000
+    );
+
+    const minSupportedVersionCode =
+      optionalPositiveInteger(
+        formData.get("minSupportedVersionCode")
+      );
+
+    const forceUpdate =
+      formData.get("forceUpdate") === "true";
 
     const requestedStatus =
       text(formData.get("status"), 20) || "draft";
@@ -209,7 +312,11 @@ export async function POST(
       );
     }
 
-    if (!/^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)+$/.test(packageName)) {
+    if (
+      !/^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)+$/.test(
+        packageName
+      )
+    ) {
       return jsonError("Package Name সঠিক নয়।");
     }
 
@@ -244,7 +351,9 @@ export async function POST(
     const fileName = safeFileName(file.name);
 
     if (!fileName.toLowerCase().endsWith(".apk")) {
-      return jsonError("শুধুমাত্র .apk ফাইল অনুমোদিত।");
+      return jsonError(
+        "শুধুমাত্র .apk ফাইল অনুমোদিত।"
+      );
     }
 
     const header = new Uint8Array(
@@ -256,25 +365,8 @@ export async function POST(
       header[0] !== 0x50 ||
       header[1] !== 0x4b
     ) {
-      return jsonError("ফাইলটি সঠিক APK/ZIP ফরম্যাটের নয়।");
-    }
-
-    const product = await prisma.product.findUnique({
-      where: { id: productId },
-      select: {
-        id: true,
-        type: true,
-        packageName: true,
-      },
-    });
-
-    if (!product) {
-      return jsonError("Product not found.", 404);
-    }
-
-    if (product.type !== "ANDROID_APK") {
       return jsonError(
-        "APK Version Management শুধু Android APK Product-এর জন্য।"
+        "ফাইলটি সঠিক APK/ZIP ফরম্যাটের নয়।"
       );
     }
 
@@ -287,15 +379,16 @@ export async function POST(
       );
     }
 
-    const duplicate = await prisma.productApkVersion.findUnique({
-      where: {
-        productId_versionCode: {
-          productId,
-          versionCode,
+    const duplicate =
+      await prisma.productApkVersion.findUnique({
+        where: {
+          productId_versionCode: {
+            productId,
+            versionCode,
+          },
         },
-      },
-      select: { id: true },
-    });
+        select: { id: true },
+      });
 
     if (duplicate) {
       return jsonError(
@@ -304,8 +397,12 @@ export async function POST(
       );
     }
 
-    const dateFolder = new Date().toISOString().slice(0, 10);
-    const storageKey = `apk/${dateFolder}/${randomUUID()}.apk`;
+    const dateFolder = new Date()
+      .toISOString()
+      .slice(0, 10);
+
+    const storageKey =
+      `apk/${dateFolder}/${randomUUID()}.apk`;
 
     const contentType =
       "application/vnd.android.package-archive";
@@ -319,59 +416,65 @@ export async function POST(
 
     uploadedStorageKey = storageKey;
 
-    const version = await prisma.$transaction(async (tx) => {
-      if (requestedStatus === "published") {
-        await tx.productApkVersion.updateMany({
-          where: {
-            productId,
-            isLatest: true,
-          },
+    const version = await prisma.$transaction(
+      async (tx) => {
+        if (requestedStatus === "published") {
+          await tx.productApkVersion.updateMany({
+            where: {
+              productId,
+              isLatest: true,
+            },
+            data: {
+              isLatest: false,
+            },
+          });
+        }
+
+        return tx.productApkVersion.create({
           data: {
-            isLatest: false,
+            productId,
+            versionName,
+            versionCode,
+            packageName,
+            fileName,
+            storageKey,
+            mimeType: contentType,
+            fileSize: BigInt(file.size),
+            releaseNotes: releaseNotes || null,
+            minSupportedVersionCode,
+            forceUpdate,
+            status: requestedStatus,
+            isLatest: requestedStatus === "published",
+            publishedAt:
+              requestedStatus === "published"
+                ? new Date()
+                : null,
           },
         });
       }
-
-      return tx.productApkVersion.create({
-        data: {
-          productId,
-          versionName,
-          versionCode,
-          packageName,
-          fileName,
-          storageKey,
-          mimeType: contentType,
-          fileSize: BigInt(file.size),
-          releaseNotes: releaseNotes || null,
-          minSupportedVersionCode,
-          forceUpdate,
-          status: requestedStatus,
-          isLatest: requestedStatus === "published",
-          publishedAt:
-            requestedStatus === "published" ? new Date() : null,
-        },
-      });
-    });
+    );
 
     uploadedStorageKey = null;
 
-    return NextResponse.json(
+    return jsonSuccess(
       {
-        success: true,
         message:
           requestedStatus === "published"
             ? "APK Version successfully published."
             : "APK Version saved as draft.",
         version: serializeVersion(version),
       },
-      { status: 201 }
+      201
     );
   } catch (error) {
     console.error("APK version upload failed:", error);
 
     if (uploadedStorageKey) {
       try {
-        await deleteStorageFile(BUCKET, uploadedStorageKey);
+        await deleteStorageFile(
+          BUCKET,
+          uploadedStorageKey
+        );
       } catch (cleanupError) {
         console.error(
           "APK upload cleanup failed:",
@@ -387,6 +490,10 @@ export async function POST(
   }
 }
 
+/**
+ * PATCH
+ * Update version status and publishing settings.
+ */
 export async function PATCH(
   request: NextRequest,
   context: RouteContext
@@ -395,7 +502,11 @@ export async function PATCH(
     return jsonError("Unauthorized", 401);
   }
 
-  const { productId } = await context.params;
+  const productId = await validateProductId(context);
+
+  if (!productId) {
+    return jsonError("Invalid Product ID.");
+  }
 
   let body: unknown;
 
@@ -422,8 +533,14 @@ export async function PATCH(
 
   const hasStatus = Object.hasOwn(data, "status");
   const hasLatest = Object.hasOwn(data, "isLatest");
-  const hasForceUpdate = Object.hasOwn(data, "forceUpdate");
-  const hasReleaseNotes = Object.hasOwn(data, "releaseNotes");
+  const hasForceUpdate = Object.hasOwn(
+    data,
+    "forceUpdate"
+  );
+  const hasReleaseNotes = Object.hasOwn(
+    data,
+    "releaseNotes"
+  );
   const hasMinimum = Object.hasOwn(
     data,
     "minSupportedVersionCode"
@@ -436,7 +553,9 @@ export async function PATCH(
     !hasReleaseNotes &&
     !hasMinimum
   ) {
-    return jsonError("No valid update fields provided.");
+    return jsonError(
+      "No valid update fields provided."
+    );
   }
 
   const rawStatus = hasStatus
@@ -450,24 +569,31 @@ export async function PATCH(
     return jsonError("Invalid version status.");
   }
 
-  const status: VersionStatus | undefined = rawStatus;
+  const status: VersionStatus | undefined =
+    rawStatus;
 
   if (
     hasLatest &&
     typeof data.isLatest !== "boolean"
   ) {
-    return jsonError("isLatest must be true or false.");
+    return jsonError(
+      "isLatest must be true or false."
+    );
   }
 
   if (
     hasForceUpdate &&
     typeof data.forceUpdate !== "boolean"
   ) {
-    return jsonError("forceUpdate must be true or false.");
+    return jsonError(
+      "forceUpdate must be true or false."
+    );
   }
 
   const minimum = hasMinimum
-    ? optionalPositiveInteger(data.minSupportedVersionCode)
+    ? optionalPositiveInteger(
+        data.minSupportedVersionCode
+      )
     : undefined;
 
   if (
@@ -482,15 +608,24 @@ export async function PATCH(
   }
 
   try {
-    const existing = await prisma.productApkVersion.findFirst({
-      where: {
-        id: versionId,
-        productId,
-      },
-    });
+    const { response } =
+      await requireApkProduct(productId);
+
+    if (response) return response;
+
+    const existing =
+      await prisma.productApkVersion.findFirst({
+        where: {
+          id: versionId,
+          productId,
+        },
+      });
 
     if (!existing) {
-      return jsonError("APK Version not found.", 404);
+      return jsonError(
+        "APK Version not found.",
+        404
+      );
     }
 
     const nextStatus = status ?? existing.status;
@@ -499,11 +634,15 @@ export async function PATCH(
       ? data.isLatest === true
       : status === "published"
         ? true
-        : status === "draft" || status === "archived"
+        : status === "draft" ||
+            status === "archived"
           ? false
           : existing.isLatest;
 
-    if (nextIsLatest && nextStatus !== "published") {
+    if (
+      nextIsLatest &&
+      nextStatus !== "published"
+    ) {
       return jsonError(
         "শুধুমাত্র Published Version-কে Latest করা যাবে।"
       );
@@ -523,61 +662,78 @@ export async function PATCH(
       );
     }
 
-    const updated = await prisma.$transaction(async (tx) => {
-      if (nextIsLatest) {
-        await tx.productApkVersion.updateMany({
-          where: {
-            productId,
-            isLatest: true,
-            NOT: { id: versionId },
+    const updated = await prisma.$transaction(
+      async (tx) => {
+        if (nextIsLatest) {
+          await tx.productApkVersion.updateMany({
+            where: {
+              productId,
+              isLatest: true,
+              NOT: { id: versionId },
+            },
+            data: {
+              isLatest: false,
+            },
+          });
+        }
+
+        return tx.productApkVersion.update({
+          where: { id: versionId },
+          data: {
+            ...(status !== undefined
+              ? {
+                  status,
+                  publishedAt:
+                    status === "published"
+                      ? existing.publishedAt ||
+                        new Date()
+                      : null,
+                }
+              : {}),
+            ...(hasLatest || status !== undefined
+              ? { isLatest: nextIsLatest }
+              : {}),
+            ...(hasForceUpdate
+              ? {
+                  forceUpdate:
+                    data.forceUpdate as boolean,
+                }
+              : {}),
+            ...(hasReleaseNotes
+              ? {
+                  releaseNotes:
+                    text(data.releaseNotes, 10000) ||
+                    null,
+                }
+              : {}),
+            ...(hasMinimum
+              ? {
+                  minSupportedVersionCode: minimum,
+                }
+              : {}),
           },
-          data: { isLatest: false },
         });
       }
+    );
 
-      return tx.productApkVersion.update({
-        where: { id: versionId },
-        data: {
-          ...(status !== undefined
-            ? {
-                status,
-                publishedAt:
-                  status === "published"
-                    ? existing.publishedAt || new Date()
-                    : null,
-              }
-            : {}),
-          ...(hasLatest || status !== undefined
-            ? { isLatest: nextIsLatest }
-            : {}),
-          ...(hasForceUpdate
-            ? { forceUpdate: data.forceUpdate as boolean }
-            : {}),
-          ...(hasReleaseNotes
-            ? {
-                releaseNotes:
-                  text(data.releaseNotes, 10000) || null,
-              }
-            : {}),
-          ...(hasMinimum
-            ? { minSupportedVersionCode: minimum }
-            : {}),
-        },
-      });
-    });
-
-    return NextResponse.json({
-      success: true,
+    return jsonSuccess({
       message: "APK Version updated successfully.",
       version: serializeVersion(updated),
     });
   } catch (error) {
     console.error("APK version update failed:", error);
 
-    return jsonError("APK Version update করা যায়নি।", 500);
+    return jsonError(
+      "APK Version update করা যায়নি।",
+      500
+    );
   }
 }
 
+/**
+ * DELETE
+ * Delete draft or archived versions only.
+ */
 export async function DELETE(
   request: NextRequest,
   context: RouteContext
@@ -586,7 +742,11 @@ export async function DELETE(
     return jsonError("Unauthorized", 401);
   }
 
-  const { productId } = await context.params;
+  const productId = await validateProductId(context);
+
+  if (!productId) {
+    return jsonError("Invalid Product ID.");
+  }
 
   let body: unknown;
 
@@ -611,18 +771,30 @@ export async function DELETE(
   }
 
   try {
-    const existing = await prisma.productApkVersion.findFirst({
-      where: {
-        id: versionId,
-        productId,
-      },
-    });
+    const { response } =
+      await requireApkProduct(productId);
+
+    if (response) return response;
+
+    const existing =
+      await prisma.productApkVersion.findFirst({
+        where: {
+          id: versionId,
+          productId,
+        },
+      });
 
     if (!existing) {
-      return jsonError("APK Version not found.", 404);
+      return jsonError(
+        "APK Version not found.",
+        404
+      );
     }
 
-    if (existing.status === "published" || existing.isLatest) {
+    if (
+      existing.status === "published" ||
+      existing.isLatest
+    ) {
       return jsonError(
         "Published অথবা Latest Version সরাসরি Delete করা যাবে না। আগে অন্য Version Publish করুন অথবা Version-টি Archive করুন।",
         409
@@ -634,7 +806,10 @@ export async function DELETE(
     });
 
     try {
-      await deleteStorageFile(BUCKET, existing.storageKey);
+      await deleteStorageFile(
+        BUCKET,
+        existing.storageKey
+      );
     } catch (storageError) {
       console.error(
         "APK storage cleanup failed:",
@@ -642,14 +817,16 @@ export async function DELETE(
       );
     }
 
-    return NextResponse.json({
-      success: true,
+    return jsonSuccess({
       message: "APK Version deleted successfully.",
       versionId,
     });
   } catch (error) {
     console.error("APK version deletion failed:", error);
 
-    return jsonError("APK Version delete করা যায়নি।", 500);
+    return jsonError(
+      "APK Version delete করা যায়নি।",
+      500
+    );
   }
 }
