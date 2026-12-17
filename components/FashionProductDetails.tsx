@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import SiteHeader from "@/components/SiteHeader";
 
 type FashionMediaItem = {
   id: string;
@@ -64,11 +65,17 @@ function formatFashionPrice(value: number, currency: string) {
 export default function FashionProductDetails({
   name,
   slug,
+  categoryName,
+  subcategoryName,
+  status,
+  shortDescription,
+  descriptionPreview,
   logoUrl,
   logoAlt,
   imageGalleryItems,
   colorGalleryItems,
   actionUrl,
+  actionLabel,
   comingSoon,
   sellingPrice = null,
   originalPrice = null,
@@ -144,8 +151,11 @@ export default function FashionProductDetails({
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
 
-  const likeEndpoint = `/api/fashion/products/${encodeURIComponent(slug)}/like`;
-  const goEndpoint = `/api/fashion/products/${encodeURIComponent(slug)}/go`;
+  const likeEndpoint =
+    `/api/fashion/products/${encodeURIComponent(slug)}/like`;
+
+  const goEndpoint =
+    `/api/fashion/products/${encodeURIComponent(slug)}/go`;
 
   useEffect(() => {
     let cancelled = false;
@@ -165,7 +175,7 @@ export default function FashionProductDetails({
         setLikeCount(data.count || 0);
         setLiked(Boolean(data.liked));
       } catch {
-        // Like status remains unchanged if the API is unavailable.
+        // Keep the current Like state if the API is unavailable.
       }
     }
 
@@ -219,7 +229,7 @@ export default function FashionProductDetails({
         "Content-Type": "application/json",
       },
     }).catch(() => {
-      // Analytics failure must never block the Affiliate URL.
+      // Analytics failure must not block the Affiliate URL.
     });
   }
 
@@ -269,22 +279,22 @@ export default function FashionProductDetails({
 
   return (
     <main className="fashion-product-detail">
-      <header className="fashion-detail-nav">
-        <Link href="/fashion" className="fashion-brand">
-          DIMENSION <span>NEXUS</span>
-        </Link>
-
-        <Link href="/fashion" className="fashion-back">
-          ← FASHION
-        </Link>
-      </header>
+      <SiteHeader variant="back" backHref="/fashion" />
 
       <section className="fashion-detail-main">
         <div className="fashion-detail-title">
           <span className="fashion-eyebrow">
             DIMENSION NEXUS / FASHION
           </span>
+
           <h1>{name}</h1>
+
+          <p className="fashion-category">
+            {categoryName}
+            {subcategoryName ? ` / ${subcategoryName}` : ""}
+          </p>
+
+          <span className="fashion-product-status">{status}</span>
         </div>
 
         <div className="fashion-image-area">
@@ -400,14 +410,33 @@ export default function FashionProductDetails({
                     {formattedOriginalPrice}
                   </span>
 
-                  {discountPercent !== null &&
-                    discountPercent > 0 && (
-                      <span className="fashion-discount">
-                        {discountPercent}% OFF
-                      </span>
-                    )}
+                  {discountPercent !== null && discountPercent > 0 && (
+                    <span className="fashion-discount">
+                      {discountPercent}% OFF
+                    </span>
+                  )}
                 </div>
               )}
+          </section>
+        )}
+
+        {shortDescription && (
+          <p className="fashion-short-description">{shortDescription}</p>
+        )}
+
+        {descriptionPreview && (
+          <section className="fashion-description-section">
+            <h2>Product Information</h2>
+
+            <div className="fashion-description-preview">
+              <iframe
+                title={`${name} product information`}
+                srcDoc={descriptionPreview}
+                sandbox="allow-scripts"
+                referrerPolicy="no-referrer"
+                loading="lazy"
+              />
+            </div>
           </section>
         )}
 
@@ -428,7 +457,7 @@ export default function FashionProductDetails({
               className="fashion-shop-button"
               onClick={trackShopClick}
             >
-              Go to Shop <span>↗</span>
+              {actionLabel || "Go to Shop"} <span>↗</span>
             </a>
           ) : (
             <span className="fashion-shop-disabled">
@@ -458,37 +487,6 @@ export default function FashionProductDetails({
           color: var(--text);
         }
 
-        .fashion-detail-nav {
-          min-height: 68px;
-          padding: 0 20px;
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 15px;
-          border-bottom: 1px solid var(--line);
-          background: var(--surface-header);
-        }
-
-        .fashion-brand {
-          color: var(--heading-text);
-          text-decoration: none;
-          font-size: 13px;
-          font-weight: 900;
-          letter-spacing: 2px;
-        }
-
-        .fashion-brand span {
-          color: #38dff5;
-        }
-
-        .fashion-back {
-          color: var(--cyan);
-          font-size: 10px;
-          font-weight: 800;
-          text-decoration: none;
-          letter-spacing: 1px;
-        }
-
         .fashion-detail-main {
           width: min(850px, 100%);
           margin: 0 auto;
@@ -508,10 +506,26 @@ export default function FashionProductDetails({
         }
 
         .fashion-detail-title h1 {
-          margin: 12px 0 0;
+          margin: 12px 0 8px;
           font-size: clamp(27px, 5vw, 43px);
           line-height: 1.2;
           overflow-wrap: anywhere;
+        }
+
+        .fashion-category,
+        .fashion-short-description {
+          color: var(--muted);
+          font-size: 12px;
+          line-height: 1.7;
+          text-align: center;
+        }
+
+        .fashion-product-status {
+          display: inline-block;
+          margin-top: 8px;
+          color: var(--green);
+          font-size: 10px;
+          font-weight: 800;
         }
 
         .fashion-image-area {
@@ -581,13 +595,8 @@ export default function FashionProductDetails({
           cursor: pointer;
         }
 
-        .gallery-arrow.previous {
-          left: 12px;
-        }
-
-        .gallery-arrow.next {
-          right: 12px;
-        }
+        .gallery-arrow.previous { left: 12px; }
+        .gallery-arrow.next { right: 12px; }
 
         .fashion-like {
           position: absolute;
@@ -607,15 +616,8 @@ export default function FashionProductDetails({
           cursor: pointer;
         }
 
-        .fashion-like span {
-          font-size: 22px;
-          line-height: 1;
-        }
-
-        .fashion-like small {
-          font-size: 11px;
-          font-weight: 800;
-        }
+        .fashion-like span { font-size: 22px; line-height: 1; }
+        .fashion-like small { font-size: 11px; font-weight: 800; }
 
         .fashion-like.liked {
           color: #fb7185;
@@ -722,6 +724,31 @@ export default function FashionProductDetails({
           font-weight: 900;
         }
 
+        .fashion-description-section {
+          margin-top: 28px;
+        }
+
+        .fashion-description-section h2 {
+          margin-bottom: 12px;
+          font-size: 16px;
+        }
+
+        .fashion-description-preview {
+          width: 100%;
+          overflow: hidden;
+          border: 1px solid var(--line);
+          border-radius: 12px;
+          background: #fff;
+        }
+
+        .fashion-description-preview iframe {
+          display: block;
+          width: 100%;
+          min-height: 420px;
+          border: 0;
+          background: #fff;
+        }
+
         .fashion-like-error {
           color: #fca5a5;
           text-align: center;
@@ -786,11 +813,6 @@ export default function FashionProductDetails({
         }
 
         @media (max-width: 600px) {
-          .fashion-detail-nav {
-            min-height: 60px;
-            padding: 0 14px;
-          }
-
           .fashion-detail-main {
             padding: 28px 13px 50px;
           }
@@ -798,6 +820,10 @@ export default function FashionProductDetails({
           .fashion-main-image {
             min-height: 240px;
             border-radius: 11px;
+          }
+
+          .fashion-description-preview iframe {
+            min-height: 360px;
           }
 
           .fashion-detail-footer {
