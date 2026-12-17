@@ -107,17 +107,6 @@ const PUBLIC_PRODUCT_FILTER: Prisma.ProductWhereInput = {
       isVisible: true,
     },
   },
-  OR: [
-    { sellerId: null },
-    {
-      seller: {
-        is: {
-          status: "APPROVED",
-          isActive: true,
-        },
-      },
-    },
-  ],
 };
 
 export async function GET() {
