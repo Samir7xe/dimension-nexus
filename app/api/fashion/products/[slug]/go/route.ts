@@ -88,17 +88,6 @@ export async function POST(
             isVisible: true,
           },
         },
-        OR: [
-          { sellerId: null },
-          {
-            seller: {
-              is: {
-                status: "APPROVED",
-                isActive: true,
-              },
-            },
-          },
-        ],
       },
       select: {
         id: true,
