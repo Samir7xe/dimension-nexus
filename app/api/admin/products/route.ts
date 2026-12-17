@@ -1,8 +1,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
-import {
-  Prisma,
-} from "@/app/generated/prisma/client";
+import { Script } from "node:vm";
+import { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
 
@@ -20,9 +19,12 @@ const PRODUCT_TYPES = [
 
 const PUBLISH_STATUSES = ["draft", "published", "archived"] as const;
 const DOWNLOAD_MODES = ["APK", "PLAY_STORE", "COMING_SOON"] as const;
+
 const DESCRIPTION_FORMAT = "dimension-nexus-description-v1";
-const MAX_PRICE = "9999999999.99";
 const MAX_DESCRIPTION_LENGTH = 200_000;
+const MAX_CODE_LENGTH = 20_000;
+const MAX_REQUEST_SIZE = 1_000_000;
+const MAX_PRICE = "9999999999.99";
 
 type ProductType = (typeof PRODUCT_TYPES)[number];
 type PublishStatus = (typeof PUBLISH_STATUSES)[number];
@@ -58,15 +60,15 @@ type ProductInput = {
   comingSoonMessage: string;
 };
 
-function text(value: unknown) {
+function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function validLength(value: string, max: number) {
+function validLength(value: string, max: number): boolean {
   return value.length <= max;
 }
 
-function validHttpUrl(value: string) {
+function validHttpUrl(value: string): boolean {
   if (!value) return true;
 
   try {
@@ -74,6 +76,43 @@ function validHttpUrl(value: string) {
     return url.protocol === "https:" || url.protocol === "http:";
   } catch {
     return false;
+  }
+}
+
+async function readJsonBody(
+  request: NextRequest
+): Promise<
+  | { success: true; data: unknown }
+  | { success: false; message: string }
+> {
+  const contentLength = Number(request.headers.get("content-length") || 0);
+
+  if (contentLength > MAX_REQUEST_SIZE) {
+    return {
+      success: false,
+      message: "Request data is too large.",
+    };
+  }
+
+  try {
+    const raw = await request.text();
+
+    if (new TextEncoder().encode(raw).length > MAX_REQUEST_SIZE) {
+      return {
+        success: false,
+        message: "Request data is too large.",
+      };
+    }
+
+    return {
+      success: true,
+      data: JSON.parse(raw),
+    };
+  } catch {
+    return {
+      success: false,
+      message: "Invalid JSON body.",
+    };
   }
 }
 
@@ -94,11 +133,7 @@ function parsePrice(
         ? value.trim()
         : "";
 
-  if (!raw) {
-    return { success: true, value: null };
-  }
-
-  if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(raw)) {
+  if (!raw || !/^\d{1,10}(?:\.\d{1,2})?$/.test(raw)) {
     return {
       success: false,
       message: `${fieldName} সঠিকভাবে লিখুন। সর্বোচ্চ ২টি decimal digit ব্যবহার করা যাবে।`,
@@ -120,84 +155,160 @@ function parsePrice(
   };
 }
 
+function validateCss(css: string, errors: string[]) {
+  let braces = 0;
+  let parentheses = 0;
+  let brackets = 0;
+  let quote = "";
+  let comment = false;
+
+  for (let index = 0; index < css.length; index++) {
+    const current = css[index];
+    const next = css[index + 1];
+
+    if (comment) {
+      if (current === "*" && next === "/") {
+        comment = false;
+        index++;
+      }
+      continue;
+    }
+
+    if (quote) {
+      if (current === "\\") {
+        index++;
+        continue;
+      }
+
+      if (current === quote) quote = "";
+      continue;
+    }
+
+    if (current === "/" && next === "*") {
+      comment = true;
+      index++;
+      continue;
+    }
+
+    if (current === '"' || current === "'") {
+      quote = current;
+      continue;
+    }
+
+    if (current === "{") braces++;
+    if (current === "}") braces--;
+    if (current === "(") parentheses++;
+    if (current === ")") parentheses--;
+    if (current === "[") brackets++;
+    if (current === "]") brackets--;
+
+    if (braces < 0 || parentheses < 0 || brackets < 0) {
+      errors.push("CSS-এ অতিরিক্ত closing bracket পাওয়া গেছে।");
+      return;
+    }
+  }
+
+  if (quote) {
+    errors.push("CSS-এর একটি string quotation বন্ধ করা হয়নি।");
+  }
+
+  if (comment) {
+    errors.push("CSS-এর একটি comment বন্ধ করা হয়নি।");
+  }
+
+  if (braces > 0) {
+    errors.push("CSS-এর opening brace বন্ধ করা হয়নি।");
+  }
+
+  if (parentheses > 0) {
+    errors.push("CSS-এর opening parenthesis বন্ধ করা হয়নি।");
+  }
+
+  if (brackets > 0) {
+    errors.push("CSS-এর opening square bracket বন্ধ করা হয়নি।");
+  }
+}
+
 function validateProductDescription(value: string): string | null {
   if (!value.trim()) return null;
 
-  let document: unknown;
+  let html = value;
+  let css = "";
+  let javascript = "";
 
   try {
-    document = JSON.parse(value);
+    const parsed: unknown = JSON.parse(value);
+
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      !Array.isArray(parsed) &&
+      (parsed as Record<string, unknown>).format === DESCRIPTION_FORMAT
+    ) {
+      const record = parsed as Record<string, unknown>;
+
+      if (
+        (record.html !== undefined && typeof record.html !== "string") ||
+        (record.css !== undefined && typeof record.css !== "string") ||
+        (record.javascript !== undefined &&
+          typeof record.javascript !== "string")
+      ) {
+        return "Description-এর HTML, CSS অথবা JavaScript data format সঠিক নয়।";
+      }
+
+      html = typeof record.html === "string" ? record.html : "";
+      css = typeof record.css === "string" ? record.css : "";
+      javascript =
+        typeof record.javascript === "string" ? record.javascript : "";
+    }
   } catch {
-    return null;
+    // Existing plain-text descriptions remain supported.
   }
-
-  if (
-    !document ||
-    typeof document !== "object" ||
-    Array.isArray(document) ||
-    (document as Record<string, unknown>).format !== DESCRIPTION_FORMAT
-  ) {
-    return null;
-  }
-
-  const record = document as Record<string, unknown>;
-
-  if (
-    (record.html !== undefined && typeof record.html !== "string") ||
-    (record.css !== undefined && typeof record.css !== "string") ||
-    (record.javascript !== undefined &&
-      typeof record.javascript !== "string")
-  ) {
-    return "Description-এর HTML, CSS অথবা JavaScript data format সঠিক নয়।";
-  }
-
-  const html = typeof record.html === "string" ? record.html : "";
-  const css = typeof record.css === "string" ? record.css : "";
-  const javascript =
-    typeof record.javascript === "string" ? record.javascript : "";
 
   const errors: string[] = [];
 
+  if (
+    html.length > MAX_CODE_LENGTH ||
+    css.length > MAX_CODE_LENGTH ||
+    javascript.length > MAX_CODE_LENGTH
+  ) {
+    return "HTML, CSS এবং JavaScript-এর প্রতিটি অংশ সর্বোচ্চ ২০,০০০ অক্ষর হতে পারবে।";
+  }
+
   if (/<\s*script\b/i.test(html)) {
-    errors.push(
-      "HTML অংশে script tag ব্যবহার করবেন না। JavaScript আলাদা tab-এ লিখুন।"
-    );
+    errors.push("HTML অংশে script tag ব্যবহার করা যাবে না।");
   }
 
   if (/\son[a-z]+\s*=/i.test(html)) {
-    errors.push(
-      "HTML-এর inline event handler সরিয়ে দিন। Event logic JavaScript tab-এ লিখুন।"
-    );
+    errors.push("HTML-এর inline event handler ব্যবহার করা যাবে না।");
   }
 
   if (/javascript\s*:/i.test(html)) {
     errors.push("HTML-এ javascript: URL ব্যবহার করা যাবে না।");
   }
 
+  if (/\ssrcdoc\s*=/i.test(html)) {
+    errors.push("HTML-এ iframe srcdoc ব্যবহার করা যাবে না।");
+  }
+
+  if (/<\s*(iframe|object|embed|base)\b/i.test(html)) {
+    errors.push("HTML-এ iframe, object, embed অথবা base element ব্যবহার করা যাবে না।");
+  }
+
   if (/@import\b/i.test(css)) {
     errors.push("CSS @import ব্যবহার করা যাবে না।");
   }
 
-  let braceCount = 0;
+  validateCss(css, errors);
 
-  for (const character of css) {
-    if (character === "{") braceCount++;
-    if (character === "}") braceCount--;
-
-    if (braceCount < 0) {
-      errors.push("CSS-এ অতিরিক্ত closing brace পাওয়া গেছে।");
-      break;
-    }
-  }
-
-  if (braceCount > 0) {
-    errors.push("CSS-এর সব opening brace বন্ধ করা হয়নি।");
+  if (javascript.includes("</script")) {
+    errors.push("JavaScript-এ অনিরাপদ script closing sequence পাওয়া গেছে।");
   }
 
   if (javascript.trim()) {
     try {
-      // Syntax parsing only. The JavaScript is not executed here.
-      new Function(javascript);
+      // Parse JavaScript without executing it.
+      new Script(javascript);
     } catch (error) {
       errors.push(
         `JavaScript Syntax Error: ${
@@ -207,7 +318,7 @@ function validateProductDescription(value: string): string | null {
     }
   }
 
-  return errors.length > 0
+  return errors.length
     ? `Description Code Error: ${errors.join(" ")}`
     : null;
 }
@@ -225,46 +336,48 @@ function parseProductInput(
 
   const name = text(value.name);
   const slug = text(value.slug).toLowerCase();
-  const description = text(value.description);
+  const description =
+    typeof value.description === "string" ? value.description : "";
   const shortDescription = text(value.shortDescription);
+
   const type = text(value.type) || "DIGITAL_PRODUCT";
   const publishStatus = text(value.publishStatus) || "draft";
+
   const categoryId = text(value.categoryId);
   const subcategoryId = text(value.subcategoryId);
   const logoMediaId = text(value.logoMediaId);
+
   const seoTitle = text(value.seoTitle);
   const seoDescription = text(value.seoDescription);
   const seoKeywords = text(value.seoKeywords);
   const canonicalUrl = text(value.canonicalUrl);
+
   const websiteUrl = text(value.websiteUrl);
   const accessUrl = text(value.accessUrl);
+
   const downloadMode = text(value.downloadMode);
   const apkUrl = text(value.apkUrl);
   const playStoreUrl = text(value.playStoreUrl);
   const comingSoonMessage = text(value.comingSoonMessage);
+
   const displayOrder = Number(value.displayOrder ?? 0);
   const priority = Number(value.priority ?? 0);
 
-  const currency =
-    (text(value.currency) || "INR").toUpperCase();
+  const currency = (text(value.currency) || "INR").toUpperCase();
 
   const sellingPriceResult = parsePrice(
     value.sellingPrice,
     "Selling Price"
   );
 
-  if (!sellingPriceResult.success) {
-    return sellingPriceResult;
-  }
+  if (!sellingPriceResult.success) return sellingPriceResult;
 
   const originalPriceResult = parsePrice(
     value.originalPrice,
     "Original Price"
   );
 
-  if (!originalPriceResult.success) {
-    return originalPriceResult;
-  }
+  if (!originalPriceResult.success) return originalPriceResult;
 
   const sellingPrice = sellingPriceResult.value;
   const originalPrice = originalPriceResult.value;
@@ -276,7 +389,7 @@ function parseProductInput(
     };
   }
 
-  if (!sellingPrice && originalPrice) {
+  if (sellingPrice === null && originalPrice !== null) {
     return {
       success: false,
       message: "Original Price দেওয়ার আগে Selling Price দিতে হবে।",
@@ -322,14 +435,20 @@ function parseProductInput(
     !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ||
     !validLength(slug, 140)
   ) {
-    return { success: false, message: "Enter a valid unique URL slug." };
+    return {
+      success: false,
+      message: "Enter a valid unique URL slug.",
+    };
   }
 
   if (
     !validLength(description, MAX_DESCRIPTION_LENGTH) ||
     !validLength(shortDescription, 2000)
   ) {
-    return { success: false, message: "Product description is too long." };
+    return {
+      success: false,
+      message: "Product description is too long.",
+    };
   }
 
   const descriptionError = validateProductDescription(description);
@@ -354,7 +473,10 @@ function parseProductInput(
     priority < 0 ||
     priority > 100000
   ) {
-    return { success: false, message: "Invalid display order or priority." };
+    return {
+      success: false,
+      message: "Invalid display order or priority.",
+    };
   }
 
   if (
@@ -377,7 +499,10 @@ function parseProductInput(
     !validLength(websiteUrl, 2000) ||
     !validLength(accessUrl, 2000)
   ) {
-    return { success: false, message: "Product URL is too long." };
+    return {
+      success: false,
+      message: "Product URL is too long.",
+    };
   }
 
   if (!validHttpUrl(websiteUrl) || !validHttpUrl(accessUrl)) {
@@ -408,7 +533,10 @@ function parseProductInput(
     downloadMode &&
     !DOWNLOAD_MODES.includes(downloadMode as DownloadMode)
   ) {
-    return { success: false, message: "Invalid download configuration." };
+    return {
+      success: false,
+      message: "Invalid download configuration.",
+    };
   }
 
   if (
@@ -477,12 +605,12 @@ function parseProductInput(
   };
 }
 
-async function isAdmin() {
+async function isAdmin(): Promise<boolean> {
   const session = await getAdminSession();
   return session !== null;
 }
 
-async function validateSelections(data: ProductInput) {
+async function validateSelections(data: ProductInput): Promise<string | null> {
   if (data.categoryId) {
     const category = await prisma.category.findUnique({
       where: { id: data.categoryId },
@@ -519,10 +647,7 @@ async function validateSelections(data: ProductInput) {
 
     const media = await prisma.mediaAsset.findMany({
       where: { id: { in: selectedIds } },
-      select: {
-        id: true,
-        mediaType: true,
-      },
+      select: { id: true, mediaType: true },
     });
 
     if (media.length !== selectedIds.length) {
@@ -589,29 +714,34 @@ function productData(data: ProductInput) {
     canonicalUrl: data.canonicalUrl || null,
     websiteUrl: data.websiteUrl || null,
     accessUrl: data.accessUrl || null,
-
-    // Product pricing
     sellingPrice:
       data.sellingPrice === null
         ? null
         : new Prisma.Decimal(data.sellingPrice),
-
     originalPrice:
       data.originalPrice === null
         ? null
         : new Prisma.Decimal(data.originalPrice),
-
     currency: data.currency,
   };
 }
 
+function unauthorized() {
+  return NextResponse.json(
+    { success: false, message: "Unauthorized" },
+    { status: 401 }
+  );
+}
+
+function badRequest(message: string) {
+  return NextResponse.json(
+    { success: false, message },
+    { status: 400 }
+  );
+}
+
 export async function GET() {
-  if (!(await isAdmin())) {
-    return NextResponse.json(
-      { success: false, message: "Unauthorized" },
-      { status: 401 }
-    );
-  }
+  if (!(await isAdmin())) return unauthorized();
 
   try {
     const [products, categories, media] = await Promise.all([
@@ -674,38 +804,28 @@ export async function GET() {
     console.error("Admin product list failed:", error);
 
     return NextResponse.json(
-      { success: false, message: "Could not load products and categories." },
+      {
+        success: false,
+        message: "Could not load products and categories.",
+      },
       { status: 500 }
     );
   }
 }
 
 export async function POST(request: NextRequest) {
-  if (!(await isAdmin())) {
-    return NextResponse.json(
-      { success: false, message: "Unauthorized" },
-      { status: 401 }
-    );
+  if (!(await isAdmin())) return unauthorized();
+
+  const bodyResult = await readJsonBody(request);
+
+  if (!bodyResult.success) {
+    return badRequest(bodyResult.message);
   }
 
-  let body: unknown;
-
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json(
-      { success: false, message: "Invalid JSON body." },
-      { status: 400 }
-    );
-  }
-
-  const parsed = parseProductInput(body);
+  const parsed = parseProductInput(bodyResult.data);
 
   if (!parsed.success) {
-    return NextResponse.json(
-      { success: false, message: parsed.message },
-      { status: 400 }
-    );
+    return badRequest(parsed.message);
   }
 
   const data = parsed.data;
@@ -713,12 +833,7 @@ export async function POST(request: NextRequest) {
   try {
     const selectionError = await validateSelections(data);
 
-    if (selectionError) {
-      return NextResponse.json(
-        { success: false, message: selectionError },
-        { status: 400 }
-      );
-    }
+    if (selectionError) return badRequest(selectionError);
 
     const product = await prisma.product.create({
       data: {
@@ -776,48 +891,31 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  if (!(await isAdmin())) {
-    return NextResponse.json(
-      { success: false, message: "Unauthorized" },
-      { status: 401 }
-    );
+  if (!(await isAdmin())) return unauthorized();
+
+  const bodyResult = await readJsonBody(request);
+
+  if (!bodyResult.success) {
+    return badRequest(bodyResult.message);
   }
 
-  let body: unknown;
-
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json(
-      { success: false, message: "Invalid JSON body." },
-      { status: 400 }
-    );
-  }
+  const body = bodyResult.data;
 
   if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return NextResponse.json(
-      { success: false, message: "Invalid product data." },
-      { status: 400 }
-    );
+    return badRequest("Invalid product data.");
   }
 
   const record = body as Record<string, unknown>;
   const id = text(record.id);
 
   if (!id) {
-    return NextResponse.json(
-      { success: false, message: "Product ID is required." },
-      { status: 400 }
-    );
+    return badRequest("Product ID is required.");
   }
 
   const parsed = parseProductInput(record);
 
   if (!parsed.success) {
-    return NextResponse.json(
-      { success: false, message: parsed.message },
-      { status: 400 }
-    );
+    return badRequest(parsed.message);
   }
 
   const data = parsed.data;
@@ -837,12 +935,7 @@ export async function PATCH(request: NextRequest) {
 
     const selectionError = await validateSelections(data);
 
-    if (selectionError) {
-      return NextResponse.json(
-        { success: false, message: selectionError },
-        { status: 400 }
-      );
-    }
+    if (selectionError) return badRequest(selectionError);
 
     await prisma.$transaction(async (tx) => {
       await tx.product.update({
@@ -918,23 +1011,15 @@ export async function PATCH(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-  if (!(await isAdmin())) {
-    return NextResponse.json(
-      { success: false, message: "Unauthorized" },
-      { status: 401 }
-    );
+  if (!(await isAdmin())) return unauthorized();
+
+  const bodyResult = await readJsonBody(request);
+
+  if (!bodyResult.success) {
+    return badRequest(bodyResult.message);
   }
 
-  let body: unknown;
-
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json(
-      { success: false, message: "Invalid JSON body." },
-      { status: 400 }
-    );
-  }
+  const body = bodyResult.data;
 
   const id =
     body && typeof body === "object" && !Array.isArray(body)
@@ -942,10 +1027,7 @@ export async function DELETE(request: NextRequest) {
       : "";
 
   if (!id) {
-    return NextResponse.json(
-      { success: false, message: "Product ID is required." },
-      { status: 400 }
-    );
+    return badRequest("Product ID is required.");
   }
 
   try {
@@ -974,7 +1056,10 @@ export async function DELETE(request: NextRequest) {
     console.error("Admin product deletion failed:", error);
 
     return NextResponse.json(
-      { success: false, message: "Could not delete this product." },
+      {
+        success: false,
+        message: "Could not delete this product.",
+      },
       { status: 500 }
     );
   }
