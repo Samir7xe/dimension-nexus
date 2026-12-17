@@ -9,6 +9,8 @@ export const revalidate = 0;
 
 const STORAGE_BUCKET = "product-media";
 
+type SignedUrlCache = Map<string, Promise<string | null>>;
+
 function isSafeHttpUrl(value: string) {
   try {
     const url = new URL(value);
@@ -24,7 +26,7 @@ function isValidStorageKey(value: string) {
   );
 }
 
-async function createSignedReadUrl(storageKey: string) {
+async function requestSignedReadUrl(storageKey: string) {
   const baseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, "");
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -82,17 +84,37 @@ async function createSignedReadUrl(storageKey: string) {
   }
 }
 
+async function createSignedReadUrl(
+  storageKey: string,
+  cache: SignedUrlCache
+) {
+  if (!isValidStorageKey(storageKey)) return null;
+
+  const cachedRequest = cache.get(storageKey);
+
+  if (cachedRequest) {
+    return cachedRequest;
+  }
+
+  const request = requestSignedReadUrl(storageKey);
+
+  cache.set(storageKey, request);
+
+  return request;
+}
+
 async function getImageUrl(
   image: {
     fileUrl: string;
     storageKey: string | null;
     folder: string | null;
-  } | null
+  } | null,
+  cache: SignedUrlCache
 ) {
   if (!image) return null;
 
   if (image.folder === STORAGE_BUCKET && image.storageKey) {
-    return createSignedReadUrl(image.storageKey);
+    return createSignedReadUrl(image.storageKey, cache);
   }
 
   return isSafeHttpUrl(image.fileUrl) ? image.fileUrl : null;
@@ -169,13 +191,20 @@ type PublicFashionProduct = Prisma.ProductGetPayload<{
 
 async function serializeProduct(
   product: PublicFashionProduct,
-  displayOrder: number
+  displayOrder: number,
+  signedUrlCache: SignedUrlCache
 ) {
-  const logoUrl = await getImageUrl(product.logo);
+  const logoUrl = await getImageUrl(
+    product.logo,
+    signedUrlCache
+  );
 
   const gallery = await Promise.all(
     product.mediaItems.map(async (mediaItem) => ({
-      fileUrl: await getImageUrl(mediaItem.media),
+      fileUrl: await getImageUrl(
+        mediaItem.media,
+        signedUrlCache
+      ),
       altText: mediaItem.media.altText,
     }))
   );
@@ -185,7 +214,10 @@ async function serializeProduct(
       id: colorImage.id,
       colorName: colorImage.colorName,
       displayOrder: colorImage.displayOrder,
-      fileUrl: await getImageUrl(colorImage.media),
+      fileUrl: await getImageUrl(
+        colorImage.media,
+        signedUrlCache
+      ),
       altText:
         colorImage.media.altText ||
         `${product.name} - ${colorImage.colorName}`,
@@ -237,6 +269,8 @@ async function serializeProduct(
 
 export async function GET() {
   try {
+    const signedUrlCache: SignedUrlCache = new Map();
+
     const [collections, allProducts] = await Promise.all([
       prisma.fashionCollection.findMany({
         where: {
@@ -293,7 +327,11 @@ export async function GET() {
       collections.map(async (collection) => {
         const products = await Promise.all(
           collection.products.map((item) =>
-            serializeProduct(item.product, item.displayOrder)
+            serializeProduct(
+              item.product,
+              item.displayOrder,
+              signedUrlCache
+            )
           )
         );
 
@@ -310,7 +348,11 @@ export async function GET() {
 
     const products = await Promise.all(
       allProducts.map((product) =>
-        serializeProduct(product, product.displayOrder)
+        serializeProduct(
+          product,
+          product.displayOrder,
+          signedUrlCache
+        )
       )
     );
 
