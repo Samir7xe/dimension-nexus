@@ -223,19 +223,6 @@ export default function SiteHeader({
               <span />
               <span />
               <span />
-
-              <i
-                aria-hidden="true"
-                style={{
-                  position: "absolute",
-                  width: 4,
-                  height: 4,
-                  borderRadius: "50%",
-                  background: "var(--green)",
-                  right: 7,
-                  top: 10,
-                }}
-              />
             </button>
           ) : (
             <Link
@@ -348,7 +335,7 @@ export default function SiteHeader({
               left: 0,
               width: "clamp(250px, 50vw, 380px)",
               maxWidth: "85vw",
-              height: "calc(100% - 0px)",
+              height: "100%",
               overflowY: "auto",
               overscrollBehavior: "contain",
               display: "flex",
@@ -360,49 +347,6 @@ export default function SiteHeader({
               animation: "drawerEnter .28s cubic-bezier(.2,.8,.2,1) both",
             }}
           >
-            <div
-              style={{
-                minHeight: 58,
-                padding: "10px 15px",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 10,
-                borderBottom: "1px solid var(--line)",
-              }}
-            >
-              <span
-                style={{
-                  color: "var(--text)",
-                  fontSize: 12,
-                  fontWeight: 800,
-                  letterSpacing: ".08em",
-                }}
-              >
-                NAVIGATION
-              </span>
-
-              <button
-                type="button"
-                onClick={closeMenu}
-                aria-label="Close navigation"
-                style={{
-                  width: 34,
-                  height: 34,
-                  display: "grid",
-                  placeItems: "center",
-                  border: "1px solid var(--line)",
-                  borderRadius: "50%",
-                  background: "var(--panel)",
-                  color: "var(--text)",
-                  fontSize: 21,
-                  lineHeight: 1,
-                }}
-              >
-                ×
-              </button>
-            </div>
-
             <nav
               aria-label="Explore Dimension Nexus"
               style={{
@@ -534,6 +478,57 @@ export default function SiteHeader({
       )}
 
       <style jsx global>{`
+        .menu-toggle {
+          width: 42px !important;
+          height: 42px !important;
+          padding: 0 !important;
+          display: flex !important;
+          flex-direction: column !important;
+          align-items: center !important;
+          justify-content: center !important;
+          gap: 6px !important;
+          border: 0 !important;
+          border-radius: 50%;
+          background: transparent;
+          cursor: pointer;
+        }
+
+        .menu-toggle span {
+          display: block;
+          flex: 0 0 2px;
+          width: 25px;
+          height: 2px;
+          margin: 0;
+          border-radius: 4px;
+          background: #dff8f5;
+          transform-origin: center;
+          transition:
+            transform .25s ease,
+            opacity .2s ease;
+        }
+
+        .menu-toggle-active span:first-child {
+          transform: translateY(8px) rotate(45deg);
+        }
+
+        .menu-toggle-active span:nth-child(2) {
+          opacity: 0;
+          transform: scaleX(0);
+        }
+
+        .menu-toggle-active span:last-child {
+          transform: translateY(-8px) rotate(-45deg);
+        }
+
+        .menu-toggle:hover {
+          background: rgba(53, 217, 242, .08);
+        }
+
+        .menu-toggle:focus-visible {
+          outline: 2px solid var(--cyan);
+          outline-offset: 3px;
+        }
+
         .site-navigation-overlay {
           touch-action: pan-y;
         }
@@ -566,6 +561,7 @@ export default function SiteHeader({
         }
 
         @media (prefers-reduced-motion: reduce) {
+          .menu-toggle span,
           .site-navigation-overlay,
           #site-navigation-panel,
           #site-navigation-panel a {
