@@ -1,4 +1,3 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import {
   Prisma,
@@ -541,8 +540,8 @@ async function validateSelections(data: ProductInput) {
     for (const mediaId of data.mediaIds) {
       const item = mediaById.get(mediaId);
 
-      if (!item || !["IMAGE", "VIDEO"].includes(item.mediaType)) {
-        return "Product gallery can contain only image and video files.";
+      if (!item || item.mediaType !== "IMAGE") {
+        return "Product gallery can contain only image files.";
       }
     }
   }
@@ -647,6 +646,7 @@ export async function GET() {
         orderBy: { displayOrder: "asc" },
       }),
       prisma.mediaAsset.findMany({
+        where: { mediaType: "IMAGE" },
         orderBy: { createdAt: "desc" },
         take: 200,
         select: {
