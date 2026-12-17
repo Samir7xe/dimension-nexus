@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
+import { useLanguage, type SiteLanguage } from "@/components/LanguageProvider";
 
 type FashionMediaItem = {
   id: string;
@@ -82,6 +83,104 @@ export default function FashionProductDetails({
   currency = "INR",
   discountPercent = null,
 }: Props) {
+  const { language } = useLanguage();
+
+  const ui: Record<
+    SiteLanguage,
+    {
+      eyebrow: string;
+      information: string;
+      back: string;
+      footer: string;
+      likeError: string;
+      available: string;
+      published: string;
+      comingSoon: string;
+    }
+  > = {
+    EN: {
+      eyebrow: "DIMENSION NEXUS / FASHION",
+      information: "Product Information",
+      back: "← Back to Fashion Collections",
+      footer: "Innovating Beyond Dimensions.",
+      likeError: "Unable to like this product.",
+      available: "AVAILABLE",
+      published: "PUBLISHED",
+      comingSoon: "COMING SOON",
+    },
+    "বাংলা": {
+      eyebrow: "ডাইমেনশন নেক্সাস / ফ্যাশন",
+      information: "পণ্যের তথ্য",
+      back: "← ফ্যাশন কালেকশনে ফিরে যান",
+      footer: "সীমার বাইরে উদ্ভাবন।",
+      likeError: "পণ্যটি লাইক করা যায়নি।",
+      available: "পাওয়া যাচ্ছে",
+      published: "প্রকাশিত",
+      comingSoon: "শীঘ্রই আসছে",
+    },
+    "हिन्दी": {
+      eyebrow: "डाइमेंशन नेक्सस / फैशन",
+      information: "उत्पाद की जानकारी",
+      back: "← फैशन कलेक्शन पर वापस जाएँ",
+      footer: "आयामों से परे नवाचार।",
+      likeError: "इस उत्पाद को लाइक नहीं किया जा सका।",
+      available: "उपलब्ध",
+      published: "प्रकाशित",
+      comingSoon: "जल्द आ रहा है",
+    },
+    ES: {
+      eyebrow: "DIMENSION NEXUS / MODA",
+      information: "Información del producto",
+      back: "← Volver a las colecciones de moda",
+      footer: "Innovando más allá de las dimensiones.",
+      likeError: "No se pudo indicar que te gusta este producto.",
+      available: "DISPONIBLE",
+      published: "PUBLICADO",
+      comingSoon: "PRÓXIMAMENTE",
+    },
+    FR: {
+      eyebrow: "DIMENSION NEXUS / MODE",
+      information: "Informations sur le produit",
+      back: "← Retour aux collections de mode",
+      footer: "Innover au-delà des dimensions.",
+      likeError: "Impossible d’aimer ce produit.",
+      available: "DISPONIBLE",
+      published: "PUBLIÉ",
+      comingSoon: "BIENTÔT DISPONIBLE",
+    },
+    AR: {
+      eyebrow: "دايمنشن نيكسس / أزياء",
+      information: "معلومات المنتج",
+      back: "← العودة إلى مجموعات الأزياء",
+      footer: "ابتكار يتجاوز الأبعاد.",
+      likeError: "تعذّر الإعجاب بهذا المنتج.",
+      available: "متوفر",
+      published: "منشور",
+      comingSoon: "قريباً",
+    },
+    "中文": {
+      eyebrow: "DIMENSION NEXUS / 时尚",
+      information: "产品信息",
+      back: "← 返回时尚系列",
+      footer: "创新超越维度。",
+      likeError: "无法点赞此商品。",
+      available: "有货",
+      published: "已发布",
+      comingSoon: "即将推出",
+    },
+  };
+
+  const labels = ui[language];
+
+  const translatedStatus =
+    status === "AVAILABLE"
+      ? labels.available
+      : status === "PUBLISHED"
+        ? labels.published
+        : status === "COMING SOON"
+          ? labels.comingSoon
+          : status;
+
   const formattedSellingPrice =
     sellingPrice !== null && Number.isFinite(sellingPrice)
       ? formatFashionPrice(sellingPrice, currency)
@@ -115,27 +214,32 @@ export default function FashionProductDetails({
       alt: item.altText || item.name || name,
     }));
 
-  const sourceImages = colorImages.length > 0
-    ? [
-        ...(logoUrl
-          ? [{
-              id: "main-product-image",
-              url: logoUrl,
-              alt: logoAlt || name,
-            }]
-          : []),
-        ...colorImages,
-      ]
-    : [
-        ...(logoUrl
-          ? [{
-              id: "main-product-image",
-              url: logoUrl,
-              alt: logoAlt || name,
-            }]
-          : []),
-        ...regularImages,
-      ];
+  const sourceImages =
+    colorImages.length > 0
+      ? [
+          ...(logoUrl
+            ? [
+                {
+                  id: "main-product-image",
+                  url: logoUrl,
+                  alt: logoAlt || name,
+                },
+              ]
+            : []),
+          ...colorImages,
+        ]
+      : [
+          ...(logoUrl
+            ? [
+                {
+                  id: "main-product-image",
+                  url: logoUrl,
+                  alt: logoAlt || name,
+                },
+              ]
+            : []),
+          ...regularImages,
+        ];
 
   const images = sourceImages.filter(
     (item, index, array) =>
@@ -204,14 +308,14 @@ export default function FashionProductDetails({
       const data: LikeResponse = await response.json();
 
       if (!response.ok || !data.success) {
-        throw new Error(data.message || "Like করা যায়নি।");
+        throw new Error(data.message || labels.likeError);
       }
 
       setLikeCount(data.count ?? likeCount + 1);
       setLiked(Boolean(data.liked ?? true));
     } catch (error) {
       setLikeError(
-        error instanceof Error ? error.message : "Like করা যায়নি।"
+        error instanceof Error ? error.message : labels.likeError
       );
     } finally {
       setLikeLoading(false);
@@ -284,7 +388,7 @@ export default function FashionProductDetails({
       <section className="fashion-detail-main">
         <div className="fashion-detail-title">
           <span className="fashion-eyebrow">
-            DIMENSION NEXUS / FASHION
+            {labels.eyebrow}
           </span>
 
           <h1>{name}</h1>
@@ -294,7 +398,9 @@ export default function FashionProductDetails({
             {subcategoryName ? ` / ${subcategoryName}` : ""}
           </p>
 
-          <span className="fashion-product-status">{status}</span>
+          <span className="fashion-product-status">
+            {translatedStatus}
+          </span>
         </div>
 
         <div className="fashion-image-area">
@@ -426,7 +532,7 @@ export default function FashionProductDetails({
 
         {descriptionPreview && (
           <section className="fashion-description-section">
-            <h2>Product Information</h2>
+            <h2>{labels.information}</h2>
 
             <div className="fashion-description-preview">
               <iframe
@@ -467,13 +573,13 @@ export default function FashionProductDetails({
         </div>
 
         <Link href="/fashion" className="fashion-back-bottom">
-          ← Back to Fashion Collections
+          {labels.back}
         </Link>
       </section>
 
       <footer className="fashion-detail-footer">
         <Link href="/">DIMENSION NEXUS</Link>
-        <span>Innovating Beyond Dimensions.</span>
+        <span>{labels.footer}</span>
       </footer>
 
       <style>{`
