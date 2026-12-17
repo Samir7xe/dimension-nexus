@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 type RouteContext = {
   params: Promise<{ slug: string }>;
@@ -14,7 +15,9 @@ function jsonError(message: string, status: number) {
     { success: false, message },
     {
       status,
-      headers: { "Cache-Control": "no-store" },
+      headers: {
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+      },
     }
   );
 }
@@ -60,17 +63,6 @@ async function findPublishedProduct(slug: string) {
       slug,
       publishStatus: "published",
       isVisible: true,
-      OR: [
-        { sellerId: null },
-        {
-          seller: {
-            is: {
-              status: "APPROVED",
-              isActive: true,
-            },
-          },
-        },
-      ],
     },
     select: {
       id: true,
@@ -138,7 +130,9 @@ export async function GET(
       },
       {
         status: 200,
-        headers: { "Cache-Control": "no-store" },
+        headers: {
+          "Cache-Control": "no-store",
+        },
       }
     );
   } catch (error) {
@@ -234,7 +228,9 @@ export async function POST(
       },
       {
         status: 200,
-        headers: { "Cache-Control": "no-store" },
+        headers: {
+          "Cache-Control": "no-store",
+        },
       }
     );
   } catch (error) {
@@ -306,7 +302,9 @@ export async function DELETE(
       },
       {
         status: 200,
-        headers: { "Cache-Control": "no-store" },
+        headers: {
+          "Cache-Control": "no-store",
+        },
       }
     );
   } catch (error) {
