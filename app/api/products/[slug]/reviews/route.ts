@@ -4,11 +4,12 @@ import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 50;
 
-function cleanText(value: unknown, maxLength: number) {
+function cleanText(value: unknown, maxLength: number): string {
   if (typeof value !== "string") return "";
   return value.trim().slice(0, maxLength);
 }
@@ -18,10 +19,18 @@ function jsonError(message: string, status: number) {
     { success: false, message },
     {
       status,
-      headers: { "Cache-Control": "no-store" },
+      headers: {
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+      },
     }
   );
 }
+
+const publicProductWhere = (slug: string) => ({
+  slug,
+  publishStatus: "published" as const,
+  isVisible: true,
+});
 
 type RouteContext = {
   params: Promise<{ slug: string }>;
@@ -57,23 +66,10 @@ export async function GET(
 
   try {
     const product = await prisma.product.findFirst({
-      where: {
-        slug,
-        publishStatus: "published",
-        isVisible: true,
-        OR: [
-          { sellerId: null },
-          {
-            seller: {
-              is: {
-                status: "APPROVED",
-                isActive: true,
-              },
-            },
-          },
-        ],
+      where: publicProductWhere(slug),
+      select: {
+        id: true,
       },
-      select: { id: true },
     });
 
     if (!product) {
@@ -98,17 +94,25 @@ export async function GET(
           repliedAt: true,
           createdAt: true,
         },
-        orderBy: { createdAt: "desc" },
+        orderBy: {
+          createdAt: "desc",
+        },
         skip: (page - 1) * limit,
         take: limit,
       }),
 
-      prisma.productReview.count({ where }),
+      prisma.productReview.count({
+        where,
+      }),
 
       prisma.productReview.aggregate({
         where,
-        _avg: { rating: true },
-        _count: { rating: true },
+        _avg: {
+          rating: true,
+        },
+        _count: {
+          rating: true,
+        },
       }),
     ]);
 
@@ -131,11 +135,14 @@ export async function GET(
       },
       {
         status: 200,
-        headers: { "Cache-Control": "no-store" },
+        headers: {
+          "Cache-Control": "no-store",
+        },
       }
     );
   } catch (error) {
     console.error("Public review loading failed:", error);
+
     return jsonError("Could not load product reviews.", 500);
   }
 }
@@ -175,7 +182,10 @@ export async function POST(
     rating < 1 ||
     rating > 5
   ) {
-    return jsonError("Rating must be a whole number from 1 to 5.", 400);
+    return jsonError(
+      "Rating must be a whole number from 1 to 5.",
+      400
+    );
   }
 
   if (!reviewerName) {
@@ -183,7 +193,10 @@ export async function POST(
   }
 
   if (!title && !comment) {
-    return jsonError("Please write a review title or comment.", 400);
+    return jsonError(
+      "Please write a review title or comment.",
+      400
+    );
   }
 
   if (
@@ -192,30 +205,22 @@ export async function POST(
     (typeof record.title === "string" &&
       record.title.trim().length > 120) ||
     (typeof record.comment === "string" &&
-      record.comment.trim().length > 3000)
+      record.comment.trim().length > 3000) ||
+    (typeof record.visitorId === "string" &&
+      record.visitorId.trim().length > 100)
   ) {
-    return jsonError("Review text exceeds the allowed length.", 400);
+    return jsonError(
+      "Review data exceeds the allowed length.",
+      400
+    );
   }
 
   try {
     const product = await prisma.product.findFirst({
-      where: {
-        slug,
-        publishStatus: "published",
-        isVisible: true,
-        OR: [
-          { sellerId: null },
-          {
-            seller: {
-              is: {
-                status: "APPROVED",
-                isActive: true,
-              },
-            },
-          },
-        ],
+      where: publicProductWhere(slug),
+      select: {
+        id: true,
       },
-      select: { id: true },
     });
 
     if (!product) {
@@ -249,11 +254,14 @@ export async function POST(
       },
       {
         status: 201,
-        headers: { "Cache-Control": "no-store" },
+        headers: {
+          "Cache-Control": "no-store",
+        },
       }
     );
   } catch (error) {
     console.error("Public review submission failed:", error);
+
     return jsonError("Could not submit your review.", 500);
   }
 }
