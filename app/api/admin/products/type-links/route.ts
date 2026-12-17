@@ -1,9 +1,11 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 const PRODUCT_TYPES = [
   "ANDROID_APK",
@@ -14,16 +16,38 @@ const PRODUCT_TYPES = [
   "DIGITAL_PRODUCT",
 ] as const;
 
-function text(value: unknown) {
-  return typeof value === "string" ? value.trim() : "";
+type ProductType = (typeof PRODUCT_TYPES)[number];
+
+function jsonResponse(
+  data: Record<string, unknown>,
+  status = 200
+) {
+  return NextResponse.json(data, {
+    status,
+    headers: {
+      "Cache-Control": "no-store, no-cache, must-revalidate",
+      Pragma: "no-cache",
+    },
+  });
 }
 
-function validHttpUrl(value: string) {
+function cleanText(value: unknown, maxLength: number): string {
+  if (typeof value !== "string") return "";
+  return value.trim().slice(0, maxLength);
+}
+
+function isValidHttpUrl(value: string): boolean {
   if (!value) return true;
 
   try {
     const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:";
+
+    return (
+      (url.protocol === "https:" || url.protocol === "http:") &&
+      Boolean(url.hostname) &&
+      !url.username &&
+      !url.password
+    );
   } catch {
     return false;
   }
@@ -33,9 +57,12 @@ export async function PUT(request: NextRequest) {
   const session = await getAdminSession();
 
   if (!session) {
-    return NextResponse.json(
-      { success: false, message: "Unauthorized" },
-      { status: 401 }
+    return jsonResponse(
+      {
+        success: false,
+        message: "Unauthorized",
+      },
+      401
     );
   }
 
@@ -44,88 +71,164 @@ export async function PUT(request: NextRequest) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json(
-      { success: false, message: "Invalid JSON body." },
-      { status: 400 }
-    );
-  }
-
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return NextResponse.json(
-      { success: false, message: "Invalid product data." },
-      { status: 400 }
-    );
-  }
-
-  const value = body as Record<string, unknown>;
-  const id = text(value.id);
-  const type = text(value.type);
-
-  const websiteUrl = text(value.websiteUrl);
-  const accessUrl = text(value.accessUrl);
-
-  if (!id) {
-    return NextResponse.json(
-      { success: false, message: "Product ID is required." },
-      { status: 400 }
-    );
-  }
-
-  if (!PRODUCT_TYPES.includes(type as (typeof PRODUCT_TYPES)[number])) {
-    return NextResponse.json(
-      { success: false, message: "Invalid product type." },
-      { status: 400 }
+    return jsonResponse(
+      {
+        success: false,
+        message: "Invalid JSON body.",
+      },
+      400
     );
   }
 
   if (
-    websiteUrl.length > 2000 ||
-    accessUrl.length > 2000 ||
-    !validHttpUrl(websiteUrl) ||
-    !validHttpUrl(accessUrl)
+    !body ||
+    typeof body !== "object" ||
+    Array.isArray(body)
   ) {
-    return NextResponse.json(
+    return jsonResponse(
+      {
+        success: false,
+        message: "Invalid product data.",
+      },
+      400
+    );
+  }
+
+  const value = body as Record<string, unknown>;
+
+  const id = cleanText(value.id, 100);
+  const typeValue = cleanText(value.type, 40);
+
+  const websiteUrl = cleanText(value.websiteUrl, 2000);
+  const accessUrl = cleanText(value.accessUrl, 2000);
+
+  if (!id) {
+    return jsonResponse(
+      {
+        success: false,
+        message: "Product ID is required.",
+      },
+      400
+    );
+  }
+
+  if (
+    typeof value.id !== "string" ||
+    value.id.trim().length > 100
+  ) {
+    return jsonResponse(
+      {
+        success: false,
+        message: "Invalid product ID.",
+      },
+      400
+    );
+  }
+
+  if (
+    !PRODUCT_TYPES.includes(typeValue as ProductType)
+  ) {
+    return jsonResponse(
+      {
+        success: false,
+        message: "Invalid product type.",
+      },
+      400
+    );
+  }
+
+  const type = typeValue as ProductType;
+
+  if (
+    (typeof value.websiteUrl === "string" &&
+      value.websiteUrl.trim().length > 2000) ||
+    (typeof value.accessUrl === "string" &&
+      value.accessUrl.trim().length > 2000)
+  ) {
+    return jsonResponse(
+      {
+        success: false,
+        message: "URL exceeds the allowed length.",
+      },
+      400
+    );
+  }
+
+  if (
+    !isValidHttpUrl(websiteUrl) ||
+    !isValidHttpUrl(accessUrl)
+  ) {
+    return jsonResponse(
       {
         success: false,
         message: "সঠিক HTTP অথবা HTTPS URL দিন।",
       },
-      { status: 400 }
+      400
+    );
+  }
+
+  if (type !== "WEBSITE" && websiteUrl) {
+    return jsonResponse(
+      {
+        success: false,
+        message: "Website URL এই Product Type-এর জন্য প্রযোজ্য নয়।",
+      },
+      400
+    );
+  }
+
+  if (
+    !["WEB_APP", "ONLINE_TOOL", "DIGITAL_PRODUCT"].includes(type) &&
+    accessUrl
+  ) {
+    return jsonResponse(
+      {
+        success: false,
+        message: "Access URL এই Product Type-এর জন্য প্রযোজ্য নয়।",
+      },
+      400
     );
   }
 
   const data = {
-    websiteUrl:
-      type === "WEBSITE" && websiteUrl
-        ? websiteUrl
-        : null,
+    websiteUrl: type === "WEBSITE" ? websiteUrl || null : null,
 
-    accessUrl:
-      ["WEB_APP", "ONLINE_TOOL", "DIGITAL_PRODUCT"].includes(type) &&
-      accessUrl
-        ? accessUrl
-        : null,
+    accessUrl: [
+      "WEB_APP",
+      "ONLINE_TOOL",
+      "DIGITAL_PRODUCT",
+    ].includes(type)
+      ? accessUrl || null
+      : null,
   };
 
   try {
     const product = await prisma.product.findUnique({
       where: { id },
-      select: { id: true, type: true },
+      select: {
+        id: true,
+        type: true,
+      },
     });
 
     if (!product) {
-      return NextResponse.json(
-        { success: false, message: "Product not found." },
-        { status: 404 }
+      return jsonResponse(
+        {
+          success: false,
+          message: "Product not found.",
+        },
+        404
       );
     }
 
     if (product.type !== type) {
-      return NextResponse.json(
+      return jsonResponse(
         {
           success: false,
-          message: "Product type does not match the saved product.",
+          message:
+            "Product type does not match the saved product.",
         },
-        { status: 409 }
+        409
       );
     }
 
@@ -134,19 +237,20 @@ export async function PUT(request: NextRequest) {
       data,
     });
 
-    return NextResponse.json({
+    return jsonResponse({
       success: true,
       message: "Product URL configuration saved.",
     });
   } catch (error) {
     console.error("Product type URL save failed:", error);
 
-    return NextResponse.json(
+    return jsonResponse(
       {
         success: false,
-        message: "Product URL configuration could not be saved.",
+        message:
+          "Product URL configuration could not be saved.",
       },
-      { status: 500 }
+      500
     );
   }
 }
