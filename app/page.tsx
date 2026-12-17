@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -6,9 +7,7 @@ import IntroAnimation from "@/components/IntroAnimation";
 import BrandLogo from "@/components/BrandLogo";
 import BrandWordmark from "@/components/BrandWordmark";
 import FashionEntryCard from "@/components/FashionEntryCard";
-import SiteHeader, {
-  type SiteLanguage,
-} from "@/components/SiteHeader";
+import SiteHeader, { type SiteLanguage } from "@/components/SiteHeader";
 
 type Language = SiteLanguage;
 
@@ -22,16 +21,8 @@ type Product = {
   isFeatured: boolean;
   displayOrder: number;
   priority: number;
-  category: {
-    id: string;
-    name: string;
-    slug: string;
-  } | null;
-  subcategory: {
-    id: string;
-    name: string;
-    slug: string;
-  } | null;
+  category: { id: string; name: string; slug: string } | null;
+  subcategory: { id: string; name: string; slug: string } | null;
   logo: {
     id: string;
     name: string;
@@ -53,8 +44,7 @@ const translations: Record<Language, Record<string, string>> = {
   EN: {
     tagline: "Innovating Beyond Dimensions.",
     intro: "Independent technology. Connected possibilities.",
-    description:
-      "Discover digital products, applications, and emerging technology experiences — brought together in one connected ecosystem.",
+    description: "Discover digital products, applications, and emerging technology experiences — brought together in one connected ecosystem.",
     explore: "Explore Products",
     products: "Products & Apps",
     about: "About Us",
@@ -73,16 +63,13 @@ const translations: Record<Language, Record<string, string>> = {
     footer: "Innovating Beyond Dimensions.",
     loading: "Loading products...",
     empty: "No products are published yet.",
-    emptyDescription:
-      "New products will appear here when they are published.",
+    emptyDescription: "New products will appear here when they are published.",
     learnMore: "See More",
   },
-
   "বাংলা": {
     tagline: "Innovating Beyond Dimensions.",
     intro: "স্বাধীন প্রযুক্তি। সংযুক্ত সম্ভাবনা।",
-    description:
-      "ডিজিটাল প্রোডাক্ট, অ্যাপ্লিকেশন এবং নতুন প্রযুক্তির অভিজ্ঞতা—সবকিছু একটি সংযুক্ত ইকোসিস্টেমে।",
+    description: "ডিজিটাল প্রোডাক্ট, অ্যাপ্লিকেশন এবং নতুন প্রযুক্তির অভিজ্ঞতা—সবকিছু একটি সংযুক্ত ইকোসিস্টেমে।",
     explore: "প্রোডাক্ট দেখুন",
     products: "প্রোডাক্ট ও অ্যাপ",
     about: "আমাদের সম্পর্কে",
@@ -101,16 +88,13 @@ const translations: Record<Language, Record<string, string>> = {
     footer: "Innovating Beyond Dimensions.",
     loading: "প্রোডাক্ট লোড হচ্ছে...",
     empty: "এখনও কোনো প্রোডাক্ট প্রকাশ করা হয়নি।",
-    emptyDescription:
-      "Admin Panel থেকে নতুন প্রোডাক্ট প্রকাশ করলে এখানে দেখা যাবে।",
+    emptyDescription: "Admin Panel থেকে নতুন প্রোডাক্ট প্রকাশ করলে এখানে দেখা যাবে।",
     learnMore: "বিস্তারিত দেখুন",
   },
-
   "हिन्दी": {
     tagline: "आयामों से आगे नवाचार।",
     intro: "स्वतंत्र तकनीक। जुड़ी हुई संभावनाएँ।",
-    description:
-      "डिजिटल उत्पादों, एप्लिकेशन और नई तकनीकी अनुभवों को एक ही इकोसिस्टम में खोजें।",
+    description: "डिजिटल उत्पादों, एप्लिकेशन और नई तकनीकी अनुभवों को एक ही इकोसिस्टम में खोजें।",
     explore: "उत्पाद देखें",
     products: "उत्पाद और ऐप्स",
     about: "हमारे बारे में",
@@ -132,12 +116,10 @@ const translations: Record<Language, Record<string, string>> = {
     emptyDescription: "प्रकाशित उत्पाद यहाँ दिखाई देंगे।",
     learnMore: "और देखें",
   },
-
   ES: {
     tagline: "Innovando más allá de las dimensiones.",
     intro: "Tecnología independiente. Posibilidades conectadas.",
-    description:
-      "Descubre productos digitales, aplicaciones y nuevas experiencias tecnológicas en un ecosistema conectado.",
+    description: "Descubre productos digitales, aplicaciones y nuevas experiencias tecnológicas en un ecosistema conectado.",
     explore: "Explorar productos",
     products: "Productos y aplicaciones",
     about: "Sobre nosotros",
@@ -156,16 +138,13 @@ const translations: Record<Language, Record<string, string>> = {
     footer: "Innovando más allá de las dimensiones.",
     loading: "Cargando productos...",
     empty: "Todavía no hay productos publicados.",
-    emptyDescription:
-      "Los nuevos productos aparecerán aquí cuando se publiquen.",
+    emptyDescription: "Los nuevos productos aparecerán aquí cuando se publiquen.",
     learnMore: "Ver más",
   },
-
   FR: {
     tagline: "Innover au-delà des dimensions.",
     intro: "Technologie indépendante. Possibilités connectées.",
-    description:
-      "Découvrez des produits numériques, des applications et de nouvelles expériences technologiques.",
+    description: "Découvrez des produits numériques, des applications et de nouvelles expériences technologiques.",
     explore: "Explorer les produits",
     products: "Produits et applications",
     about: "À propos",
@@ -184,16 +163,13 @@ const translations: Record<Language, Record<string, string>> = {
     footer: "Innover au-delà des dimensions.",
     loading: "Chargement des produits...",
     empty: "Aucun produit n'est publié pour le moment.",
-    emptyDescription:
-      "Les produits publiés apparaîtront ici.",
+    emptyDescription: "Les produits publiés apparaîtront ici.",
     learnMore: "En savoir plus",
   },
-
   AR: {
     tagline: "ابتكار يتجاوز الأبعاد.",
     intro: "تقنية مستقلة. إمكانيات مترابطة.",
-    description:
-      "اكتشف المنتجات الرقمية والتطبيقات والتجارب التقنية الجديدة ضمن نظام متكامل.",
+    description: "اكتشف المنتجات الرقمية والتطبيقات والتجارب التقنية الجديدة ضمن نظام متكامل.",
     explore: "استكشف المنتجات",
     products: "المنتجات",
     about: "من نحن",
@@ -215,12 +191,10 @@ const translations: Record<Language, Record<string, string>> = {
     emptyDescription: "ستظهر المنتجات المنشورة هنا.",
     learnMore: "عرض المزيد",
   },
-
   "中文": {
     tagline: "创新，超越维度。",
     intro: "独立科技，连接无限可能。",
-    description:
-      "探索数字产品、应用程序和新兴科技体验，汇聚于一个互联生态系统。",
+    description: "探索数字产品、应用程序和新兴科技体验，汇聚于一个互联生态系统。",
     explore: "探索产品",
     products: "产品与应用",
     about: "关于我们",
@@ -246,13 +220,8 @@ const translations: Record<Language, Record<string, string>> = {
 
 function BrandMark({ large = false }: { large?: boolean }) {
   return (
-    <span
-      className={`brand-mark ${large ? "brand-mark-large" : ""}`}
-    >
-      <BrandLogo
-        size={120}
-        title="DIMENSION NEXUS emblem"
-      />
+    <span className={`brand-mark ${large ? "brand-mark-large" : ""}`}>
+      <BrandLogo size={120} title="DIMENSION NEXUS emblem" />
     </span>
   );
 }
@@ -278,23 +247,30 @@ export default function Home() {
   const [productsLoading, setProductsLoading] = useState(true);
   const [productsError, setProductsError] = useState(false);
 
+  // Read the state prepared by app/layout.tsx before the first paint.
   useEffect(() => {
+    const root = document.documentElement;
     const sessionKey = "dimension-nexus-intro-seen";
 
+    if (root.dataset.introState !== "pending") {
+      return;
+    }
+
     try {
-      if (window.sessionStorage.getItem(sessionKey) === "1") {
+      if (
+        window.sessionStorage.getItem(sessionKey) === "1" ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ) {
+        root.dataset.introState = "skip";
         return;
       }
 
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        window.sessionStorage.setItem(sessionKey, "1");
-        return;
-      }
-
+      // Mark the intro as seen before starting it to prevent duplicates.
       window.sessionStorage.setItem(sessionKey, "1");
+      root.dataset.introState = "active";
       setIntroVisible(true);
     } catch {
-      // If session storage is unavailable, skip the full-screen intro.
+      root.dataset.introState = "skip";
       setIntroVisible(false);
     }
   }, []);
@@ -325,10 +301,7 @@ export default function Home() {
 
         if (!active) return;
 
-        if (
-          data.success &&
-          Array.isArray(data.products)
-        ) {
+        if (data.success && Array.isArray(data.products)) {
           setProducts(data.products);
         } else {
           setProducts([]);
@@ -337,8 +310,7 @@ export default function Home() {
       } catch (error) {
         if (
           active &&
-          !(error instanceof Error &&
-            error.name === "AbortError")
+          !(error instanceof Error && error.name === "AbortError")
         ) {
           setProducts([]);
           setProductsError(true);
@@ -358,15 +330,14 @@ export default function Home() {
     };
   }, []);
 
+  function handleIntroComplete() {
+    document.documentElement.dataset.introState = "complete";
+    setIntroVisible(false);
+  }
+
   return (
-    <main
-      className={isRTL ? "site-shell rtl-site" : "site-shell"}
-    >
-      {introVisible && (
-        <IntroAnimation
-          onComplete={() => setIntroVisible(false)}
-        />
-      )}
+    <main className={isRTL ? "site-shell rtl-site" : "site-shell"}>
+      {introVisible && <IntroAnimation onComplete={handleIntroComplete} />}
 
       <SiteHeader
         variant="menu"
@@ -401,9 +372,7 @@ export default function Home() {
               textAlign: "center",
             }}
           >
-            <span className="hero-overline">
-              {t.intro}
-            </span>
+            <span className="hero-overline">{t.intro}</span>
 
             <div
               className="hero-brand-lockup"
@@ -416,9 +385,7 @@ export default function Home() {
               <BrandWordmark />
             </div>
 
-            <p className="hero-tagline">
-              {t.tagline}
-            </p>
+            <p className="hero-tagline">{t.tagline}</p>
 
             <div
               className="hero-actions"
@@ -538,9 +505,7 @@ export default function Home() {
           >
             {products.map((product) => {
               const productDescription =
-                product.shortDescription ||
-                product.description ||
-                "";
+                product.shortDescription || product.description || "";
 
               return (
                 <Link
@@ -582,8 +547,7 @@ export default function Home() {
                         <img
                           src={product.logo.fileUrl}
                           alt={
-                            product.logo.altText ||
-                            `${product.name} logo`
+                            product.logo.altText || `${product.name} logo`
                           }
                           loading="lazy"
                           style={{
@@ -800,12 +764,8 @@ export default function Home() {
         </div>
 
         <div className="footer-bottom">
-          <span>
-            © 2026 DIMENSION NEXUS. All rights reserved.
-          </span>
-          <span>
-            INNOVATING BEYOND DIMENSIONS ✦
-          </span>
+          <span>© 2026 DIMENSION NEXUS. All rights reserved.</span>
+          <span>INNOVATING BEYOND DIMENSIONS ✦</span>
         </div>
       </footer>
     </main>
