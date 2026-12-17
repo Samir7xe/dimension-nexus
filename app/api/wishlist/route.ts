@@ -48,17 +48,6 @@ export async function GET(request: NextRequest) {
       product: {
         publishStatus: "published" as const,
         isVisible: true,
-        OR: [
-          { sellerId: null },
-          {
-            seller: {
-              is: {
-                status: "APPROVED" as const,
-                isActive: true,
-              },
-            },
-          },
-        ],
       },
     };
 
