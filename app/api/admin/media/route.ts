@@ -11,15 +11,12 @@ const BUCKET = "product-media";
 const MAX_FILE_SIZE = 6 * 1024 * 1024;
 const SIGNED_URL_EXPIRES_IN = 60 * 60;
 
-const ALLOWED_TYPES: Record<string, "IMAGE" | "VIDEO"> = {
+const ALLOWED_TYPES: Record<string, "IMAGE"> = {
   "image/jpeg": "IMAGE",
   "image/png": "IMAGE",
   "image/webp": "IMAGE",
   "image/gif": "IMAGE",
   "image/avif": "IMAGE",
-  "video/mp4": "VIDEO",
-  "video/webm": "VIDEO",
-  "video/quicktime": "VIDEO",
 };
 
 type JsonRecord = Record<string, unknown>;
@@ -64,7 +61,7 @@ function encodeStoragePath(path: string) {
 }
 
 function isValidStorageKey(value: string) {
-  return /^(image|video)\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.[a-z0-9]{1,10}$/i.test(
+  return /^image\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.[a-z0-9]{1,10}$/i.test(
     value
   );
 }
@@ -107,9 +104,7 @@ function getErrorMessage(data: unknown) {
 }
 
 /**
- * Creates a signed upload URL.
- * The browser receives only the short-lived upload URL and token.
- * The service role key is never returned to the browser.
+ * Creates a signed upload URL for images only.
  */
 async function createUploadUrl(
   url: string,
@@ -129,7 +124,7 @@ async function createUploadUrl(
   const fileSize = Number(data.fileSize);
 
   if (!fileName || !ALLOWED_TYPES[mimeType]) {
-    return jsonError("এই ফাইলের Format অনুমোদিত নয়।");
+    return jsonError("শুধু অনুমোদিত Image Format Upload করা যাবে।");
   }
 
   if (
@@ -137,7 +132,7 @@ async function createUploadUrl(
     fileSize <= 0 ||
     fileSize > MAX_FILE_SIZE
   ) {
-    return jsonError("প্রতিটি ফাইলের সর্বোচ্চ Size 6 MB হতে পারবে।");
+    return jsonError("প্রতিটি Image-এর সর্বোচ্চ Size 6 MB হতে পারবে।");
   }
 
   const mediaType = ALLOWED_TYPES[mimeType];
@@ -149,7 +144,7 @@ async function createUploadUrl(
   const dateFolder = new Date().toISOString().slice(0, 10);
 
   const storageKey =
-    `${mediaType.toLowerCase()}/${dateFolder}/${randomUUID()}.${extension}`;
+    `image/${dateFolder}/${randomUUID()}.${extension}`;
 
   const endpoint =
     `${url}/storage/v1/object/upload/sign/${BUCKET}/${encodeStoragePath(storageKey)}`;
@@ -207,8 +202,7 @@ async function createUploadUrl(
 }
 
 /**
- * Verifies the uploaded object and creates its Media Library record.
- * The permanent storage key is saved instead of a temporary URL.
+ * Verifies the uploaded image and creates its Media Library record.
  */
 async function completeUpload(
   url: string,
@@ -245,13 +239,13 @@ async function completeUpload(
     fileSize <= 0 ||
     fileSize > MAX_FILE_SIZE
   ) {
-    return jsonError("Media information সঠিক নয়।");
+    return jsonError("Image information সঠিক নয়।");
   }
 
   const expectedMediaType = ALLOWED_TYPES[mimeType];
 
-  if (!storageKey.startsWith(`${expectedMediaType.toLowerCase()}/`)) {
-    return jsonError("Media type এবং Storage path মেলেনি।");
+  if (!storageKey.startsWith("image/")) {
+    return jsonError("শুধু Image Storage path অনুমোদিত।");
   }
 
   const objectEndpoint =
@@ -276,14 +270,18 @@ async function completeUpload(
   }
 
   const storedContentType =
-    objectResponse.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+    objectResponse.headers
+      .get("content-type")
+      ?.split(";")[0]
+      .trim()
+      .toLowerCase();
 
   const storedSize = Number(
     objectResponse.headers.get("content-length")
   );
 
   if (storedContentType && storedContentType !== mimeType) {
-    return jsonError("Uploaded file-এর MIME type মেলেনি।", 400);
+    return jsonError("Uploaded Image-এর MIME type মেলেনি।", 400);
   }
 
   if (
@@ -291,7 +289,7 @@ async function completeUpload(
     storedSize > 0 &&
     storedSize !== fileSize
   ) {
-    return jsonError("Uploaded file-এর Size মেলেনি।", 400);
+    return jsonError("Uploaded Image-এর Size মেলেনি।", 400);
   }
 
   const existing = await prisma.mediaAsset.findFirst({
@@ -300,7 +298,10 @@ async function completeUpload(
   });
 
   if (existing) {
-    return jsonError("এই Media ইতিমধ্যে Library-তে যোগ করা হয়েছে.", 409);
+    return jsonError(
+      "এই Image ইতিমধ্যে Library-তে যোগ করা হয়েছে.",
+      409
+    );
   }
 
   const media = await prisma.mediaAsset.create({
@@ -330,7 +331,7 @@ async function completeUpload(
 
   return NextResponse.json({
     success: true,
-    message: "Media Library-তে ফাইল যোগ হয়েছে।",
+    message: "Media Library-তে Image যোগ হয়েছে।",
     media: {
       ...media,
       createdAt: media.createdAt.toISOString(),
@@ -339,8 +340,7 @@ async function completeUpload(
 }
 
 /**
- * Creates temporary read URLs for selected private media.
- * Only existing Media Library records can be signed.
+ * Creates temporary read URLs for selected images only.
  */
 async function createPreviewUrls(
   url: string,
@@ -366,7 +366,7 @@ async function createPreviewUrls(
 
   if (mediaIds.length === 0 || mediaIds.length > 100) {
     return jsonError(
-      "Preview-এর জন্য 1 থেকে 100টি valid Media ID দিতে হবে।"
+      "Preview-এর জন্য 1 থেকে 100টি valid Image ID দিতে হবে।"
     );
   }
 
@@ -375,7 +375,7 @@ async function createPreviewUrls(
       id: { in: mediaIds },
       folder: BUCKET,
       storageKey: { not: null },
-      mediaType: { in: ["IMAGE", "VIDEO"] },
+      mediaType: "IMAGE",
     },
     select: {
       id: true,
