@@ -67,17 +67,6 @@ export async function GET(
         slug,
         publishStatus: "published",
         isVisible: true,
-        OR: [
-          { sellerId: null },
-          {
-            seller: {
-              is: {
-                status: "APPROVED",
-                isActive: true,
-              },
-            },
-          },
-        ],
       },
       select: {
         id: true,
