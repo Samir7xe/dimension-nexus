@@ -54,7 +54,11 @@ export async function GET(
 ) {
   const { slug } = await context.params;
 
-  if (!slug || slug.length > 140) {
+  if (
+    !slug ||
+    slug.length > 140 ||
+    !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
+  ) {
     return jsonError("Invalid product slug.", 400);
   }
 
@@ -64,17 +68,6 @@ export async function GET(
         slug,
         publishStatus: "published",
         isVisible: true,
-        OR: [
-          { sellerId: null },
-          {
-            seller: {
-              is: {
-                status: "APPROVED",
-                isActive: true,
-              },
-            },
-          },
-        ],
       },
       select: {
         id: true,
