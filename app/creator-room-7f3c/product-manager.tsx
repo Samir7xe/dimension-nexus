@@ -2527,11 +2527,6 @@ export default function ProductManager() {
           background: #a4fff0;
         }
 
-        .pm-switch input:checked + .pm-switch-ui:after {
-          left: 19px;
-          background: #a4fff0;
-        }
-
         .pm-switch span:last-child {
           display: grid;
           gap: 4px;
@@ -2769,7 +2764,7 @@ export default function ProductManager() {
           border: 1px solid #29445d;
           border-rad
 
-                            .pm-selected-list > div {
+        .pm-selected-list > div {
           display: flex;
           justify-content: space-between;
           align-items: center;
