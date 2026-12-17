@@ -1734,3 +1734,67 @@ html[data-intro-state="pending"] body::before {
 html[data-intro-state="pending"] .site-shell .intro-animation {
   visibility: visible;
 }
+
+/* FASHION ENTRY CARD — PREMIUM BUTTON POSITION */
+
+.fashion-entry-card .fashion-entry-content {
+  position: static !important;
+}
+
+.fashion-entry-card .fashion-entry-button {
+  position: absolute !important;
+  left: 50% !important;
+  bottom: 20px !important;
+  z-index: 5;
+  transform: translateX(-50%) !important;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  min-width: 150px;
+  min-height: 42px;
+  margin: 0 !important;
+  padding: 0 22px;
+
+  border: 1px solid rgba(91, 229, 219, .65);
+  border-radius: 10px;
+  background: linear-gradient(
+    135deg,
+    rgba(67, 213, 204, .24),
+    rgba(22, 127, 157, .3)
+  );
+
+  color: #D9FFFA;
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: .06em;
+
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .2);
+}
+
+/* Remove the arrow beside View Fashion */
+.fashion-entry-card .fashion-entry-button > span {
+  display: none !important;
+}
+
+.fashion-entry-card:hover .fashion-entry-button {
+  background: rgba(67, 213, 204, .3);
+  border-color: #58E5D9;
+}
+
+@media (max-width: 700px) {
+  .fashion-entry-card .fashion-entry-button {
+    bottom: 10px !important;
+    min-width: 112px;
+    min-height: 32px;
+    padding: 0 13px;
+    font-size: 9px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fashion-entry-card .fashion-entry-button {
+    transition: none;
+  }
+}
