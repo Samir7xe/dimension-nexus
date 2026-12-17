@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -43,7 +44,7 @@ type ProductUpdatesProps = {
 
 const VISITOR_KEY = "dimension_nexus_visitor";
 
-function getVisitorId() {
+function getVisitorId(): string | null {
   try {
     let visitorId = localStorage.getItem(VISITOR_KEY);
 
@@ -58,7 +59,7 @@ function getVisitorId() {
   }
 }
 
-function formatDate(value: string | null) {
+function formatDate(value: string | null): string {
   if (!value) return "Date unavailable";
 
   const date = new Date(value);
@@ -74,7 +75,7 @@ function formatDate(value: string | null) {
   });
 }
 
-function formatFileSize(value: string | null) {
+function formatFileSize(value: string | null): string {
   if (!value) return "Size unavailable";
 
   const bytes = Number(value);
@@ -268,7 +269,10 @@ export default function ProductUpdates({
   }
 
   return (
-    <section className="product-updates-section">
+    <section
+      className="product-updates-section"
+      aria-busy={loading || busy}
+    >
       <div className="updates-heading">
         <span className="updates-eyebrow">
           YOUR PRODUCT SPACE
@@ -295,10 +299,14 @@ export default function ProductUpdates({
 
           <form onSubmit={toggleSubscription}>
             {!subscribed && (
-              <label className="updates-email-label">
+              <label
+                className="updates-email-label"
+                htmlFor="product-updates-email"
+              >
                 Email address (optional)
 
                 <input
+                  id="product-updates-email"
                   type="email"
                   value={email}
                   onChange={(event) =>
@@ -346,7 +354,10 @@ export default function ProductUpdates({
       )}
 
       {isApk && (
-        <section className="version-history">
+        <section
+          className="version-history"
+          aria-label="APK version history"
+        >
           <div className="version-heading">
             <div>
               <span className="updates-eyebrow">
@@ -453,7 +464,9 @@ export default function ProductUpdates({
             </div>
           ) : (
             <p className="version-empty">
-              No published version history is available yet.
+              {loading
+                ? "Loading version history..."
+                : "No published version history is available yet."}
             </p>
           )}
 
@@ -470,7 +483,7 @@ export default function ProductUpdates({
         .product-updates-section {
           width: 100%;
           margin-top: 38px;
-          color: #e8f5ff;
+          color: var(--text);
         }
 
         .updates-heading {
@@ -478,7 +491,7 @@ export default function ProductUpdates({
         }
 
         .updates-eyebrow {
-          color: #35d5e9;
+          color: var(--cyan);
           font-size: 11px;
           font-weight: 800;
           letter-spacing: 1.8px;
@@ -487,6 +500,7 @@ export default function ProductUpdates({
         .updates-heading h2,
         .version-heading h2 {
           margin: 8px 0;
+          color: var(--text);
           font-size: clamp(22px, 4vw, 29px);
         }
 
@@ -494,7 +508,7 @@ export default function ProductUpdates({
         .updates-card p,
         .version-item p,
         .latest-version-card p {
-          color: #9fb5c9;
+          color: var(--muted);
           line-height: 1.6;
         }
 
@@ -509,13 +523,13 @@ export default function ProductUpdates({
         .version-item {
           min-width: 0;
           padding: 20px;
-          border: 1px solid #24465f;
+          border: 1px solid var(--line);
           border-radius: 14px;
-          background: #0b2035;
+          background: var(--panel);
         }
 
         .updates-card-icon {
-          color: #35d5e9;
+          color: var(--cyan);
           font-size: 29px;
         }
 
@@ -523,22 +537,32 @@ export default function ProductUpdates({
         .version-item h3,
         .latest-version-card h3 {
           margin: 8px 0;
+          color: var(--text);
         }
 
         .updates-button {
           display: inline-flex;
           justify-content: center;
           align-items: center;
-          min-height: 42px;
+          min-height: 44px;
           padding: 10px 16px;
-          border: 0;
+          border: 1px solid var(--cyan);
           border-radius: 8px;
-          color: #041725;
-          background: #35d5e9;
+          color: var(--bg);
+          background: var(--cyan);
           font: inherit;
           font-weight: 800;
           text-decoration: none;
           cursor: pointer;
+          transition:
+            opacity 0.2s ease,
+            transform 0.2s ease,
+            background 0.2s ease;
+        }
+
+        .updates-button:hover:not(:disabled) {
+          opacity: 0.9;
+          transform: translateY(-1px);
         }
 
         .updates-button:disabled {
@@ -546,11 +570,18 @@ export default function ProductUpdates({
           cursor: not-allowed;
         }
 
+        .updates-button:focus-visible,
+        .version-download-link:focus-visible,
+        .updates-email-label input:focus-visible {
+          outline: 2px solid var(--cyan);
+          outline-offset: 3px;
+        }
+
         .updates-email-label {
           display: grid;
           gap: 7px;
           margin: 12px 0;
-          color: #c8d9e8;
+          color: var(--text);
           font-size: 13px;
           font-weight: 700;
         }
@@ -558,12 +589,18 @@ export default function ProductUpdates({
         .updates-email-label input {
           width: 100%;
           min-width: 0;
+          min-height: 44px;
           padding: 11px;
-          border: 1px solid #31536e;
+          border: 1px solid var(--line);
           border-radius: 8px;
-          color: #e8f5ff;
-          background: #07182a;
+          color: var(--text);
+          background: var(--bg-soft);
           font: inherit;
+        }
+
+        .updates-email-label input::placeholder {
+          color: var(--muted);
+          opacity: 0.8;
         }
 
         .subscription-card form {
@@ -574,7 +611,7 @@ export default function ProductUpdates({
         .subscription-card small {
           display: block;
           margin-top: 12px;
-          color: #829db3;
+          color: var(--muted);
           line-height: 1.5;
         }
 
@@ -582,19 +619,21 @@ export default function ProductUpdates({
         .updates-error {
           margin-top: 15px;
           padding: 12px;
+          border: 1px solid var(--line);
           border-radius: 8px;
+          line-height: 1.55;
         }
 
         .updates-message {
-          color: #9af0c1;
-          border: 1px solid #226c51;
-          background: #0c3028;
+          color: var(--green);
+          border-color: color-mix(in srgb, var(--green) 35%, transparent);
+          background: color-mix(in srgb, var(--green) 9%, var(--panel));
         }
 
         .updates-error {
-          color: #ffb4b4;
-          border: 1px solid #824343;
-          background: #351c25;
+          color: #d94848;
+          border-color: color-mix(in srgb, #d94848 35%, transparent);
+          background: color-mix(in srgb, #d94848 8%, var(--panel));
         }
 
         .version-history {
@@ -611,22 +650,23 @@ export default function ProductUpdates({
         }
 
         .version-count {
-          color: #9fb5c9;
+          color: var(--muted);
           font-size: 13px;
         }
 
         .latest-version-card {
           margin-bottom: 16px;
-          border-color: #24758a;
-          background: #0b293d;
+          border-color: color-mix(in srgb, var(--cyan) 45%, var(--line));
+          background: var(--bg-soft);
         }
 
         .latest-label {
           display: inline-block;
           padding: 5px 9px;
+          border: 1px solid color-mix(in srgb, var(--cyan) 40%, transparent);
           border-radius: 6px;
-          color: #06202c;
-          background: #35d5e9;
+          color: var(--cyan);
+          background: color-mix(in srgb, var(--cyan) 10%, var(--panel));
           font-size: 10px;
           font-weight: 900;
           letter-spacing: 1px;
@@ -636,9 +676,10 @@ export default function ProductUpdates({
           display: inline-block;
           margin: 7px 0;
           padding: 5px 9px;
+          border: 1px solid color-mix(in srgb, #d9a72e 40%, transparent);
           border-radius: 6px;
-          color: #ffe2a5;
-          background: #49351b;
+          color: #b88718;
+          background: color-mix(in srgb, #d9a72e 10%, var(--panel));
           font-size: 12px;
           font-weight: 800;
         }
@@ -646,7 +687,9 @@ export default function ProductUpdates({
         .version-download {
           display: flex;
           width: fit-content;
+          max-width: 100%;
           margin-top: 14px;
+          text-align: center;
         }
 
         .version-list {
@@ -669,9 +712,13 @@ export default function ProductUpdates({
         .release-notes {
           margin-top: 13px;
           padding: 12px;
-          border-left: 3px solid #35d5e9;
+          border-left: 3px solid var(--cyan);
           border-radius: 6px;
-          background: #102d43;
+          background: var(--bg-soft);
+        }
+
+        .release-notes strong {
+          color: var(--text);
         }
 
         .release-notes p {
@@ -682,18 +729,26 @@ export default function ProductUpdates({
 
         .version-download-link {
           display: inline-block;
+          min-height: 40px;
           margin-top: 12px;
-          color: #35d5e9;
+          padding: 9px 0;
+          color: var(--cyan);
           font-weight: 800;
           text-decoration: none;
+        }
+
+        .version-download-link:hover {
+          text-decoration: underline;
+          text-underline-offset: 4px;
         }
 
         .version-empty,
         .version-more {
           padding: 15px;
-          color: #9fb5c9;
-          border: 1px dashed #31536e;
+          color: var(--muted);
+          border: 1px dashed var(--line);
           border-radius: 10px;
+          line-height: 1.6;
         }
 
         @media (max-width: 620px) {
@@ -705,6 +760,24 @@ export default function ProductUpdates({
 
           .subscription-card .updates-button {
             width: 100%;
+          }
+
+          .version-download {
+            width: 100%;
+          }
+
+          .version-heading {
+            align-items: flex-start;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .updates-button {
+            transition: none;
+          }
+
+          .updates-button:hover:not(:disabled) {
+            transform: none;
           }
         }
       `}</style>
