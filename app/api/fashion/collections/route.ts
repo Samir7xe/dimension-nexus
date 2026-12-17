@@ -136,6 +136,7 @@ const PUBLIC_PRODUCT_SELECT = {
   name: true,
   slug: true,
   type: true,
+  displayOrder: true,
   fashionAffiliateUrl: true,
   sellingPrice: true,
   originalPrice: true,
