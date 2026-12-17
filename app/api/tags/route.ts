@@ -20,17 +20,6 @@ function parseLimit(value: string | null) {
 const publicProductFilter = {
   publishStatus: "published" as const,
   isVisible: true,
-  OR: [
-    { sellerId: null },
-    {
-      seller: {
-        is: {
-          status: "APPROVED" as const,
-          isActive: true,
-        },
-      },
-    },
-  ],
 };
 
 export async function GET(request: NextRequest) {
