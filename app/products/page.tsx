@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
+import { useLanguage, type SiteLanguage } from "@/components/LanguageProvider";
 
 type FashionImage = {
   fileUrl: string;
@@ -23,15 +24,6 @@ type FashionProduct = {
   currency: string;
   gallery: FashionImage[];
   displayOrder: number;
-};
-
-type FashionCollection = {
-  id: string;
-  name: string;
-  slug: string;
-  description: string | null;
-  displayOrder: number;
-  products: FashionProduct[];
 };
 
 function formatPrice(
@@ -96,7 +88,110 @@ function getProductImage(product: FashionProduct): string | null {
   return product.gallery?.[0]?.fileUrl || null;
 }
 
+const GRID_TRANSLATIONS: Record<SiteLanguage, Record<string, string>> = {
+  EN: {
+    eyebrow: "DIMENSION NEXUS / FASHION",
+    title: "Fashion",
+    loading: "Loading Fashion products...",
+    loadError: "Unable to load products",
+    loadMessage:
+      "Fashion products could not be loaded right now. Please try again.",
+    retry: "Try Again",
+    emptyTitle: "No Fashion Products Yet",
+    emptyMessage: "Published Fashion products will appear here.",
+    priceUnavailable: "Price unavailable",
+    viewProduct: "View",
+    footer: "Innovating Beyond Dimensions.",
+  },
+  "বাংলা": {
+    eyebrow: "ডাইমেনশন নেক্সাস / ফ্যাশন",
+    title: "ফ্যাশন",
+    loading: "ফ্যাশন পণ্য লোড হচ্ছে...",
+    loadError: "পণ্য লোড করা যায়নি",
+    loadMessage:
+      "এই মুহূর্তে ফ্যাশন পণ্য লোড করা যায়নি। আবার চেষ্টা করুন।",
+    retry: "আবার চেষ্টা করুন",
+    emptyTitle: "এখনও কোনো ফ্যাশন পণ্য নেই",
+    emptyMessage: "প্রকাশিত ফ্যাশন পণ্য এখানে দেখা যাবে।",
+    priceUnavailable: "দাম পাওয়া যায়নি",
+    viewProduct: "দেখুন",
+    footer: "মাত্রার সীমানা পেরিয়ে উদ্ভাবন।",
+  },
+  "हिन्दी": {
+    eyebrow: "डायमेंशन नेक्सस / फैशन",
+    title: "फैशन",
+    loading: "फैशन उत्पाद लोड हो रहे हैं...",
+    loadError: "उत्पाद लोड नहीं हो सके",
+    loadMessage:
+      "अभी फैशन उत्पाद लोड नहीं हो सके। कृपया फिर कोशिश करें।",
+    retry: "फिर कोशिश करें",
+    emptyTitle: "अभी कोई फैशन उत्पाद नहीं",
+    emptyMessage: "प्रकाशित फैशन उत्पाद यहां दिखाई देंगे।",
+    priceUnavailable: "कीमत उपलब्ध नहीं",
+    viewProduct: "देखें",
+    footer: "आयामों से आगे नवाचार।",
+  },
+  ES: {
+    eyebrow: "DIMENSION NEXUS / MODA",
+    title: "Moda",
+    loading: "Cargando productos de moda...",
+    loadError: "No se pudieron cargar los productos",
+    loadMessage:
+      "No se pudieron cargar los productos ahora. Inténtalo de nuevo.",
+    retry: "Reintentar",
+    emptyTitle: "Aún no hay productos de moda",
+    emptyMessage: "Los productos de moda publicados aparecerán aquí.",
+    priceUnavailable: "Precio no disponible",
+    viewProduct: "Ver",
+    footer: "Innovando más allá de las dimensiones.",
+  },
+  FR: {
+    eyebrow: "DIMENSION NEXUS / MODE",
+    title: "Mode",
+    loading: "Chargement des produits de mode...",
+    loadError: "Impossible de charger les produits",
+    loadMessage:
+      "Les produits ne peuvent pas être chargés maintenant. Réessayez.",
+    retry: "Réessayer",
+    emptyTitle: "Aucun produit de mode",
+    emptyMessage: "Les produits de mode publiés apparaîtront ici.",
+    priceUnavailable: "Prix indisponible",
+    viewProduct: "Voir",
+    footer: "Innover au-delà des dimensions.",
+  },
+  AR: {
+    eyebrow: "دايمنشن نيكسس / الأزياء",
+    title: "الأزياء",
+    loading: "جارٍ تحميل منتجات الأزياء...",
+    loadError: "تعذر تحميل المنتجات",
+    loadMessage:
+      "تعذر تحميل منتجات الأزياء الآن. يرجى المحاولة مرة أخرى.",
+    retry: "حاول مرة أخرى",
+    emptyTitle: "لا توجد منتجات أزياء بعد",
+    emptyMessage: "ستظهر منتجات الأزياء المنشورة هنا.",
+    priceUnavailable: "السعر غير متاح",
+    viewProduct: "عرض",
+    footer: "الابتكار بلا حدود.",
+  },
+  "中文": {
+    eyebrow: "DIMENSION NEXUS / 时尚",
+    title: "时尚",
+    loading: "正在加载时尚商品...",
+    loadError: "无法加载商品",
+    loadMessage: "目前无法加载时尚商品，请重试。",
+    retry: "重试",
+    emptyTitle: "暂无时尚商品",
+    emptyMessage: "已发布的时尚商品将在此显示。",
+    priceUnavailable: "价格不可用",
+    viewProduct: "查看",
+    footer: "创新超越维度。",
+  },
+};
+
 export default function ProductsPage() {
+  const { language } = useLanguage();
+  const t = GRID_TRANSLATIONS[language];
+
   const [products, setProducts] = useState<FashionProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -117,29 +212,13 @@ export default function ProductsPage() {
 
       const data = await response.json();
 
-      if (!data.success || !Array.isArray(data.collections)) {
+      if (!data.success || !Array.isArray(data.products)) {
         throw new Error("Invalid Fashion products response.");
       }
 
-      const collections: FashionCollection[] = data.collections;
-
-      const uniqueProducts = new Map<string, FashionProduct>();
-
-      for (const collection of collections) {
-        if (!Array.isArray(collection.products)) continue;
-
-        for (const product of collection.products) {
-          if (!product?.id || !product?.slug) continue;
-
-          if (!uniqueProducts.has(product.id)) {
-            uniqueProducts.set(product.id, product);
-          }
-        }
-      }
-
-      const result = Array.from(uniqueProducts.values()).sort(
-        (a, b) => a.displayOrder - b.displayOrder
-      );
+      const result = (data.products as FashionProduct[])
+        .filter((product) => product?.id && product?.slug)
+        .sort((a, b) => a.displayOrder - b.displayOrder);
 
       setProducts(result);
     } catch {
@@ -163,39 +242,34 @@ export default function ProductsPage() {
       <section className="fashion-grid-main">
         <header className="fashion-grid-heading">
           <span className="fashion-grid-eyebrow">
-            DIMENSION NEXUS / FASHION
+            {t.eyebrow}
           </span>
 
-          <h1>Fashion</h1>
+          <h1>{t.title}</h1>
         </header>
 
         {loading ? (
           <div className="fashion-grid-state" role="status">
             <span className="fashion-grid-loader" />
-            Loading Fashion products...
+            {t.loading}
           </div>
         ) : error ? (
           <div className="fashion-grid-state" role="alert">
-            <h2>Unable to load products</h2>
-            <p>
-              Fashion products could not be loaded right now.
-              Please try again.
-            </p>
+            <h2>{t.loadError}</h2>
+            <p>{t.loadMessage}</p>
 
             <button
               type="button"
               onClick={() => void loadProducts()}
             >
-              Try Again
+              {t.retry}
             </button>
           </div>
         ) : products.length === 0 ? (
           <div className="fashion-grid-empty">
             <span aria-hidden="true">✦</span>
-            <h2>No Fashion Products Yet</h2>
-            <p>
-              Published Fashion products will appear here.
-            </p>
+            <h2>{t.emptyTitle}</h2>
+            <p>{t.emptyMessage}</p>
           </div>
         ) : (
           <div className="fashion-product-grid">
@@ -222,7 +296,7 @@ export default function ProductsPage() {
                   key={product.id}
                   href={`/products/${encodeURIComponent(product.slug)}`}
                   className="fashion-grid-card"
-                  aria-label={`View ${product.name}`}
+                  aria-label={`${t.viewProduct} ${product.name}`}
                 >
                   <div className="fashion-grid-image-wrap">
                     {image ? (
@@ -256,7 +330,7 @@ export default function ProductsPage() {
                         </span>
                       ) : (
                         <span className="fashion-grid-price-unavailable">
-                          Price unavailable
+                          {t.priceUnavailable}
                         </span>
                       )}
 
@@ -276,7 +350,7 @@ export default function ProductsPage() {
 
       <footer className="fashion-grid-footer">
         <Link href="/">DIMENSION NEXUS</Link>
-        <span>Innovating Beyond Dimensions.</span>
+        <span>{t.footer}</span>
       </footer>
 
       <style>{`
