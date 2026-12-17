@@ -31,6 +31,13 @@ const FREE_VALUES = [
 
 type ProductTypeValue = (typeof PRODUCT_TYPES)[number];
 
+type MediaAssetInput = {
+  fileUrl: string;
+  storageKey: string | null;
+  folder: string | null;
+  altText: string | null;
+};
+
 function getParam(params: URLSearchParams, key: string) {
   return (params.get(key) || "").trim();
 }
@@ -143,7 +150,7 @@ async function createSignedReadUrl(storageKey: string) {
 
     if (!response.ok) {
       console.error(
-        "Product logo signing failed:",
+        "Product media signing failed:",
         response.status
       );
 
@@ -176,7 +183,7 @@ async function createSignedReadUrl(storageKey: string) {
     return null;
   } catch (error) {
     console.error(
-      "Product logo signing error:",
+      "Product media signing error:",
       error
     );
 
@@ -184,27 +191,19 @@ async function createSignedReadUrl(storageKey: string) {
   }
 }
 
-async function getLogoUrl(
-  logo: {
-    fileUrl: string;
-    storageKey: string | null;
-    folder: string | null;
-  } | null
-) {
-  if (!logo) return null;
-
+async function getAssetUrl(asset: MediaAssetInput) {
   if (
-    logo.folder === STORAGE_BUCKET &&
-    logo.storageKey
+    asset.folder === STORAGE_BUCKET &&
+    asset.storageKey
   ) {
-    return await createSignedReadUrl(
-      logo.storageKey
-    );
+    return (
+      await createSignedReadUrl(asset.storageKey)
+    ) || "";
   }
 
-  return isSafeHttpUrl(logo.fileUrl)
-    ? logo.fileUrl
-    : null;
+  return isSafeHttpUrl(asset.fileUrl)
+    ? asset.fileUrl
+    : "";
 }
 
 async function getProductFacets(
@@ -243,9 +242,7 @@ async function getProductFacets(
         where: {
           isVisible: true,
           products: {
-            some: getPublicProductFilter(
-              productType
-            ),
+            some: getPublicProductFilter(productType),
           },
         },
         select: categorySelect,
@@ -273,15 +270,8 @@ async function getProductFacets(
       typeCategories[index];
   });
 
-  let subcategories: {
-    id: string;
-    name: string;
-    slug: string;
-  }[] = [];
-
-  if (selectedCategory) {
-    subcategories =
-      await prisma.subcategory.findMany({
+  const subcategories = selectedCategory
+    ? await prisma.subcategory.findMany({
         where: {
           isVisible: true,
           category: {
@@ -301,8 +291,8 @@ async function getProductFacets(
           { displayOrder: "asc" },
           { name: "asc" },
         ],
-      });
-  }
+      })
+    : [];
 
   return {
     categories: allCategories,
@@ -315,10 +305,7 @@ export async function GET(request: NextRequest) {
   try {
     const params = request.nextUrl.searchParams;
 
-    const search = getParam(params, "q").slice(
-      0,
-      100
-    );
+    const search = getParam(params, "q").slice(0, 100);
 
     const category = getParam(
       params,
@@ -345,20 +332,10 @@ export async function GET(request: NextRequest) {
       "pricing"
     ).toLowerCase();
 
-    const featured = getParam(
-      params,
-      "featured"
-    );
+    const featured = getParam(params, "featured");
+    const verified = getParam(params, "verified");
 
-    const verified = getParam(
-      params,
-      "verified"
-    );
-
-    const sort = getParam(
-      params,
-      "sort"
-    ).toLowerCase();
+    const sort = getParam(params, "sort").toLowerCase();
 
     const requestedPage = Number(
       params.get("page") || 1
@@ -371,79 +348,64 @@ export async function GET(request: NextRequest) {
     const page =
       Number.isFinite(requestedPage) &&
       requestedPage > 0
-        ? Math.min(
-            Math.floor(requestedPage),
-            100000
-          )
+        ? Math.min(Math.floor(requestedPage), 100000)
         : 1;
 
     const limit =
       Number.isFinite(requestedLimit) &&
       requestedLimit > 0
-        ? Math.min(
-            Math.floor(requestedLimit),
-            100
-          )
+        ? Math.min(Math.floor(requestedLimit), 100)
         : 24;
 
-    const validType = isValidProductType(
-      requestedType
-    );
-
-    const selectedType = validType
+    const selectedType = isValidProductType(requestedType)
       ? requestedType
       : null;
 
     const where: Prisma.ProductWhereInput =
-      getPublicProductFilter(
-        selectedType || undefined
-      );
+      getPublicProductFilter(selectedType || undefined);
 
     if (search) {
-      const searchConditions: Prisma.ProductWhereInput[] =
-        [
-          {
-            name: {
-              contains: search,
-              mode: "insensitive",
-            },
+      const searchConditions: Prisma.ProductWhereInput[] = [
+        {
+          name: {
+            contains: search,
+            mode: "insensitive",
           },
-          {
-            shortDescription: {
-              contains: search,
-              mode: "insensitive",
-            },
+        },
+        {
+          shortDescription: {
+            contains: search,
+            mode: "insensitive",
           },
-          {
-            description: {
-              contains: search,
-              mode: "insensitive",
-            },
+        },
+        {
+          description: {
+            contains: search,
+            mode: "insensitive",
           },
-          {
-            developerName: {
-              contains: search,
-              mode: "insensitive",
-            },
+        },
+        {
+          developerName: {
+            contains: search,
+            mode: "insensitive",
           },
-          {
-            tags: {
-              some: {
-                tag: {
-                  name: {
-                    contains: search,
-                    mode: "insensitive",
-                  },
+        },
+        {
+          tags: {
+            some: {
+              tag: {
+                name: {
+                  contains: search,
+                  mode: "insensitive",
                 },
               },
             },
           },
-        ];
+        },
+      ];
 
       where.AND = [
-        ...(Array.isArray(where.AND)
-          ? where.AND
-          : []),
+        ...(Array.isArray(where.AND) ? where.AND : []),
         {
           OR: searchConditions,
         },
@@ -476,9 +438,7 @@ export async function GET(request: NextRequest) {
       };
     } else if (pricing === "paid") {
       where.AND = [
-        ...(Array.isArray(where.AND)
-          ? where.AND
-          : []),
+        ...(Array.isArray(where.AND) ? where.AND : []),
         {
           pricingModel: {
             notIn: FREE_VALUES,
@@ -489,19 +449,13 @@ export async function GET(request: NextRequest) {
     }
 
     if (
-      featured === "true" ||
-      featured === "1" ||
-      featured === "false" ||
-      featured === "0"
+      ["true", "1", "false", "0"].includes(featured)
     ) {
       where.isFeatured = getBoolean(featured);
     }
 
     if (
-      verified === "true" ||
-      verified === "1" ||
-      verified === "false" ||
-      verified === "0"
+      ["true", "1", "false", "0"].includes(verified)
     ) {
       where.isVerified = getBoolean(verified);
     }
@@ -524,9 +478,7 @@ export async function GET(request: NextRequest) {
         break;
 
       case "name":
-        orderBy = [
-          { name: "asc" },
-        ];
+        orderBy = [{ name: "asc" }];
         break;
 
       case "trending":
@@ -568,11 +520,7 @@ export async function GET(request: NextRequest) {
 
     const skip = (page - 1) * limit;
 
-    const [
-      products,
-      total,
-      facets,
-    ] = await Promise.all([
+    const [products, total, facets] = await Promise.all([
       prisma.product.findMany({
         where,
 
@@ -633,6 +581,29 @@ export async function GET(request: NextRequest) {
             },
           },
 
+          mediaItems: {
+            orderBy: {
+              displayOrder: "asc",
+            },
+            select: {
+              id: true,
+              displayOrder: true,
+              media: {
+                select: {
+                  id: true,
+                  name: true,
+                  fileName: true,
+                  fileUrl: true,
+                  storageKey: true,
+                  folder: true,
+                  mimeType: true,
+                  mediaType: true,
+                  altText: true,
+                },
+              },
+            },
+          },
+
           downloadConfig: {
             select: {
               mode: true,
@@ -678,15 +649,10 @@ export async function GET(request: NextRequest) {
         where,
       }),
 
-      getProductFacets(
-        selectedType,
-        category
-      ),
+      getProductFacets(selectedType, category),
     ]);
 
-    const productIds = products.map(
-      (product) => product.id
-    );
+    const productIds = products.map((product) => product.id);
 
     const ratingGroups =
       productIds.length > 0
@@ -715,72 +681,72 @@ export async function GET(request: NextRequest) {
         item.productId,
         {
           average: item._avg.rating
-            ? Number(
-                item._avg.rating.toFixed(1)
-              )
+            ? Number(item._avg.rating.toFixed(1))
             : 0,
-
           count: item._count.rating,
         },
       ])
     );
 
-    const formattedProducts =
-      await Promise.all(
-        products.map(async (product) => {
-          const sellingPrice =
-            product.sellingPrice?.toString() ?? null;
+    const formattedProducts = await Promise.all(
+      products.map(async (product) => {
+        const sellingPrice =
+          product.sellingPrice?.toString() ?? null;
 
-          const originalPrice =
-            product.originalPrice?.toString() ?? null;
+        const originalPrice =
+          product.originalPrice?.toString() ?? null;
 
-          return {
-            ...product,
+        const logo = product.logo
+          ? {
+              ...product.logo,
+              fileUrl: await getAssetUrl(product.logo),
+            }
+          : null;
 
+        const mediaItems = await Promise.all(
+          product.mediaItems.map(async (item) => ({
+            id: item.id,
+            displayOrder: item.displayOrder,
+            media: {
+              ...item.media,
+              fileUrl: await getAssetUrl(item.media),
+            },
+          }))
+        );
+
+        return {
+          ...product,
+
+          sellingPrice,
+          originalPrice,
+
+          discountPercent: getDiscountPercent(
             sellingPrice,
-            originalPrice,
+            originalPrice
+          ),
 
-            discountPercent: getDiscountPercent(
-              sellingPrice,
-              originalPrice
-            ),
+          logo,
+          mediaItems,
 
-            logo: product.logo
-              ? {
-                  ...product.logo,
-                  fileUrl:
-                    (await getLogoUrl(
-                      product.logo
-                    )) || "",
-                }
-              : null,
+          tags: product.tags.map((item) => item.tag),
 
-            tags: product.tags.map(
-              (item) => item.tag
-            ),
-
-            rating:
-              ratingMap.get(product.id) || {
-                average: 0,
-                count: 0,
-              },
-          };
-        })
-      );
+          rating: ratingMap.get(product.id) || {
+            average: 0,
+            count: 0,
+          },
+        };
+      })
+    );
 
     return NextResponse.json(
       {
         success: true,
-
         count: formattedProducts.length,
         total,
         page,
         limit,
 
-        totalPages: Math.ceil(
-          total / limit
-        ),
-
+        totalPages: Math.ceil(total / limit),
         hasMore: page * limit < total,
 
         filters: {
@@ -799,18 +765,13 @@ export async function GET(request: NextRequest) {
       },
       {
         status: 200,
-
         headers: {
-          "Cache-Control":
-            "no-store, no-cache, must-revalidate",
+          "Cache-Control": "no-store, no-cache, must-revalidate",
         },
       }
     );
   } catch (error) {
-    console.error(
-      "Public products API failed:",
-      error
-    );
+    console.error("Public products API failed:", error);
 
     return NextResponse.json(
       {
@@ -822,7 +783,6 @@ export async function GET(request: NextRequest) {
       },
       {
         status: 500,
-
         headers: {
           "Cache-Control": "no-store",
         },
