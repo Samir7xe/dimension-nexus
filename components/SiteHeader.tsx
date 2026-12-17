@@ -6,15 +6,10 @@ import Link from "next/link";
 import BrandLogo from "@/components/BrandLogo";
 import BrandWordmark from "@/components/BrandWordmark";
 import { useTheme } from "@/components/ThemeProvider";
-
-export type SiteLanguage =
-  | "EN"
-  | "বাংলা"
-  | "हिन्दी"
-  | "ES"
-  | "FR"
-  | "AR"
-  | "中文";
+import {
+  useLanguage,
+  type SiteLanguage,
+} from "@/components/LanguageProvider";
 
 type HeaderVariant = "menu" | "back";
 
@@ -82,8 +77,10 @@ export default function SiteHeader({
   language: controlledLanguage,
   onLanguageChange,
 }: SiteHeaderProps) {
-  const [internalLanguage, setInternalLanguage] =
-    useState<SiteLanguage>(controlledLanguage ?? "EN");
+  const {
+    language: globalLanguage,
+    setLanguage: setGlobalLanguage,
+  } = useLanguage();
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
@@ -91,19 +88,13 @@ export default function SiteHeader({
   const headerRef = useRef<HTMLElement>(null);
   const menuHistoryRef = useRef(false);
 
-  const language = controlledLanguage ?? internalLanguage;
+  // Preserve the existing controlled mode while using global language by default.
+  const language = controlledLanguage ?? globalLanguage;
 
   const { theme, toggleTheme } = useTheme();
 
-  useEffect(() => {
-    if (controlledLanguage) {
-      setInternalLanguage(controlledLanguage);
-    }
-  }, [controlledLanguage]);
-
-  // Keep the controlled and uncontrolled language modes intact.
   function changeLanguage(nextLanguage: SiteLanguage) {
-    setInternalLanguage(nextLanguage);
+    setGlobalLanguage(nextLanguage);
     onLanguageChange?.(nextLanguage);
     setLanguageOpen(false);
   }
