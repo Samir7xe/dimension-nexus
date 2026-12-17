@@ -1,8 +1,8 @@
-
 "use client";
 
 import {
   useCallback,
+  useLayoutEffect,
   useRef,
   type AnimationEvent,
 } from "react";
@@ -23,6 +23,10 @@ export default function IntroAnimation({
   onComplete,
 }: IntroAnimationProps) {
   const hasCompleted = useRef(false);
+
+  useLayoutEffect(() => {
+    document.documentElement.dataset.introState = "active";
+  }, []);
 
   const handleAnimationEnd = useCallback(
     (event: AnimationEvent<HTMLDivElement>) => {
