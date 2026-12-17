@@ -1,7 +1,7 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import IntroAnimation from "@/components/IntroAnimation";
 import BrandLogo from "@/components/BrandLogo";
 import BrandWordmark from "@/components/BrandWordmark";
@@ -257,25 +257,6 @@ function BrandMark({ large = false }: { large?: boolean }) {
   );
 }
 
-function safeExternalUrl(value: string | null | undefined) {
-  if (!value) return null;
-
-  try {
-    const url = new URL(value);
-
-    if (
-      url.protocol === "https:" ||
-      url.protocol === "http:"
-    ) {
-      return url.toString();
-    }
-  } catch {
-    return null;
-  }
-
-  return null;
-}
-
 function getProductTypeLabel(type: string) {
   const labels: Record<string, string> = {
     ANDROID_APK: "ANDROID APPLICATION",
@@ -291,11 +272,32 @@ function getProductTypeLabel(type: string) {
 
 export default function Home() {
   const [language, setLanguage] = useState<Language>("EN");
-  const [introVisible, setIntroVisible] = useState(true);
+  const [introVisible, setIntroVisible] = useState(false);
 
   const [products, setProducts] = useState<Product[]>([]);
   const [productsLoading, setProductsLoading] = useState(true);
   const [productsError, setProductsError] = useState(false);
+
+  useEffect(() => {
+    const sessionKey = "dimension-nexus-intro-seen";
+
+    try {
+      if (window.sessionStorage.getItem(sessionKey) === "1") {
+        return;
+      }
+
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        window.sessionStorage.setItem(sessionKey, "1");
+        return;
+      }
+
+      window.sessionStorage.setItem(sessionKey, "1");
+      setIntroVisible(true);
+    } catch {
+      // If session storage is unavailable, skip the full-screen intro.
+      setIntroVisible(false);
+    }
+  }, []);
 
   const t = translations[language];
   const isRTL = language === "AR";
@@ -356,56 +358,6 @@ export default function Home() {
     };
   }, []);
 
-  function getProductAction(product: Product) {
-    const config = product.downloadConfig;
-
-    if (!config || !config.isEnabled) {
-      return {
-        label: t.view,
-        href: `/products/${encodeURIComponent(product.slug)}`,
-        disabled: false,
-      };
-    }
-
-    if (config.mode === "APK") {
-      const url = safeExternalUrl(config.apkUrl);
-
-      return url
-        ? {
-            label: t.play,
-            href: url,
-            disabled: false,
-          }
-        : {
-            label: t.coming,
-            href: "",
-            disabled: true,
-          };
-    }
-
-    if (config.mode === "PLAY_STORE") {
-      const url = safeExternalUrl(config.playStoreUrl);
-
-      return url
-        ? {
-            label: t.play,
-            href: url,
-            disabled: false,
-          }
-        : {
-            label: t.coming,
-            href: "",
-            disabled: true,
-          };
-    }
-
-    return {
-      label: config.comingSoonMessage || t.coming,
-      href: "",
-      disabled: true,
-    };
-  }
-
   return (
     <main
       className={isRTL ? "site-shell rtl-site" : "site-shell"}
@@ -427,8 +379,8 @@ export default function Home() {
         id="home"
         style={{
           minHeight: "auto",
-          paddingTop: "clamp(35px, 7vh, 75px)",
-          paddingBottom: 35,
+          paddingTop: 12,
+          paddingBottom: 22,
         }}
       >
         <div className="hero-background-glow" />
@@ -468,16 +420,6 @@ export default function Home() {
               {t.tagline}
             </p>
 
-            <p
-              className="hero-description"
-              style={{
-                maxWidth: 600,
-                margin: "0 auto",
-              }}
-            >
-              {t.description}
-            </p>
-
             <div
               className="hero-actions"
               style={{
@@ -506,33 +448,32 @@ export default function Home() {
         </div>
       </section>
 
+      <FashionEntryCard />
+
       <section
         className="products-section"
         id="products"
         style={{
-          paddingTop: 28,
+          paddingTop: 12,
           paddingBottom: 35,
         }}
       >
         <div
           className="section-heading"
           style={{
-            marginBottom: 20,
-            alignItems: "center",
+            marginBottom: 16,
+            justifyContent: "center",
+            textAlign: "center",
           }}
         >
-          <div>
-            <span className="section-eyebrow">
-              01 / THE ECOSYSTEM
-            </span>
-            <h2>{t.products}</h2>
-          </div>
-
-          <p className="section-description">
-            {language === "বাংলা"
-              ? "আমাদের প্রকাশিত ডিজিটাল প্রোডাক্ট ও অ্যাপ্লিকেশনগুলো এক জায়গায়।"
-              : "Explore our published digital products and applications in one place."}
-          </p>
+          <h2
+            style={{
+              margin: 0,
+              fontSize: "clamp(20px, 3vw, 26px)",
+            }}
+          >
+            {t.products}
+          </h2>
         </div>
 
         {productsLoading ? (
@@ -596,178 +537,123 @@ export default function Home() {
             }}
           >
             {products.map((product) => {
-              const action = getProductAction(product);
-
               const productDescription =
                 product.shortDescription ||
                 product.description ||
                 "";
 
               return (
-                <article
-                  className="product-card home-product-card"
+                <Link
                   key={product.id}
+                  href={`/products/${encodeURIComponent(product.slug)}`}
+                  className="home-product-link"
+                  aria-label={`Open ${product.name} details`}
                   style={{
+                    display: "block",
                     width: "100%",
                     maxWidth: 720,
-                    minHeight: 112,
-                    padding: "13px 15px",
-                    borderRadius: 17,
-                    display: "grid",
-                    gridTemplateColumns:
-                      "58px minmax(0, 1fr) auto",
-                    alignItems: "center",
-                    gap: 13,
+                    textDecoration: "none",
                   }}
                 >
-                  <div
-                    className="product-icon"
+                  <article
+                    className="product-card home-product-card"
                     style={{
-                      width: 54,
-                      height: 54,
-                      borderRadius: 15,
-                      flexShrink: 0,
+                      width: "100%",
+                      minHeight: 112,
+                      padding: "13px 15px",
+                      borderRadius: 17,
+                      display: "grid",
+                      gridTemplateColumns: "58px minmax(0, 1fr)",
+                      alignItems: "center",
+                      gap: 13,
                     }}
                   >
-                    {product.logo?.fileUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={product.logo.fileUrl}
-                        alt={
-                          product.logo.altText ||
-                          `${product.name} logo`
-                        }
-                        loading="lazy"
-                        style={{
-                          width: "100%",
-                          height: "100%",
-                          objectFit: "cover",
-                        }}
-                      />
-                    ) : (
-                      <BrandLogo
-                        size={42}
-                        title={`${product.name} icon`}
-                      />
-                    )}
-                  </div>
-
-                  <div
-                    style={{
-                      minWidth: 0,
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: 4,
-                    }}
-                  >
-                    <span
-                      className="product-category"
+                    <div
+                      className="product-icon"
                       style={{
-                        fontSize: 8,
-                        lineHeight: 1.4,
+                        width: 54,
+                        height: 54,
+                        borderRadius: 15,
+                        flexShrink: 0,
                       }}
                     >
-                      {product.category?.name ||
-                        getProductTypeLabel(product.type)}
-                    </span>
+                      {product.logo?.fileUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={product.logo.fileUrl}
+                          alt={
+                            product.logo.altText ||
+                            `${product.name} logo`
+                          }
+                          loading="lazy"
+                          style={{
+                            width: "100%",
+                            height: "100%",
+                            objectFit: "cover",
+                          }}
+                        />
+                      ) : (
+                        <BrandLogo
+                          size={42}
+                          title={`${product.name} icon`}
+                        />
+                      )}
+                    </div>
 
-                    <h3
+                    <div
                       style={{
-                        margin: 0,
-                        fontSize: 16,
-                        lineHeight: 1.35,
-                        overflowWrap: "anywhere",
+                        minWidth: 0,
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 4,
                       }}
                     >
-                      {product.name}
-                    </h3>
-
-                    {productDescription && (
-                      <p
-                        style={{
-                          minHeight: 0,
-                          margin: 0,
-                          fontSize: 10,
-                          lineHeight: 1.5,
-                          display: "-webkit-box",
-                          WebkitLineClamp: 2,
-                          WebkitBoxOrient: "vertical",
-                          overflow: "hidden",
-                        }}
-                      >
-                        {productDescription}
-                      </p>
-                    )}
-                  </div>
-
-                  <div
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      alignItems: "stretch",
-                      justifyContent: "center",
-                      gap: 7,
-                      minWidth: 88,
-                    }}
-                  >
-                    {action.disabled ? (
                       <span
-                        className="product-action product-action-disabled"
+                        className="product-category"
                         style={{
-                          margin: 0,
-                          textAlign: "center",
-                          fontSize: 9,
+                          fontSize: 8,
+                          lineHeight: 1.4,
                         }}
                       >
-                        {action.label}
+                        {product.category?.name ||
+                          getProductTypeLabel(product.type)}
                       </span>
-                    ) : (
-                      <a
-                        href={action.href}
-                        className="product-action"
-                        target={
-                          action.href.startsWith("http")
-                            ? "_blank"
-                            : undefined
-                        }
-                        rel={
-                          action.href.startsWith("http")
-                            ? "noopener noreferrer"
-                            : undefined
-                        }
+
+                      <h3
                         style={{
                           margin: 0,
-                          padding: "9px 10px",
-                          borderRadius: 9,
-                          textAlign: "center",
-                          fontSize: 9,
-                          whiteSpace: "nowrap",
+                          fontSize: 16,
+                          lineHeight: 1.35,
+                          overflowWrap: "anywhere",
                         }}
                       >
-                        {action.label}
-                      </a>
-                    )}
+                        {product.name}
+                      </h3>
 
-                    <a
-                      href={`/products/${encodeURIComponent(product.slug)}`}
-                      className="product-see-more"
-                      style={{
-                        margin: 0,
-                        textAlign: "center",
-                        fontSize: 9,
-                      }}
-                    >
-                      {t.learnMore}
-                    </a>
-                  </div>
-                </article>
+                      {productDescription && (
+                        <p
+                          style={{
+                            minHeight: 0,
+                            margin: 0,
+                            fontSize: 10,
+                            lineHeight: 1.5,
+                            display: "-webkit-box",
+                            WebkitLineClamp: 2,
+                            WebkitBoxOrient: "vertical",
+                            overflow: "hidden",
+                          }}
+                        >
+                          {productDescription}
+                        </p>
+                      )}
+                    </div>
+                  </article>
+                </Link>
               );
             })}
           </div>
         )}
       </section>
-
-      <FashionEntryCard />
 
       <section
         className="home-brand-loop"
@@ -872,7 +758,7 @@ export default function Home() {
 
           @media (max-width: 420px) {
             .home-product-card {
-              grid-template-columns: 48px minmax(0, 1fr) auto !important;
+              grid-template-columns: 48px minmax(0, 1fr) !important;
               gap: 9px !important;
               padding: 11px !important;
             }
@@ -884,10 +770,6 @@ export default function Home() {
 
             .home-product-card h3 {
               font-size: 13px !important;
-            }
-
-            .home-product-card > div:last-child {
-              min-width: 76px !important;
             }
           }
         `}</style>
