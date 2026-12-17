@@ -55,17 +55,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       where: {
         publishStatus: "published",
         isVisible: true,
-        OR: [
-          { sellerId: null },
-          {
-            seller: {
-              is: {
-                status: "APPROVED",
-                isActive: true,
-              },
-            },
-          },
-        ],
       },
       select: {
         slug: true,
