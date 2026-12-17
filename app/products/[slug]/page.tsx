@@ -575,6 +575,10 @@ export default async function ProductDetailsPage({
           actionUrl={actionUrl}
           actionLabel={actionLabel}
           comingSoon={comingSoon}
+          sellingPrice={sellingPrice}
+          originalPrice={originalPrice}
+          currency={currency}
+          discountPercent={discountPercent}
         />
       ) : (
         <>
