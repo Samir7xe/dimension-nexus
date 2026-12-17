@@ -1,7 +1,12 @@
 
 "use client";
 
-import { useCallback, useRef, type AnimationEvent } from "react";
+import {
+  useCallback,
+  useRef,
+  type AnimationEvent,
+} from "react";
+
 import BrandLogo from "./BrandLogo";
 import BrandWordmark from "./BrandWordmark";
 
@@ -9,7 +14,10 @@ type IntroAnimationProps = {
   onComplete?: () => void;
 };
 
-const PARTICLES = Array.from({ length: 18 }, (_, index) => index + 1);
+const PARTICLES = Array.from(
+  { length: 18 },
+  (_, index) => index + 1
+);
 
 export default function IntroAnimation({
   onComplete,
@@ -35,8 +43,10 @@ export default function IntroAnimation({
   return (
     <div
       className="intro-animation"
+      data-intro-animation="running"
       role="status"
       aria-label="Dimension Nexus introduction"
+      aria-live="polite"
       onAnimationEnd={handleAnimationEnd}
     >
       {/* Ambient background glow */}
@@ -63,10 +73,12 @@ export default function IntroAnimation({
         className="intro-light-trail trail-one"
         aria-hidden="true"
       />
+
       <div
         className="intro-light-trail trail-two"
         aria-hidden="true"
       />
+
       <div
         className="intro-light-trail trail-three"
         aria-hidden="true"
