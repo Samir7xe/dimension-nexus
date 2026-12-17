@@ -7,7 +7,8 @@ import IntroAnimation from "@/components/IntroAnimation";
 import BrandLogo from "@/components/BrandLogo";
 import BrandWordmark from "@/components/BrandWordmark";
 import FashionEntryCard from "@/components/FashionEntryCard";
-import SiteHeader, { type SiteLanguage } from "@/components/SiteHeader";
+import SiteHeader from "@/components/SiteHeader";
+import { useLanguage, type SiteLanguage } from "@/components/LanguageProvider";
 
 type Language = SiteLanguage;
 
@@ -240,7 +241,7 @@ function getProductTypeLabel(type: string) {
 }
 
 export default function Home() {
-  const [language, setLanguage] = useState<Language>("EN");
+  const { language } = useLanguage();
   const [introVisible, setIntroVisible] = useState(false);
 
   const [products, setProducts] = useState<Product[]>([]);
@@ -338,11 +339,7 @@ export default function Home() {
     <main className={isRTL ? "site-shell rtl-site" : "site-shell"}>
       {introVisible && <IntroAnimation onComplete={handleIntroComplete} />}
 
-      <SiteHeader
-        variant="menu"
-        language={language}
-        onLanguageChange={setLanguage}
-      />
+      <SiteHeader variant="menu" />
 
       <section
         className="hero-section"
