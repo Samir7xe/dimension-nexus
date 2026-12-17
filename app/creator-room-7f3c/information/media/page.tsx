@@ -7,16 +7,6 @@ import { getAdminSession } from "@/lib/admin-auth";
 
 const PAGE_PATH = "/creator-room-7f3c/information/media";
 
-const MEDIA_TYPES = [
-  "IMAGE",
-  "VIDEO",
-  "AUDIO",
-  "DOCUMENT",
-  "OTHER",
-] as const;
-
-type MediaType = (typeof MEDIA_TYPES)[number];
-
 async function requireAdmin() {
   const session = await getAdminSession();
 
@@ -33,7 +23,6 @@ function validateMedia(formData: FormData) {
   const name = getText(formData.get("name"));
   const fileName = getText(formData.get("fileName"));
   const fileUrl = getText(formData.get("fileUrl"));
-  const mediaType = getText(formData.get("mediaType"));
   const mimeType = getText(formData.get("mimeType"));
   const altText = getText(formData.get("altText"));
   const folder = getText(formData.get("folder"));
@@ -53,7 +42,7 @@ function validateMedia(formData: FormData) {
     fileName.length > 255 ||
     fileUrl.length > 2048 ||
     !["https:", "http:"].includes(parsedUrl.protocol) ||
-    !MEDIA_TYPES.includes(mediaType as MediaType) ||
+    (mimeType && !mimeType.toLowerCase().startsWith("image/")) ||
     mimeType.length > 120 ||
     altText.length > 300 ||
     folder.length > 100
@@ -65,7 +54,7 @@ function validateMedia(formData: FormData) {
     name,
     fileName,
     fileUrl: parsedUrl.toString(),
-    mediaType: mediaType as MediaType,
+    mediaType: "IMAGE" as const,
     mimeType: mimeType || null,
     altText: altText || null,
     folder: folder || null,
@@ -196,13 +185,7 @@ function formatFileSize(bytes: bigint | null) {
 }
 
 function MediaIcon({ type }: { type: string }) {
-  const icons: Record<string, string> = {
-    IMAGE: "▧",
-    VIDEO: "▷",
-    AUDIO: "♫",
-    DOCUMENT: "▤",
-    OTHER: "◇",
-  };
+  const icons: Record<string, string> = { IMAGE: "▧" };
 
   return <span className="media-icon">{icons[type] || "◇"}</span>;
 }
@@ -214,7 +197,6 @@ export default async function MediaLibrary({
     error?: string;
     success?: string;
     q?: string;
-    type?: string;
     folder?: string;
   }>;
 }) {
@@ -223,15 +205,10 @@ export default async function MediaLibrary({
   const params = await searchParams;
 
   const query = (params.q || "").trim().slice(0, 100);
-  const selectedType = MEDIA_TYPES.includes(
-    params.type as MediaType
-  )
-    ? params.type
-    : "";
-
   const selectedFolder = (params.folder || "").trim().slice(0, 100);
 
   const assets = await prisma.mediaAsset.findMany({
+    where: { mediaType: "IMAGE" },
     orderBy: { createdAt: "desc" },
     select: {
       id: true,
@@ -261,15 +238,7 @@ export default async function MediaLibrary({
     )
   ).sort((a, b) => a.localeCompare(b));
 
-  const imageCount = assets.filter(
-    (asset) => asset.mediaType === "IMAGE"
-  ).length;
-
-  const videoCount = assets.filter(
-    (asset) => asset.mediaType === "VIDEO"
-  ).length;
-
-  const otherCount = assets.length - imageCount - videoCount;
+  const imageCount = assets.length;
 
   const filteredAssets = assets.filter((asset) => {
     const matchesQuery =
@@ -278,24 +247,19 @@ export default async function MediaLibrary({
       asset.fileName.toLowerCase().includes(query.toLowerCase()) ||
       (asset.altText || "").toLowerCase().includes(query.toLowerCase());
 
-    const matchesType =
-      !selectedType || asset.mediaType === selectedType;
-
     const matchesFolder =
       !selectedFolder || asset.folder === selectedFolder;
 
-    return matchesQuery && matchesType && matchesFolder;
+    return matchesQuery && matchesFolder;
   });
 
-  const hasFilters = Boolean(
-    query || selectedType || selectedFolder
-  );
+  const hasFilters = Boolean(query || selectedFolder);
 
   return (
     <AdminShell
       activeGroup="information"
       title="Media Library"
-      description="Manage website images, videos, logos and media references."
+      description="Manage website images, logos and image references."
     >
       <main className="media-page">
         <section className="hero">
@@ -304,8 +268,8 @@ export default async function MediaLibrary({
               <span className="eyebrow">INFORMATION / MEDIA</span>
               <h1>Media Library</h1>
               <p>
-                আপনার Website-এর সব ছবি, ভিডিও, Logo এবং অন্যান্য
-                Media Asset একটি নির্দিষ্ট জায়গা থেকে পরিচালনা করুন।
+                আপনার Website-এর সব ছবি ও Logo একটি নির্দিষ্ট জায়গা
+                থেকে পরিচালনা করুন।
               </p>
             </div>
             <div className="hero-symbol">▧</div>
@@ -313,24 +277,9 @@ export default async function MediaLibrary({
 
           <div className="stats-grid">
             <div className="stat-card">
-              <span>Total Assets</span>
-              <strong>{assets.length}</strong>
-              <small>Library collection</small>
-            </div>
-            <div className="stat-card">
-              <span>Images</span>
+              <span>Total Images</span>
               <strong>{imageCount}</strong>
-              <small>Image assets</small>
-            </div>
-            <div className="stat-card">
-              <span>Videos</span>
-              <strong>{videoCount}</strong>
-              <small>Video assets</small>
-            </div>
-            <div className="stat-card">
-              <span>Others</span>
-              <strong>{otherCount}</strong>
-              <small>Audio and documents</small>
+              <small>Image assets in library</small>
             </div>
           </div>
         </section>
@@ -353,7 +302,7 @@ export default async function MediaLibrary({
               <span className="eyebrow">ADD TO LIBRARY</span>
               <h2>নতুন Media Asset</h2>
               <p>
-                আগে থেকে Storage বা Hosting-এ থাকা ফাইলের তথ্য যোগ করুন।
+                আগে থেকে Storage বা Hosting-এ থাকা Image-এর তথ্য যোগ করুন।
               </p>
             </div>
             <span className="section-icon">＋</span>
@@ -362,9 +311,8 @@ export default async function MediaLibrary({
           <div className="upload-info">
             <strong>File storage information</strong>
             <p>
-              এই ফর্মে ফাইলের URL ও তথ্য সংরক্ষিত হয়। সরাসরি
+              এই ফর্মে Image-এর URL ও তথ্য সংরক্ষিত হয়। সরাসরি
               ফাইল Upload এবং Storage integration এখনো যুক্ত করা হয়নি।
-              বড় Video ফাইল Database-এ রাখা হবে না।
             </p>
           </div>
 
@@ -398,17 +346,6 @@ export default async function MediaLibrary({
                 maxLength={2048}
                 placeholder="https://example.com/media/image.png"
               />
-            </label>
-
-            <label>
-              Media Type
-              <select name="mediaType" defaultValue="IMAGE">
-                <option value="IMAGE">Image</option>
-                <option value="VIDEO">Video</option>
-                <option value="AUDIO">Audio</option>
-                <option value="DOCUMENT">Document</option>
-                <option value="OTHER">Other</option>
-              </select>
             </label>
 
             <label>
@@ -470,18 +407,6 @@ export default async function MediaLibrary({
                 defaultValue={query}
                 placeholder="Search by name, file or alt text..."
               />
-            </label>
-
-            <label>
-              Media Type
-              <select name="type" defaultValue={selectedType}>
-                <option value="">All Types</option>
-                <option value="IMAGE">Images</option>
-                <option value="VIDEO">Videos</option>
-                <option value="AUDIO">Audio</option>
-                <option value="DOCUMENT">Documents</option>
-                <option value="OTHER">Others</option>
-              </select>
             </label>
 
             <label>
@@ -555,17 +480,15 @@ export default async function MediaLibrary({
                       <p>{asset.fileName}</p>
                     </div>
 
-                    {asset.mediaType === "IMAGE" && (
-                      <a
-                        className="preview-link"
-                        href={asset.fileUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`Open ${asset.name}`}
-                      >
-                        <span>View image</span>
-                      </a>
-                    )}
+                    <a
+                      className="preview-link"
+                      href={asset.fileUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`Open ${asset.name}`}
+                    >
+                      <span>View image</span>
+                    </a>
 
                     <div className="asset-meta">
                       <div>
@@ -644,20 +567,6 @@ export default async function MediaLibrary({
                             maxLength={2048}
                             defaultValue={asset.fileUrl}
                           />
-                        </label>
-
-                        <label>
-                          Media Type
-                          <select
-                            name="mediaType"
-                            defaultValue={asset.mediaType}
-                          >
-                            <option value="IMAGE">Image</option>
-                            <option value="VIDEO">Video</option>
-                            <option value="AUDIO">Audio</option>
-                            <option value="DOCUMENT">Document</option>
-                            <option value="OTHER">Other</option>
-                          </select>
                         </label>
 
                         <label>
@@ -783,7 +692,7 @@ export default async function MediaLibrary({
 
         .stats-grid {
           display: grid;
-          grid-template-columns: repeat(4, minmax(0, 1fr));
+          grid-template-columns: minmax(0, 1fr);
           gap: 10px;
           margin-top: 23px;
         }
@@ -964,7 +873,7 @@ export default async function MediaLibrary({
 
         .filter-form {
           display: grid;
-          grid-template-columns: 1.5fr 1fr 1fr auto;
+          grid-template-columns: 1.5fr 1fr auto;
           align-items: end;
           gap: 10px;
           padding: 14px;
@@ -1244,7 +1153,7 @@ export default async function MediaLibrary({
           }
 
           .stats-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+            grid-template-columns: minmax(0, 1fr);
             gap: 8px;
           }
 
