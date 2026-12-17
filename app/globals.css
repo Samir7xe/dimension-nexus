@@ -1711,3 +1711,22 @@ button { color: inherit; cursor: pointer; }
     grid-template-columns: 1fr;
   }
 }
+
+/* PREVENT HOMEPAGE FLASH BEFORE INTRO ANIMATION */
+
+html[data-intro-state="pending"] body {
+  overflow: hidden;
+}
+
+html[data-intro-state="pending"] body .site-shell {
+  visibility: hidden;
+}
+
+html[data-intro-state="pending"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 99998;
+  background: #020812;
+  pointer-events: none;
+}
