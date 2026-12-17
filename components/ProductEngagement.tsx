@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -475,7 +476,7 @@ export default function ProductEngagement({
         .engagement-section {
           width: 100%;
           margin-top: 36px;
-          color: #e8f5ff;
+          color: var(--text);
         }
 
         .engagement-heading {
@@ -483,7 +484,7 @@ export default function ProductEngagement({
         }
 
         .engagement-eyebrow {
-          color: #38d9ed;
+          color: var(--cyan);
           font-size: 11px;
           font-weight: 800;
           letter-spacing: 2px;
@@ -491,13 +492,14 @@ export default function ProductEngagement({
 
         .engagement-heading h2 {
           margin: 8px 0;
+          color: var(--text);
           font-size: clamp(23px, 4vw, 30px);
         }
 
         .engagement-heading p,
         .review-area > p,
         .engagement-form > p {
-          color: #9fb5c9;
+          color: var(--muted);
           line-height: 1.6;
         }
 
@@ -506,25 +508,26 @@ export default function ProductEngagement({
           align-items: center;
           gap: 18px;
           padding: 20px;
-          border: 1px solid #24465f;
+          border: 1px solid var(--line);
           border-radius: 15px;
-          background: #0b2035;
+          background: var(--panel);
         }
 
         .rating-number strong {
           display: block;
+          color: var(--text);
           font-size: 38px;
         }
 
         .rating-number span,
         .rating-stars,
         .review-card-stars {
-          color: #ffc857;
+          color: #d9a72e;
         }
 
         .engagement-summary p {
           margin: 5px 0 0;
-          color: #9fb5c9;
+          color: var(--muted);
         }
 
         .engagement-actions {
@@ -537,27 +540,39 @@ export default function ProductEngagement({
         .engagement-button {
           min-height: 44px;
           padding: 10px 17px;
-          border: 0;
+          border: 1px solid transparent;
           border-radius: 9px;
+          font: inherit;
           font-weight: 700;
           cursor: pointer;
+          transition: opacity .2s ease, transform .2s ease, border-color .2s ease;
+        }
+
+        .engagement-button:hover:not(:disabled) {
+          transform: translateY(-1px);
         }
 
         .engagement-button:disabled {
           cursor: not-allowed;
-          opacity: 0.6;
+          opacity: .6;
+        }
+
+        .engagement-button:focus-visible,
+        .rating-picker button:focus-visible {
+          outline: 2px solid var(--cyan);
+          outline-offset: 3px;
         }
 
         .share-button,
         .submit-button {
-          color: #041725;
-          background: #35d5e9;
+          color: #04131b;
+          background: var(--cyan);
         }
 
         .report-button {
-          color: #e8f5ff;
-          background: #18364f;
-          border: 1px solid #31536e;
+          color: var(--text);
+          background: var(--bg-soft);
+          border-color: var(--line);
         }
 
         .review-area,
@@ -569,6 +584,7 @@ export default function ProductEngagement({
         .reviews-list h3,
         .engagement-form h3 {
           margin-bottom: 8px;
+          color: var(--text);
           font-size: 20px;
         }
 
@@ -577,14 +593,14 @@ export default function ProductEngagement({
           gap: 10px;
           margin-top: 16px;
           padding: 20px;
-          border: 1px solid #24465f;
+          border: 1px solid var(--line);
           border-radius: 14px;
-          background: #0b2035;
+          background: var(--panel);
         }
 
         .engagement-form label {
           margin-top: 5px;
-          color: #c8d9e8;
+          color: var(--text);
           font-size: 13px;
           font-weight: 700;
         }
@@ -595,17 +611,23 @@ export default function ProductEngagement({
           width: 100%;
           min-width: 0;
           padding: 12px;
-          color: #e8f5ff;
-          border: 1px solid #31536e;
+          color: var(--text);
+          border: 1px solid var(--line);
           border-radius: 8px;
-          background: #07182a;
+          background: var(--bg-soft);
           font: inherit;
+        }
+
+        .engagement-form input::placeholder,
+        .engagement-form textarea::placeholder {
+          color: var(--muted);
+          opacity: .8;
         }
 
         .engagement-form input:focus,
         .engagement-form textarea:focus,
         .engagement-form select:focus {
-          outline: 2px solid #35d5e9;
+          outline: 2px solid var(--cyan);
           outline-offset: 1px;
         }
 
@@ -617,14 +639,14 @@ export default function ProductEngagement({
         .rating-picker button {
           padding: 2px;
           border: 0;
-          color: #526a7d;
+          color: var(--muted);
           background: transparent;
           font-size: 30px;
           cursor: pointer;
         }
 
         .rating-picker button.selected {
-          color: #ffc857;
+          color: #d9a72e;
         }
 
         .reviews-list {
@@ -634,9 +656,9 @@ export default function ProductEngagement({
 
         .review-card {
           padding: 17px;
-          border: 1px solid #24465f;
+          border: 1px solid var(--line);
           border-radius: 12px;
-          background: #0b2035;
+          background: var(--panel);
         }
 
         .review-card-top {
@@ -644,33 +666,35 @@ export default function ProductEngagement({
           flex-wrap: wrap;
           justify-content: space-between;
           gap: 8px;
+          color: var(--text);
         }
 
         .review-card h4 {
           margin: 12px 0 5px;
+          color: var(--text);
         }
 
         .review-card p {
-          color: #c0d1df;
+          color: var(--muted);
           line-height: 1.65;
           overflow-wrap: anywhere;
         }
 
         .review-card time {
-          color: #8199ad;
+          color: var(--muted);
           font-size: 12px;
         }
 
         .admin-reply {
           margin-top: 14px;
           padding: 12px;
-          border-left: 3px solid #35d5e9;
+          border-left: 3px solid var(--cyan);
           border-radius: 5px;
-          background: #102d43;
+          background: var(--bg-soft);
         }
 
         .admin-reply strong {
-          color: #35d5e9;
+          color: var(--cyan);
           font-size: 13px;
         }
 
@@ -680,25 +704,25 @@ export default function ProductEngagement({
 
         .review-empty {
           padding: 18px;
-          color: #9fb5c9;
-          border: 1px dashed #31536e;
+          color: var(--muted);
+          border: 1px dashed var(--line);
           border-radius: 10px;
         }
 
         .engagement-success {
           padding: 12px;
-          color: #9af0c1;
-          border: 1px solid #226c51;
+          color: var(--green);
+          border: 1px solid color-mix(in srgb, var(--green) 35%, transparent);
           border-radius: 8px;
-          background: #0c3028;
+          background: color-mix(in srgb, var(--green) 9%, var(--panel));
         }
 
         .engagement-error {
           padding: 12px;
-          color: #ffb4b4;
-          border: 1px solid #824343;
+          color: #d94848;
+          border: 1px solid color-mix(in srgb, #d94848 35%, transparent);
           border-radius: 8px;
-          background: #351c25;
+          background: color-mix(in srgb, #d94848 8%, var(--panel));
         }
 
         @media (max-width: 520px) {
@@ -714,8 +738,17 @@ export default function ProductEngagement({
             width: 100%;
           }
         }
+
+        @media (prefers-reduced-motion: reduce) {
+          .engagement-button {
+            transition: none;
+          }
+
+          .engagement-button:hover:not(:disabled) {
+            transform: none;
+          }
+        }
       `}</style>
     </section>
   );
-  }
-               
+}
