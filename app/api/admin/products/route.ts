@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import {
   Prisma,
@@ -21,6 +22,7 @@ const PUBLISH_STATUSES = ["draft", "published", "archived"] as const;
 const DOWNLOAD_MODES = ["APK", "PLAY_STORE", "COMING_SOON"] as const;
 const DESCRIPTION_FORMAT = "dimension-nexus-description-v1";
 const MAX_PRICE = "9999999999.99";
+const MAX_DESCRIPTION_LENGTH = 200_000;
 
 type ProductType = (typeof PRODUCT_TYPES)[number];
 type PublishStatus = (typeof PUBLISH_STATUSES)[number];
@@ -324,7 +326,7 @@ function parseProductInput(
   }
 
   if (
-    !validLength(description, 20000) ||
+    !validLength(description, MAX_DESCRIPTION_LENGTH) ||
     !validLength(shortDescription, 2000)
   ) {
     return { success: false, message: "Product description is too long." };
