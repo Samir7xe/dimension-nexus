@@ -155,6 +155,11 @@ export async function GET() {
                 slug: true,
                 type: true,
                 fashionAffiliateUrl: true,
+
+                sellingPrice: true,
+                originalPrice: true,
+                currency: true,
+
                 logo: {
                   select: {
                     fileUrl: true,
@@ -246,6 +251,19 @@ export async function GET() {
               slug: product.slug,
               type: product.type,
               shopUrl: product.fashionAffiliateUrl || null,
+
+              sellingPrice:
+                product.sellingPrice === null
+                  ? null
+                  : Number(product.sellingPrice),
+
+              originalPrice:
+                product.originalPrice === null
+                  ? null
+                  : Number(product.originalPrice),
+
+              currency: product.currency || "INR",
+
               image: logoUrl,
               imageAlt: product.logo?.altText || product.name,
               gallery: gallery.filter(
