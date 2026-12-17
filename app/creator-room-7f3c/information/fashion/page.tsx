@@ -12,11 +12,6 @@ type FashionProduct = {
   originalPrice: string | number | null;
   currency: string;
   discountPercent: number | null;
-  seller?: {
-    businessName: string;
-    status: string;
-    isActive: boolean;
-  } | null;
 };
 
 type CollectionProduct = {
@@ -711,9 +706,6 @@ export default function FashionManagementPage() {
                         </strong>
                         <ProductPrice product={product} />
                       </span>
-                      <small style={{ color: "#94a3b8", textAlign: "right" }}>
-                        {product.seller?.businessName || "Admin Product"}
-                      </small>
                     </label>
                   ))}
                 </div>
