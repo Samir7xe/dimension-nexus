@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import SiteHeader from "@/components/SiteHeader";
+import { useLanguage, type SiteLanguage } from "@/components/LanguageProvider";
 
 type FashionProduct = {
   id: string;
@@ -38,6 +39,121 @@ type ApiResponse = {
   message?: string;
   collections?: FashionCollection[];
   products?: FashionProduct[];
+};
+
+const COLLECTION_TRANSLATIONS: Record<SiteLanguage, Record<string, string>> = {
+  EN: {
+    eyebrow: "DIMENSION NEXUS / FASHION",
+    loadingTitle: "Loading Collection...",
+    notFound: "Collection Not Found",
+    products: "PRODUCTS",
+    loadingProducts: "Loading Fashion products...",
+    loadMessage: "Please check your connection and try again.",
+    retry: "Try Again",
+    unavailable: "This collection was not found or is not currently public.",
+    back: "Back to Fashion",
+    noProducts: "There are no products in this collection yet.",
+    view: "View",
+    shop: "Go to Shop",
+    linkUnavailable: "Link Unavailable",
+    footer: "Innovating Beyond Dimensions.",
+  },
+  "বাংলা": {
+    eyebrow: "ডাইমেনশন নেক্সাস / ফ্যাশন",
+    loadingTitle: "কালেকশন লোড হচ্ছে...",
+    notFound: "কালেকশন পাওয়া যায়নি",
+    products: "টি পণ্য",
+    loadingProducts: "ফ্যাশন পণ্য লোড হচ্ছে...",
+    loadMessage: "ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।",
+    retry: "আবার চেষ্টা করুন",
+    unavailable: "এই কালেকশনটি পাওয়া যায়নি অথবা বর্তমানে Public নয়।",
+    back: "ফ্যাশনে ফিরে যান",
+    noProducts: "এই কালেকশনে এখনও কোনো পণ্য নেই।",
+    view: "দেখুন",
+    shop: "শপে যান",
+    linkUnavailable: "লিংক পাওয়া যায়নি",
+    footer: "মাত্রার সীমানা পেরিয়ে উদ্ভাবন।",
+  },
+  "हिन्दी": {
+    eyebrow: "डायमेंशन नेक्सस / फैशन",
+    loadingTitle: "कलेक्शन लोड हो रहा है...",
+    notFound: "कलेक्शन नहीं मिला",
+    products: "उत्पाद",
+    loadingProducts: "फैशन उत्पाद लोड हो रहे हैं...",
+    loadMessage: "अपना कनेक्शन जांचें और फिर कोशिश करें।",
+    retry: "फिर कोशिश करें",
+    unavailable: "यह कलेक्शन नहीं मिला या अभी सार्वजनिक नहीं है।",
+    back: "फैशन पर वापस जाएं",
+    noProducts: "इस कलेक्शन में अभी कोई उत्पाद नहीं है।",
+    view: "देखें",
+    shop: "शॉप पर जाएं",
+    linkUnavailable: "लिंक उपलब्ध नहीं",
+    footer: "आयामों से आगे नवाचार।",
+  },
+  ES: {
+    eyebrow: "DIMENSION NEXUS / MODA",
+    loadingTitle: "Cargando colección...",
+    notFound: "Colección no encontrada",
+    products: "PRODUCTOS",
+    loadingProducts: "Cargando productos de moda...",
+    loadMessage: "Comprueba tu conexión e inténtalo de nuevo.",
+    retry: "Reintentar",
+    unavailable: "La colección no existe o no está disponible públicamente.",
+    back: "Volver a Moda",
+    noProducts: "Esta colección aún no tiene productos.",
+    view: "Ver",
+    shop: "Ir a la tienda",
+    linkUnavailable: "Enlace no disponible",
+    footer: "Innovando más allá de las dimensiones.",
+  },
+  FR: {
+    eyebrow: "DIMENSION NEXUS / MODE",
+    loadingTitle: "Chargement de la collection...",
+    notFound: "Collection introuvable",
+    products: "PRODUITS",
+    loadingProducts: "Chargement des produits...",
+    loadMessage: "Vérifiez votre connexion et réessayez.",
+    retry: "Réessayer",
+    unavailable: "Cette collection est introuvable ou n'est pas publique actuellement.",
+    back: "Retour à la mode",
+    noProducts: "Cette collection ne contient pas encore de produits.",
+    view: "Voir",
+    shop: "Voir la boutique",
+    linkUnavailable: "Lien indisponible",
+    footer: "Innover au-delà des dimensions.",
+  },
+  AR: {
+    eyebrow: "دايمنشن نيكسس / الأزياء",
+    loadingTitle: "جارٍ تحميل المجموعة...",
+    notFound: "المجموعة غير موجودة",
+    products: "منتجات",
+    loadingProducts: "جارٍ تحميل منتجات الأزياء...",
+    loadMessage: "يرجى التحقق من الاتصال والمحاولة مرة أخرى.",
+    retry: "حاول مرة أخرى",
+    unavailable: "المجموعة غير موجودة أو ليست متاحة للعامة حاليًا.",
+    back: "العودة إلى الأزياء",
+    noProducts: "لا توجد منتجات في هذه المجموعة بعد.",
+    view: "عرض",
+    shop: "انتقل إلى المتجر",
+    linkUnavailable: "الرابط غير متاح",
+    footer: "الابتكار بلا حدود.",
+  },
+  "中文": {
+    eyebrow: "DIMENSION NEXUS / 时尚",
+    loadingTitle: "正在加载系列...",
+    notFound: "未找到系列",
+    products: "件商品",
+    loadingProducts: "正在加载时尚商品...",
+    loadMessage: "请检查网络连接后重试。",
+    retry: "重试",
+    unavailable: "未找到此系列，或此系列目前未公开。",
+    back: "返回时尚页面",
+    noProducts: "此系列目前还没有商品。",
+    view: "查看",
+    shop: "前往商店",
+    linkUnavailable: "链接不可用",
+    footer: "创新超越维度。",
+  },
 };
 
 function formatPrice(
@@ -82,6 +198,9 @@ function trackFashionShopClick(slug: string) {
 }
 
 export default function FashionCollectionListingPage() {
+  const { language } = useLanguage();
+  const t = COLLECTION_TRANSLATIONS[language];
+
   const params = useParams<{ slug: string }>();
   const slug = params.slug;
 
@@ -106,13 +225,11 @@ export default function FashionCollectionListingPage() {
       const data: ApiResponse = await response.json();
 
       if (!response.ok || !data.success) {
-        throw new Error(
-          data.message || "Fashion Collection load করা যায়নি।"
-        );
+        throw new Error(t.loadMessage);
       }
 
       if (!Array.isArray(data.collections)) {
-        throw new Error("Invalid Fashion Collection response.");
+        throw new Error(t.loadMessage);
       }
 
       const found = data.collections.find(
@@ -120,77 +237,17 @@ export default function FashionCollectionListingPage() {
       );
 
       setCollection(found || null);
-    } catch (err) {
+    } catch {
       setCollection(null);
-      setError(
-        err instanceof Error
-          ? err.message
-          : "একটি সমস্যা হয়েছে।"
-      );
+      setError(t.loadMessage);
     } finally {
       setLoading(false);
     }
-  }, [slug]);
+  }, [slug, t.loadMessage]);
 
   useEffect(() => {
-    let cancelled = false;
-
-    async function load() {
-      if (!slug) {
-        setLoading(false);
-        return;
-      }
-
-      setLoading(true);
-      setError("");
-
-      try {
-        const response = await fetch("/api/fashion/collections", {
-          method: "GET",
-          cache: "no-store",
-        });
-
-        const data: ApiResponse = await response.json();
-
-        if (!response.ok || !data.success) {
-          throw new Error(
-            data.message || "Fashion Collection load করা যায়নি।"
-          );
-        }
-
-        if (!Array.isArray(data.collections)) {
-          throw new Error("Invalid Fashion Collection response.");
-        }
-
-        const found = data.collections.find(
-          (item) => item.slug === slug
-        );
-
-        if (!cancelled) {
-          setCollection(found || null);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setCollection(null);
-          setError(
-            err instanceof Error
-              ? err.message
-              : "একটি সমস্যা হয়েছে।"
-          );
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    }
-
-    void load();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [slug]);
+    void loadCollection();
+  }, [loadCollection]);
 
   return (
     <main className="fashion-collection-page">
@@ -200,11 +257,11 @@ export default function FashionCollectionListingPage() {
 
       <section className="collection-heading">
         <span className="eyebrow">
-          DIMENSION NEXUS / FASHION
+          {t.eyebrow}
         </span>
 
         {loading ? (
-          <h1>Loading Collection...</h1>
+          <h1>{t.loadingTitle}</h1>
         ) : collection ? (
           <>
             <h1>{collection.name}</h1>
@@ -214,18 +271,18 @@ export default function FashionCollectionListingPage() {
             )}
 
             <span className="product-count">
-              {collection.products.length} PRODUCTS
+              {collection.products.length} {t.products}
             </span>
           </>
         ) : (
-          <h1>Collection Not Found</h1>
+          <h1>{t.notFound}</h1>
         )}
       </section>
 
       <section className="collection-content">
         {loading ? (
           <div className="message">
-            Loading Fashion products...
+            {t.loadingProducts}
           </div>
         ) : error ? (
           <div className="message error" role="alert">
@@ -236,20 +293,20 @@ export default function FashionCollectionListingPage() {
               className="retry-button"
               onClick={() => void loadCollection()}
             >
-              Try Again
+              {t.retry}
             </button>
           </div>
         ) : !collection ? (
           <div className="message">
-            এই Collection পাওয়া যায়নি অথবা এটি বর্তমানে Public নয়।
+            {t.unavailable}
 
             <Link href="/fashion">
-              Back to Fashion
+              {t.back}
             </Link>
           </div>
         ) : collection.products.length === 0 ? (
           <div className="message">
-            এই Collection-এ এখনো কোনো Product নেই।
+            {t.noProducts}
           </div>
         ) : (
           <div className="product-grid">
@@ -282,7 +339,7 @@ export default function FashionCollectionListingPage() {
                   <Link
                     href={`/products/${encodeURIComponent(product.slug)}`}
                     className="product-card-link"
-                    aria-label={`View ${product.name}`}
+                    aria-label={`${t.view} ${product.name}`}
                   >
                     <div className="product-image">
                       {product.image ? (
@@ -328,11 +385,11 @@ export default function FashionCollectionListingPage() {
                         trackFashionShopClick(product.slug);
                       }}
                     >
-                      Go to Shop <span>↗</span>
+                      {t.shop} <span>↗</span>
                     </a>
                   ) : (
                     <span className="shop-button disabled">
-                      Link Unavailable
+                      {t.linkUnavailable}
                     </span>
                   )}
                 </article>
@@ -345,7 +402,7 @@ export default function FashionCollectionListingPage() {
       <footer className="collection-footer">
         <Link href="/">DIMENSION NEXUS</Link>
 
-        <span>Innovating Beyond Dimensions.</span>
+        <span>{t.footer}</span>
       </footer>
 
       <style jsx>{`
