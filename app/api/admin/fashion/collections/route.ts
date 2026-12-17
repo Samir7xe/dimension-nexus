@@ -13,9 +13,7 @@ const MAX_PRODUCTS = 100;
 function json(data: Record<string, unknown>, status = 200) {
   return NextResponse.json(data, {
     status,
-    headers: {
-      "Cache-Control": "no-store, max-age=0",
-    },
+    headers: { "Cache-Control": "no-store, max-age=0" },
   });
 }
 
@@ -42,7 +40,7 @@ function validOrder(value: unknown): value is number {
   );
 }
 
-function parseProductIds(value: unknown): string[] | null {
+function parseIds(value: unknown): string[] | null {
   if (!Array.isArray(value) || value.length > MAX_PRODUCTS) {
     return null;
   }
@@ -60,20 +58,14 @@ function parseProductIds(value: unknown): string[] | null {
 
   const ids = value.map((item) => item.trim());
 
-  if (new Set(ids).size !== ids.length) {
-    return null;
-  }
-
-  return ids;
+  return new Set(ids).size === ids.length ? ids : null;
 }
 
 function getDiscountPercent(
   sellingPrice: unknown,
   originalPrice: unknown
 ): number | null {
-  if (sellingPrice == null || originalPrice == null) {
-    return null;
-  }
+  if (sellingPrice == null || originalPrice == null) return null;
 
   const selling = Number(sellingPrice);
   const original = Number(originalPrice);
@@ -92,23 +84,8 @@ function getDiscountPercent(
 }
 
 async function requireAdmin() {
-  const session = await getAdminSession();
-  return session !== null;
+  return (await getAdminSession()) !== null;
 }
-
-const PUBLIC_SELLER_FILTER = {
-  OR: [
-    { sellerId: null },
-    {
-      seller: {
-        is: {
-          status: "APPROVED" as const,
-          isActive: true,
-        },
-      },
-    },
-  ],
-};
 
 const FASHION_PRODUCT_FILTER = {
   publishStatus: "published" as const,
@@ -119,22 +96,17 @@ const FASHION_PRODUCT_FILTER = {
       isVisible: true,
     },
   },
-  ...PUBLIC_SELLER_FILTER,
 };
 
 async function validateFashionProducts(productIds: string[]) {
-  if (productIds.length === 0) {
-    return null;
-  }
+  if (productIds.length === 0) return null;
 
   const products = await prisma.product.findMany({
     where: {
       id: { in: productIds },
       ...FASHION_PRODUCT_FILTER,
     },
-    select: {
-      id: true,
-    },
+    select: { id: true },
   });
 
   if (products.length !== productIds.length) {
@@ -152,21 +124,13 @@ function parseCollectionInput(body: Record<string, unknown>) {
   const slug = text(body.slug, 120).toLowerCase();
   const description = text(body.description, MAX_DESCRIPTION);
   const displayOrder = body.displayOrder ?? 0;
-  const isActive =
-    body.isActive === undefined ? true : body.isActive;
+  const isActive = body.isActive === undefined ? true : body.isActive;
 
-  if (!name) {
-    return { error: "Collection name is required." };
-  }
-
-  if (!validSlug(slug)) {
-    return { error: "Enter a valid collection slug." };
-  }
-
+  if (!name) return { error: "Collection name is required." };
+  if (!validSlug(slug)) return { error: "Enter a valid collection slug." };
   if (!validOrder(displayOrder)) {
     return { error: "Invalid collection display order." };
   }
-
   if (typeof isActive !== "boolean") {
     return { error: "Invalid collection active status." };
   }
@@ -174,7 +138,7 @@ function parseCollectionInput(body: Record<string, unknown>) {
   let productIds: string[] | undefined;
 
   if (body.productIds !== undefined) {
-    const parsed = parseProductIds(body.productIds);
+    const parsed = parseIds(body.productIds);
 
     if (!parsed) {
       return {
@@ -202,11 +166,7 @@ async function readJsonBody(request: NextRequest) {
   try {
     const body: unknown = await request.json();
 
-    if (
-      !body ||
-      typeof body !== "object" ||
-      Array.isArray(body)
-    ) {
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
       return null;
     }
 
@@ -216,50 +176,37 @@ async function readJsonBody(request: NextRequest) {
   }
 }
 
+const collectionProductsInclude = {
+  products: {
+    include: {
+      product: {
+        include: {
+          logo: true,
+          mediaItems: {
+            include: { media: true },
+            orderBy: { displayOrder: "asc" as const },
+          },
+        },
+      },
+    },
+    orderBy: [
+      { displayOrder: "asc" as const },
+      { createdAt: "asc" as const },
+    ],
+  },
+};
+
 async function getCollectionWithProducts(id: string) {
   return prisma.fashionCollection.findUnique({
     where: { id },
-    include: {
-      products: {
-        include: {
-          product: {
-            include: {
-              logo: true,
-              mediaItems: {
-                include: {
-                  media: true,
-                },
-                orderBy: {
-                  displayOrder: "asc",
-                },
-              },
-              seller: {
-                select: {
-                  id: true,
-                  businessName: true,
-                  status: true,
-                  isActive: true,
-                },
-              },
-            },
-          },
-        },
-        orderBy: [
-          { displayOrder: "asc" },
-          { createdAt: "asc" },
-        ],
-      },
-    },
+    include: collectionProductsInclude,
   });
 }
 
 export async function GET() {
   if (!(await requireAdmin())) {
     return json(
-      {
-        success: false,
-        message: "Admin authentication required.",
-      },
+      { success: false, message: "Admin authentication required." },
       401
     );
   }
@@ -267,37 +214,7 @@ export async function GET() {
   try {
     const [collections, fashionProducts] = await Promise.all([
       prisma.fashionCollection.findMany({
-        include: {
-          products: {
-            include: {
-              product: {
-                include: {
-                  logo: true,
-                  mediaItems: {
-                    include: {
-                      media: true,
-                    },
-                    orderBy: {
-                      displayOrder: "asc",
-                    },
-                  },
-                  seller: {
-                    select: {
-                      id: true,
-                      businessName: true,
-                      status: true,
-                      isActive: true,
-                    },
-                  },
-                },
-              },
-            },
-            orderBy: [
-              { displayOrder: "asc" },
-              { createdAt: "asc" },
-            ],
-          },
-        },
+        include: collectionProductsInclude,
         orderBy: [
           { displayOrder: "asc" },
           { createdAt: "asc" },
@@ -312,12 +229,9 @@ export async function GET() {
           slug: true,
           websiteUrl: true,
           accessUrl: true,
-
-          // Current product pricing
           sellingPrice: true,
           originalPrice: true,
           currency: true,
-
           logo: {
             select: {
               fileUrl: true,
@@ -334,17 +248,8 @@ export async function GET() {
                 },
               },
             },
-            orderBy: {
-              displayOrder: "asc",
-            },
+            orderBy: { displayOrder: "asc" },
             take: 5,
-          },
-          seller: {
-            select: {
-              businessName: true,
-              status: true,
-              isActive: true,
-            },
           },
         },
         orderBy: [
@@ -384,10 +289,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   if (!(await requireAdmin())) {
     return json(
-      {
-        success: false,
-        message: "Admin authentication required.",
-      },
+      { success: false, message: "Admin authentication required." },
       401
     );
   }
@@ -396,10 +298,7 @@ export async function POST(request: NextRequest) {
 
   if (!body) {
     return json(
-      {
-        success: false,
-        message: "Invalid JSON or collection data.",
-      },
+      { success: false, message: "Invalid JSON or collection data." },
       400
     );
   }
@@ -407,38 +306,24 @@ export async function POST(request: NextRequest) {
   const parsed = parseCollectionInput(body);
 
   if ("error" in parsed) {
-    return json(
-      {
-        success: false,
-        message: parsed.error,
-      },
-      400
-    );
+    return json({ success: false, message: parsed.error }, 400);
   }
 
-  const data = parsed.data;
-
   try {
-    const productIds = data.productIds ?? [];
+    const productIds = parsed.data.productIds ?? [];
     const productError = await validateFashionProducts(productIds);
 
     if (productError) {
-      return json(
-        {
-          success: false,
-          message: productError,
-        },
-        400
-      );
+      return json({ success: false, message: productError }, 400);
     }
 
     const collection = await prisma.fashionCollection.create({
       data: {
-        name: data.name,
-        slug: data.slug,
-        description: data.description || null,
-        displayOrder: data.displayOrder,
-        isActive: data.isActive,
+        name: parsed.data.name,
+        slug: parsed.data.slug,
+        description: parsed.data.description || null,
+        displayOrder: parsed.data.displayOrder,
+        isActive: parsed.data.isActive,
         products: {
           create: productIds.map((productId, index) => ({
             productId,
@@ -446,28 +331,7 @@ export async function POST(request: NextRequest) {
           })),
         },
       },
-      include: {
-        products: {
-          include: {
-            product: {
-              include: {
-                logo: true,
-                mediaItems: {
-                  include: {
-                    media: true,
-                  },
-                  orderBy: {
-                    displayOrder: "asc",
-                  },
-                },
-              },
-            },
-          },
-          orderBy: {
-            displayOrder: "asc",
-          },
-        },
-      },
+      include: collectionProductsInclude,
     });
 
     return json(
@@ -484,8 +348,7 @@ export async function POST(request: NextRequest) {
     return json(
       {
         success: false,
-        message:
-          "Could not create collection. The slug may already exist.",
+        message: "Could not create collection. The slug may already exist.",
       },
       409
     );
@@ -495,10 +358,7 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   if (!(await requireAdmin())) {
     return json(
-      {
-        success: false,
-        message: "Admin authentication required.",
-      },
+      { success: false, message: "Admin authentication required." },
       401
     );
   }
@@ -507,10 +367,7 @@ export async function PATCH(request: NextRequest) {
 
   if (!record) {
     return json(
-      {
-        success: false,
-        message: "Invalid JSON or request data.",
-      },
+      { success: false, message: "Invalid JSON or request data." },
       400
     );
   }
@@ -518,33 +375,21 @@ export async function PATCH(request: NextRequest) {
   const action = text(record.action, 40);
 
   try {
-    // Reorder all collections.
     if (action === "reorder-collections") {
-      const collectionIds = parseProductIds(record.collectionIds);
+      const collectionIds = parseIds(record.collectionIds);
 
       if (!collectionIds) {
-        return json(
-          {
-            success: false,
-            message: "Invalid collection order.",
-          },
-          400
-        );
+        return json({ success: false, message: "Invalid collection order." }, 400);
       }
 
       const existing = await prisma.fashionCollection.findMany({
-        where: {
-          id: { in: collectionIds },
-        },
+        where: { id: { in: collectionIds } },
         select: { id: true },
       });
 
       if (existing.length !== collectionIds.length) {
         return json(
-          {
-            success: false,
-            message: "One or more collections were not found.",
-          },
+          { success: false, message: "One or more collections were not found." },
           404
         );
       }
@@ -567,13 +412,7 @@ export async function PATCH(request: NextRequest) {
     const id = text(record.id, 100);
 
     if (!id) {
-      return json(
-        {
-          success: false,
-          message: "Collection ID is required.",
-        },
-        400
-      );
+      return json({ success: false, message: "Collection ID is required." }, 400);
     }
 
     const existing = await prisma.fashionCollection.findUnique({
@@ -582,32 +421,20 @@ export async function PATCH(request: NextRequest) {
     });
 
     if (!existing) {
-      return json(
-        {
-          success: false,
-          message: "Collection not found.",
-        },
-        404
-      );
+      return json({ success: false, message: "Collection not found." }, 404);
     }
 
-    // Activate or deactivate a collection.
     if (action === "toggle-active") {
       if (typeof record.isActive !== "boolean") {
         return json(
-          {
-            success: false,
-            message: "A valid active status is required.",
-          },
+          { success: false, message: "A valid active status is required." },
           400
         );
       }
 
       const collection = await prisma.fashionCollection.update({
         where: { id },
-        data: {
-          isActive: record.isActive,
-        },
+        data: { isActive: record.isActive },
       });
 
       return json({
@@ -619,29 +446,19 @@ export async function PATCH(request: NextRequest) {
       });
     }
 
-    // Reorder products already assigned to a collection.
     if (action === "reorder-products") {
-      const productIds = parseProductIds(record.productIds);
+      const productIds = parseIds(record.productIds);
 
       if (!productIds) {
-        return json(
-          {
-            success: false,
-            message: "Invalid product order.",
-          },
-          400
-        );
+        return json({ success: false, message: "Invalid product order." }, 400);
       }
 
-      const currentItems =
-        await prisma.fashionCollectionProduct.findMany({
-          where: { collectionId: id },
-          select: { productId: true },
-        });
+      const currentItems = await prisma.fashionCollectionProduct.findMany({
+        where: { collectionId: id },
+        select: { productId: true },
+      });
 
-      const currentIds = new Set(
-        currentItems.map((item) => item.productId)
-      );
+      const currentIds = new Set(currentItems.map((item) => item.productId));
 
       if (
         productIds.length !== currentIds.size ||
@@ -666,9 +483,7 @@ export async function PATCH(request: NextRequest) {
                 productId,
               },
             },
-            data: {
-              displayOrder: index,
-            },
+            data: { displayOrder: index },
           })
         )
       );
@@ -679,9 +494,8 @@ export async function PATCH(request: NextRequest) {
       });
     }
 
-    // Assign or remove products without requiring collection fields.
     if (action === "assign-products") {
-      const productIds = parseProductIds(record.productIds);
+      const productIds = parseIds(record.productIds);
 
       if (!productIds) {
         return json(
@@ -697,13 +511,7 @@ export async function PATCH(request: NextRequest) {
       const productError = await validateFashionProducts(productIds);
 
       if (productError) {
-        return json(
-          {
-            success: false,
-            message: productError,
-          },
-          400
-        );
+        return json({ success: false, message: productError }, 400);
       }
 
       const collection = await prisma.$transaction(async (tx) => {
@@ -723,37 +531,7 @@ export async function PATCH(request: NextRequest) {
 
         return tx.fashionCollection.findUnique({
           where: { id },
-          include: {
-            products: {
-              include: {
-                product: {
-                  include: {
-                    logo: true,
-                    mediaItems: {
-                      include: {
-                        media: true,
-                      },
-                      orderBy: {
-                        displayOrder: "asc",
-                      },
-                    },
-                    seller: {
-                      select: {
-                        id: true,
-                        businessName: true,
-                        status: true,
-                        isActive: true,
-                      },
-                    },
-                  },
-                },
-              },
-              orderBy: [
-                { displayOrder: "asc" },
-                { createdAt: "asc" },
-              ],
-            },
-          },
+          include: collectionProductsInclude,
         });
       });
 
@@ -764,18 +542,11 @@ export async function PATCH(request: NextRequest) {
       });
     }
 
-    // Update collection information and optionally its product list.
     if (action === "update") {
       const parsed = parseCollectionInput(record);
 
       if ("error" in parsed) {
-        return json(
-          {
-            success: false,
-            message: parsed.error,
-          },
-          400
-        );
+        return json({ success: false, message: parsed.error }, 400);
       }
 
       const data = parsed.data;
@@ -785,13 +556,7 @@ export async function PATCH(request: NextRequest) {
         const productError = await validateFashionProducts(productIds);
 
         if (productError) {
-          return json(
-            {
-              success: false,
-              message: productError,
-            },
-            400
-          );
+          return json({ success: false, message: productError }, 400);
         }
       }
 
@@ -823,7 +588,10 @@ export async function PATCH(request: NextRequest) {
           }
         }
 
-        return getCollectionWithProducts(id);
+        return tx.fashionCollection.findUnique({
+          where: { id },
+          include: collectionProductsInclude,
+        });
       });
 
       return json({
@@ -834,10 +602,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     return json(
-      {
-        success: false,
-        message: "Unsupported collection action.",
-      },
+      { success: false, message: "Unsupported collection action." },
       400
     );
   } catch (error) {
@@ -846,8 +611,7 @@ export async function PATCH(request: NextRequest) {
     return json(
       {
         success: false,
-        message:
-          "Could not update the collection. Check the submitted data.",
+        message: "Could not update the collection. Check the submitted data.",
       },
       500
     );
@@ -857,10 +621,7 @@ export async function PATCH(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   if (!(await requireAdmin())) {
     return json(
-      {
-        success: false,
-        message: "Admin authentication required.",
-      },
+      { success: false, message: "Admin authentication required." },
       401
     );
   }
@@ -869,10 +630,7 @@ export async function DELETE(request: NextRequest) {
 
   if (!body) {
     return json(
-      {
-        success: false,
-        message: "Invalid JSON or request data.",
-      },
+      { success: false, message: "Invalid JSON or request data." },
       400
     );
   }
@@ -880,13 +638,7 @@ export async function DELETE(request: NextRequest) {
   const id = text(body.id, 100);
 
   if (!id) {
-    return json(
-      {
-        success: false,
-        message: "Collection ID is required.",
-      },
-      400
-    );
+    return json({ success: false, message: "Collection ID is required." }, 400);
   }
 
   try {
@@ -895,13 +647,7 @@ export async function DELETE(request: NextRequest) {
     });
 
     if (result.count === 0) {
-      return json(
-        {
-          success: false,
-          message: "Collection not found.",
-        },
-        404
-      );
+      return json({ success: false, message: "Collection not found." }, 404);
     }
 
     return json({
@@ -912,10 +658,7 @@ export async function DELETE(request: NextRequest) {
     console.error("Fashion collection DELETE failed:", error);
 
     return json(
-      {
-        success: false,
-        message: "Could not delete the collection.",
-      },
+      { success: false, message: "Could not delete the collection." },
       500
     );
   }
