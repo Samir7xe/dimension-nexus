@@ -109,170 +109,192 @@ const PUBLIC_PRODUCT_FILTER: Prisma.ProductWhereInput = {
   },
 };
 
-export async function GET() {
-  try {
-    const collections = await prisma.fashionCollection.findMany({
-      where: {
-        isActive: true,
-        products: {
-          some: {
-            product: {
-              is: PUBLIC_PRODUCT_FILTER,
-            },
-          },
+const PUBLIC_PRODUCT_SELECT = {
+  id: true,
+  name: true,
+  slug: true,
+  type: true,
+  fashionAffiliateUrl: true,
+  sellingPrice: true,
+  originalPrice: true,
+  currency: true,
+  logo: {
+    select: {
+      fileUrl: true,
+      storageKey: true,
+      folder: true,
+      altText: true,
+    },
+  },
+  mediaItems: {
+    orderBy: {
+      displayOrder: "asc",
+    },
+    take: 5,
+    select: {
+      media: {
+        select: {
+          fileUrl: true,
+          storageKey: true,
+          folder: true,
+          altText: true,
         },
       },
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        description: true,
-        displayOrder: true,
-        products: {
-          where: {
-            product: {
-              is: PUBLIC_PRODUCT_FILTER,
-            },
-          },
-          select: {
-            id: true,
-            displayOrder: true,
-            product: {
-              select: {
-                id: true,
-                name: true,
-                slug: true,
-                type: true,
-                fashionAffiliateUrl: true,
+    },
+  },
+  fashionColorImages: {
+    orderBy: [
+      { displayOrder: "asc" },
+      { createdAt: "asc" },
+    ],
+    select: {
+      id: true,
+      colorName: true,
+      displayOrder: true,
+      media: {
+        select: {
+          fileUrl: true,
+          storageKey: true,
+          folder: true,
+          altText: true,
+        },
+      },
+    },
+  },
+} satisfies Prisma.ProductSelect;
 
-                sellingPrice: true,
-                originalPrice: true,
-                currency: true,
+type PublicFashionProduct = Prisma.ProductGetPayload<{
+  select: typeof PUBLIC_PRODUCT_SELECT;
+}>;
 
-                logo: {
-                  select: {
-                    fileUrl: true,
-                    storageKey: true,
-                    folder: true,
-                    altText: true,
-                  },
-                },
-                mediaItems: {
-                  orderBy: {
-                    displayOrder: "asc",
-                  },
-                  take: 5,
-                  select: {
-                    media: {
-                      select: {
-                        fileUrl: true,
-                        storageKey: true,
-                        folder: true,
-                        altText: true,
-                      },
-                    },
-                  },
-                },
-                fashionColorImages: {
-                  orderBy: [
-                    { displayOrder: "asc" },
-                    { createdAt: "asc" },
-                  ],
-                  select: {
-                    id: true,
-                    colorName: true,
-                    displayOrder: true,
-                    media: {
-                      select: {
-                        fileUrl: true,
-                        storageKey: true,
-                        folder: true,
-                        altText: true,
-                      },
-                    },
-                  },
-                },
+async function serializeProduct(
+  product: PublicFashionProduct,
+  displayOrder: number
+) {
+  const logoUrl = await getImageUrl(product.logo);
+
+  const gallery = await Promise.all(
+    product.mediaItems.map(async (mediaItem) => ({
+      fileUrl: await getImageUrl(mediaItem.media),
+      altText: mediaItem.media.altText,
+    }))
+  );
+
+  const colorGallery = await Promise.all(
+    product.fashionColorImages.map(async (colorImage) => ({
+      id: colorImage.id,
+      colorName: colorImage.colorName,
+      displayOrder: colorImage.displayOrder,
+      fileUrl: await getImageUrl(colorImage.media),
+      altText:
+        colorImage.media.altText ||
+        `${product.name} - ${colorImage.colorName}`,
+    }))
+  );
+
+  return {
+    id: product.id,
+    name: product.name,
+    slug: product.slug,
+    type: product.type,
+    shopUrl: product.fashionAffiliateUrl || null,
+
+    sellingPrice:
+      product.sellingPrice === null
+        ? null
+        : Number(product.sellingPrice),
+
+    originalPrice:
+      product.originalPrice === null
+        ? null
+        : Number(product.originalPrice),
+
+    currency: product.currency || "INR",
+
+    image: logoUrl,
+    imageAlt: product.logo?.altText || product.name,
+
+    gallery: gallery.filter(
+      (item): item is {
+        fileUrl: string;
+        altText: string | null;
+      } => item.fileUrl !== null
+    ),
+
+    colorGallery: colorGallery.filter(
+      (item): item is {
+        id: string;
+        colorName: string;
+        displayOrder: number;
+        fileUrl: string;
+        altText: string;
+      } => item.fileUrl !== null
+    ),
+
+    displayOrder,
+  };
+}
+
+export async function GET() {
+  try {
+    const [collections, allProducts] = await Promise.all([
+      prisma.fashionCollection.findMany({
+        where: {
+          isActive: true,
+          products: {
+            some: {
+              product: {
+                is: PUBLIC_PRODUCT_FILTER,
               },
             },
           },
-          orderBy: [
-            { displayOrder: "asc" },
-            { createdAt: "asc" },
-          ],
         },
-      },
-      orderBy: [
-        { displayOrder: "asc" },
-        { createdAt: "asc" },
-      ],
-    });
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          description: true,
+          displayOrder: true,
+          products: {
+            where: {
+              product: {
+                is: PUBLIC_PRODUCT_FILTER,
+              },
+            },
+            select: {
+              displayOrder: true,
+              product: {
+                select: PUBLIC_PRODUCT_SELECT,
+              },
+            },
+            orderBy: [
+              { displayOrder: "asc" },
+              { createdAt: "asc" },
+            ],
+          },
+        },
+        orderBy: [
+          { displayOrder: "asc" },
+          { createdAt: "asc" },
+        ],
+      }),
+
+      prisma.product.findMany({
+        where: PUBLIC_PRODUCT_FILTER,
+        select: PUBLIC_PRODUCT_SELECT,
+        orderBy: [
+          { displayOrder: "asc" },
+          { createdAt: "asc" },
+        ],
+      }),
+    ]);
 
     const result = await Promise.all(
       collections.map(async (collection) => {
         const products = await Promise.all(
-          collection.products.map(async (item) => {
-            const product = item.product;
-
-            const logoUrl = await getImageUrl(product.logo);
-
-            const gallery = await Promise.all(
-              product.mediaItems.map(async (mediaItem) => ({
-                fileUrl: await getImageUrl(mediaItem.media),
-                altText: mediaItem.media.altText,
-              }))
-            );
-
-            const colorGallery = await Promise.all(
-              product.fashionColorImages.map(async (colorImage) => ({
-                id: colorImage.id,
-                colorName: colorImage.colorName,
-                displayOrder: colorImage.displayOrder,
-                fileUrl: await getImageUrl(colorImage.media),
-                altText:
-                  colorImage.media.altText ||
-                  `${product.name} - ${colorImage.colorName}`,
-              }))
-            );
-
-            return {
-              id: product.id,
-              name: product.name,
-              slug: product.slug,
-              type: product.type,
-              shopUrl: product.fashionAffiliateUrl || null,
-
-              sellingPrice:
-                product.sellingPrice === null
-                  ? null
-                  : Number(product.sellingPrice),
-
-              originalPrice:
-                product.originalPrice === null
-                  ? null
-                  : Number(product.originalPrice),
-
-              currency: product.currency || "INR",
-
-              image: logoUrl,
-              imageAlt: product.logo?.altText || product.name,
-              gallery: gallery.filter(
-                (item): item is {
-                  fileUrl: string;
-                  altText: string | null;
-                } => item.fileUrl !== null
-              ),
-              colorGallery: colorGallery.filter(
-                (item): item is {
-                  id: string;
-                  colorName: string;
-                  displayOrder: number;
-                  fileUrl: string;
-                  altText: string;
-                } => item.fileUrl !== null
-              ),
-              displayOrder: item.displayOrder,
-            };
-          })
+          collection.products.map((item) =>
+            serializeProduct(item.product, item.displayOrder)
+          )
         );
 
         return {
@@ -286,10 +308,17 @@ export async function GET() {
       })
     );
 
+    const products = await Promise.all(
+      allProducts.map((product) =>
+        serializeProduct(product, product.displayOrder)
+      )
+    );
+
     return NextResponse.json(
       {
         success: true,
         collections: result,
+        products,
       },
       {
         status: 200,
@@ -304,8 +333,9 @@ export async function GET() {
     return NextResponse.json(
       {
         success: false,
-        message: "Fashion collections could not be loaded.",
+        message: "Fashion products could not be loaded.",
         collections: [],
+        products: [],
       },
       {
         status: 500,
