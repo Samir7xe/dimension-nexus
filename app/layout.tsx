@@ -19,12 +19,18 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        {/* Prepare Intro state before the first browser paint */}
+        {/* Initialize Intro Animation only on Homepage */}
         <script
           dangerouslySetInnerHTML={{
             __html: `
               (function () {
                 var root = document.documentElement;
+
+                // Admin and all inner pages must skip homepage intro.
+                if (window.location.pathname !== "/") {
+                  root.dataset.introState = "skip";
+                  return;
+                }
 
                 root.dataset.introState = "skip";
 
