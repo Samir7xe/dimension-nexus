@@ -267,7 +267,6 @@ export default function Home() {
 
       // Mark the intro as seen before starting it to prevent duplicates.
       window.sessionStorage.setItem(sessionKey, "1");
-      root.dataset.introState = "active";
       setIntroVisible(true);
     } catch {
       root.dataset.introState = "skip";
