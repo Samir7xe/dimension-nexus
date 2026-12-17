@@ -178,6 +178,7 @@ model Product {
   announcements       Announcement[]
   downloadEvents      DownloadEvent[]
   apkVersions         ProductApkVersion[]
+  descriptionVersions ProductDescriptionVersion[]
   tags                ProductTagLink[]
   reviews             ProductReview[]
   reports             ProductReport[]
@@ -201,6 +202,23 @@ model Product {
   @@index([isFeatured, publishStatus])
   @@index([isVerified])
   @@index([publishedAt])
+}
+
+model ProductDescriptionVersion {
+  id          String        @id @default(cuid())
+  productId   String
+  version     Int
+  description String?       @db.Text
+  changeNote  String?       @db.Text
+  createdById String?
+  createdAt   DateTime      @default(now())
+
+  product     Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdBy   AdminAccount? @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([productId, version])
+  @@index([productId, createdAt])
+  @@index([createdById, createdAt])
 }
 
 model Category {
@@ -618,13 +636,14 @@ model AdminAccount {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  activityLogs     ActivityLog[]
-  securityEvents   SecurityEvent[]
-  uploadedMedia    MediaAsset[]
-  announcements    Announcement[]
-  contentPages     ContentPage[]
-  notifications    Notification[]
-  assignedMessages SupportMessage[]
+  activityLogs               ActivityLog[]
+  securityEvents             SecurityEvent[]
+  uploadedMedia              MediaAsset[]
+  announcements              Announcement[]
+  contentPages               ContentPage[]
+  notifications              Notification[]
+  assignedMessages            SupportMessage[]
+  productDescriptionVersions ProductDescriptionVersion[]
 }
 
 model ActivityLog {
