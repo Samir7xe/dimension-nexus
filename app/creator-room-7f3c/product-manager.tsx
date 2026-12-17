@@ -1950,7 +1950,500 @@ export default function ProductManager() {
             </div>
           )}
 
-        .pm-stat-icon.published {
+        
+          {form.mediaIds.length > 0 && (
+            <div className="pm-selected-list">
+              <strong>Selected Gallery Images</strong>
+              {form.mediaIds.map((id) => (
+                <div key={id}>
+                  <span>{mediaName(id)}</span>
+                  <button
+                    type="button"
+                    onClick={() => toggleGalleryImage(id)}
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="pm-section">
+          <div className="pm-section-heading">
+            <span className="pm-section-number">05</span>
+            <div>
+              <span className="pm-eyebrow">DOWNLOAD CONFIGURATION</span>
+              <h3>Download Options</h3>
+              <p>
+                Product-এর জন্য কোন Download Button দেখানো হবে
+                তা নির্বাচন করুন।
+              </p>
+            </div>
+          </div>
+
+          <label>
+            Download Mode
+            <select
+              value={form.downloadMode}
+              onChange={(event) =>
+                updateField("downloadMode", event.target.value)
+              }
+            >
+              <option value="">No Download Button</option>
+              {DOWNLOAD_MODES.map(([value, label]) => (
+                <option value={value} key={value}>{label}</option>
+              ))}
+            </select>
+          </label>
+
+          {form.downloadMode === "APK" && (
+            <label className="pm-download-field">
+              APK Download URL <b>*</b>
+              <input
+                type="url"
+                required
+                value={form.apkUrl}
+                onChange={(event) => updateField("apkUrl", event.target.value)}
+                placeholder="https://example.com/app.apk"
+              />
+            </label>
+          )}
+
+          {form.downloadMode === "PLAY_STORE" && (
+            <label className="pm-download-field">
+              Google Play Store URL <b>*</b>
+              <input
+                type="url"
+                required
+                value={form.playStoreUrl}
+                onChange={(event) =>
+                  updateField("playStoreUrl", event.target.value)
+                }
+                placeholder="https://play.google.com/store/apps/..."
+              />
+            </label>
+          )}
+
+          {form.downloadMode === "COMING_SOON" && (
+            <label className="pm-download-field">
+              Coming Soon Message
+              <input
+                maxLength={500}
+                value={form.comingSoonMessage}
+                onChange={(event) =>
+                  updateField("comingSoonMessage", event.target.value)
+                }
+                placeholder="This product will be available soon."
+              />
+            </label>
+          )}
+
+          {!form.downloadMode && (
+            <div className="pm-inline-note">
+              Download Mode নির্বাচন করা হয়নি। এই Product-এর জন্য
+              কোনো Download Button Configuration সংরক্ষণ হবে না।
+            </div>
+          )}
+        </section>
+
+        <section className="pm-section">
+          <div className="pm-section-heading">
+            <span className="pm-section-number">06</span>
+            <div>
+              <span className="pm-eyebrow">PUBLISHING CONTROL</span>
+              <h3>Visibility & Display</h3>
+              <p>
+                Product-এর প্রকাশনা, অবস্থান এবং Featured Status
+                নিয়ন্ত্রণ করুন।
+              </p>
+            </div>
+          </div>
+
+          <div className="pm-fields">
+            <label>
+              Publishing Status
+              <select
+                value={form.publishStatus}
+                onChange={(event) =>
+                  updateField("publishStatus", event.target.value)
+                }
+              >
+                {PUBLISH_STATUSES.map(([value, label]) => (
+                  <option value={value} key={value}>{label}</option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              Display Order
+              <input
+                type="number"
+                min="0"
+                max="100000"
+                value={form.displayOrder}
+                onChange={(event) =>
+                  updateField("displayOrder", event.target.value)
+                }
+              />
+            </label>
+
+            <label>
+              Priority
+              <input
+                type="number"
+                min="0"
+                max="100000"
+                value={form.priority}
+                onChange={(event) => updateField("priority", event.target.value)}
+              />
+            </label>
+          </div>
+
+          <div className="pm-switch-list">
+            <label className="pm-switch">
+              <input
+                type="checkbox"
+                checked={form.isFeatured}
+                onChange={(event) =>
+                  updateField("isFeatured", event.target.checked)
+                }
+              />
+              <span className="pm-switch-ui" />
+              <span>
+                <strong>Featured Product</strong>
+                <small>বিশেষ Product হিসেবে চিহ্নিত করুন।</small>
+              </span>
+            </label>
+
+            <label className="pm-switch">
+              <input
+                type="checkbox"
+                checked={form.isVisible}
+                onChange={(event) =>
+                  updateField("isVisible", event.target.checked)
+                }
+              />
+              <span className="pm-switch-ui" />
+              <span>
+                <strong>Visible on Website</strong>
+                <small>
+                  Public Website-এ Product দেখানোর অনুমতি দিন।
+                </small>
+              </span>
+            </label>
+          </div>
+        </section>
+
+        <section className="pm-section">
+          <button
+            type="button"
+            className="pm-seo-toggle"
+            onClick={() => setShowSeo((current) => !current)}
+            aria-expanded={showSeo}
+          >
+            <span className="pm-section-number">07</span>
+            <span className="pm-seo-title">
+              <span className="pm-eyebrow">SEARCH ENGINE OPTIMIZATION</span>
+              <strong>SEO Information</strong>
+              <small>
+                Search Title, Description, Keywords ও Canonical URL
+              </small>
+            </span>
+            <span className="pm-toggle-label">
+              {showSeo ? "Hide SEO" : "Open SEO"}
+            </span>
+          </button>
+
+          {showSeo && (
+            <div className="pm-fields pm-seo-fields">
+              <label className="pm-full">
+                SEO Title
+                <input
+                  maxLength={70}
+                  value={form.seoTitle}
+                  onChange={(event) => updateField("seoTitle", event.target.value)}
+                  placeholder="Search engine title"
+                />
+              </label>
+
+              <label className="pm-full">
+                SEO Description
+                <textarea
+                  rows={3}
+                  maxLength={320}
+                  value={form.seoDescription}
+                  onChange={(event) =>
+                    updateField("seoDescription", event.target.value)
+                  }
+                  placeholder="Search engine description"
+                />
+              </label>
+
+              <label className="pm-full">
+                SEO Keywords
+                <input
+                  maxLength={500}
+                  value={form.seoKeywords}
+                  onChange={(event) =>
+                    updateField("seoKeywords", event.target.value)
+                  }
+                  placeholder="keyword one, keyword two"
+                />
+              </label>
+
+              <label className="pm-full">
+                Canonical URL
+                <input
+                  type="url"
+                  maxLength={500}
+                  value={form.canonicalUrl}
+                  onChange={(event) =>
+                    updateField("canonicalUrl", event.target.value)
+                  }
+                  placeholder="https://example.com/product"
+                />
+              </label>
+            </div>
+          )}
+        </section>
+
+        <div className="pm-form-actions">
+          <button
+            type="button"
+            className="pm-secondary"
+            onClick={resetForm}
+            disabled={saving || uploading}
+          >
+            {editingId ? "Cancel Editing" : "Clear Form"}
+          </button>
+
+          <button
+            type="submit"
+            className="pm-submit"
+            disabled={saving || uploading}
+          >
+            {saving
+              ? "Saving Product..."
+              : editingId
+                ? "Save Product Changes"
+                : "Create Product"}
+          </button>
+        </div>
+      </form>
+
+      <section className="pm-directory">
+        <div className="pm-directory-heading">
+          <div>
+            <span className="pm-eyebrow">PRODUCT DATABASE</span>
+            <h3>Saved Products</h3>
+            <p>
+              আপনার তৈরি করা Product-গুলোর তালিকা ও Management Control।
+            </p>
+          </div>
+          <span className="pm-total">{products.length} PRODUCTS</span>
+        </div>
+
+        <div className="pm-filter-panel">
+          <label className="pm-search">
+            <span>Search Products</span>
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Name, slug, description or category..."
+            />
+          </label>
+
+          <div className="pm-filter-grid">
+            <label>
+              Publishing Status
+              <select
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+              >
+                <option value="all">All Statuses</option>
+                {PUBLISH_STATUSES.map(([value, label]) => (
+                  <option value={value} key={value}>{label}</option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              Product Type
+              <select
+                value={typeFilter}
+                onChange={(event) => setTypeFilter(event.target.value)}
+              >
+                <option value="all">All Product Types</option>
+                {PRODUCT_TYPES.map(([value, label]) => (
+                  <option value={value} key={value}>{label}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="pm-filter-footer">
+            <span>{filteredProducts.length} matching products</span>
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                setStatusFilter("all");
+                setTypeFilter("all");
+              }}
+            >
+              Reset Filters
+            </button>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="pm-empty">
+            <span className="pm-loader" />
+            Loading product records...
+          </div>
+        ) : filteredProducts.length === 0 ? (
+          <div className="pm-empty">
+            <span className="pm-empty-icon">P</span>
+            <strong>No Products Found</strong>
+            <p>
+              {products.length === 0
+                ? "এখনো কোনো Product তৈরি করা হয়নি।"
+                : "আপনার Search বা Filter অনুযায়ী কোনো Product পাওয়া যায়নি।"}
+            </p>
+          </div>
+        ) : (
+          <div className="pm-product-list">
+            {filteredProducts.map((product) => {
+              const status = product.publishStatus || product.status;
+              const productType =
+                PRODUCT_TYPES.find(([value]) => value === product.type)?.[1] ||
+                "Digital Product";
+              const logoPreview = product.logo
+                ? previewUrls[product.logo.id]
+                : "";
+              const sellingPrice = formatPrice(
+                product.sellingPrice,
+                product.currency
+              );
+              const originalPrice = formatPrice(
+                product.originalPrice,
+                product.currency
+              );
+              const discount = calculateDiscount(
+                product.sellingPrice,
+                product.originalPrice
+              );
+
+              return (
+                <article className="pm-product-card" key={product.id}>
+                  <div className="pm-product-header">
+                    <div className="pm-product-identity">
+                      {logoPreview && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          className="pm-product-logo"
+                          src={logoPreview}
+                          alt={product.logo?.altText || product.name}
+                        />
+                      )}
+                      <span className="pm-product-type">{productType}</span>
+                      <h4>{product.name}</h4>
+                      <code>/{product.slug}</code>
+                    </div>
+
+                    <span className={`pm-status pm-status-${status}`}>
+                      {statusLabel(status)}
+                    </span>
+                  </div>
+
+                  {product.shortDescription && (
+                    <p className="pm-short-description">
+                      {product.shortDescription}
+                    </p>
+                  )}
+
+                  {(sellingPrice || originalPrice) && (
+                    <div className="pm-saved-price">
+                      <strong>{sellingPrice || "Price unavailable"}</strong>
+                      {originalPrice && originalPrice !== sellingPrice && (
+                        <del>{originalPrice}</del>
+                      )}
+                      {discount !== null && <span>{discount}% OFF</span>}
+                    </div>
+                  )}
+
+                  <div className="pm-product-tags">
+                    {product.category?.name && (
+                      <span>{product.category.name}</span>
+                    )}
+                    {product.subcategory?.name && (
+                      <span>{product.subcategory.name}</span>
+                    )}
+                    {product.downloadConfig?.mode && (
+                      <span>
+                        {product.downloadConfig.mode.replace("_", " ")}
+                      </span>
+                    )}
+                    {product.mediaItems?.length > 0 && (
+                      <span>{product.mediaItems.length} Gallery Items</span>
+                    )}
+                    {product.isFeatured && (
+                      <span className="pm-featured-tag">Featured</span>
+                    )}
+                    <span
+                      className={
+                        product.isVisible
+                          ? "pm-visible-tag"
+                          : "pm-hidden-tag"
+                      }
+                    >
+                      {product.isVisible ? "Visible" : "Hidden"}
+                    </span>
+                  </div>
+
+                  <div className="pm-product-footer">
+                    <div className="pm-order-info">
+                      <span>
+                        Display Order <strong>{product.displayOrder ?? 0}</strong>
+                      </span>
+                      <span>
+                        Priority <strong>{product.priority ?? 0}</strong>
+                      </span>
+                    </div>
+
+                    <div className="pm-product-actions">
+                      <button
+                        type="button"
+                        className="pm-edit-button"
+                        onClick={() => startEditing(product)}
+                        disabled={Boolean(deletingId) || uploading}
+                      >
+                        Edit Product
+                      </button>
+
+                      <button
+                        type="button"
+                        className="pm-delete-button"
+                        onClick={() => void deleteProduct(product)}
+                        disabled={Boolean(deletingId) || uploading}
+                      >
+                        {deletingId === product.id
+                          ? "Deleting..."
+                          : "Delete Product"}
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <style jsx>{`
+                  
+          .pm-stat-icon.published {
           color: #8af0c9;
           border-color: #286b5b;
           background: #10372f;
@@ -3251,4 +3744,4 @@ export default function ProductManager() {
       `}</style>
     </section>
   );
-        }
+}
