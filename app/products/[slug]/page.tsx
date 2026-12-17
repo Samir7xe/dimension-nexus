@@ -4,7 +4,6 @@ import { prisma } from "@/lib/prisma";
 
 import SiteHeader from "@/components/SiteHeader";
 import ProductDetailFeatures from "@/components/ProductDetailFeatures";
-import ProductWishlistButton from "@/components/ProductWishlistButton";
 import ProductGalleryViewer from "@/components/ProductGalleryViewer";
 import FashionProductDetails from "@/components/FashionProductDetails";
 import RecentlyViewed from "@/components/RecentlyViewed";
@@ -29,6 +28,15 @@ type MediaRecord = {
   folder: string | null;
 };
 
+type GalleryItem = {
+  id: string;
+  name: string | null;
+  altText: string | null;
+  mediaType: string;
+  mimeType: string | null;
+  url: string | null;
+};
+
 function getProductTypeLabel(type: string) {
   const labels: Record<string, string> = {
     ANDROID_APK: "Android Application",
@@ -49,10 +57,7 @@ function getSafeUrl(value: string | null | undefined) {
   try {
     const url = new URL(value);
 
-    if (
-      url.protocol === "https:" ||
-      url.protocol === "http:"
-    ) {
+    if (url.protocol === "https:" || url.protocol === "http:") {
       return url.toString();
     }
   } catch {
@@ -70,7 +75,7 @@ function encodeStoragePath(path: string) {
 }
 
 function isValidStorageKey(value: string) {
-  return /^(image|video)\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.[a-z0-9]{1,10}$/i.test(
+  return /^image\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.[a-z0-9]{1,10}$/i.test(
     value
   );
 }
@@ -85,17 +90,12 @@ function getSupabaseConfig() {
 }
 
 async function createSignedReadUrl(storageKey: string) {
-  if (!isValidStorageKey(storageKey)) {
-    return null;
-  }
+  if (!isValidStorageKey(storageKey)) return null;
 
   const config = getSupabaseConfig();
 
   if (!config) {
-    console.error(
-      "Supabase Storage environment variables are missing."
-    );
-
+    console.error("Supabase Storage environment variables are missing.");
     return null;
   }
 
@@ -119,27 +119,17 @@ async function createSignedReadUrl(storageKey: string) {
 
     const result = await response.json().catch(() => null);
 
-    if (
-      !response.ok ||
-      !result ||
-      typeof result !== "object"
-    ) {
+    if (!response.ok || !result || typeof result !== "object") {
       console.error(
         "Supabase signed read URL request failed:",
         response.status
       );
-
       return null;
     }
 
-    const signedPath = (
-      result as Record<string, unknown>
-    ).signedURL;
+    const signedPath = (result as Record<string, unknown>).signedURL;
 
-    if (
-      typeof signedPath !== "string" ||
-      !signedPath
-    ) {
+    if (typeof signedPath !== "string" || !signedPath) {
       return null;
     }
 
@@ -157,20 +147,13 @@ async function createSignedReadUrl(storageKey: string) {
       signedPath
     );
   } catch (error) {
-    console.error(
-      "Supabase signed read URL error:",
-      error
-    );
-
+    console.error("Supabase signed read URL error:", error);
     return null;
   }
 }
 
 async function getMediaUrl(media: MediaRecord) {
-  if (
-    media.folder === STORAGE_BUCKET &&
-    media.storageKey
-  ) {
+  if (media.folder === STORAGE_BUCKET && media.storageKey) {
     return createSignedReadUrl(media.storageKey);
   }
 
@@ -208,24 +191,13 @@ function createDescriptionPreview(description: string) {
       description
     ) as Partial<DescriptionDocument>;
 
-    if (
-      parsed?.format !==
-      "dimension-nexus-description-v1"
-    ) {
+    if (parsed?.format !== "dimension-nexus-description-v1") {
       return fallback;
     }
 
     return {
-      html:
-        typeof parsed.html === "string"
-          ? parsed.html
-          : "",
-
-      css:
-        typeof parsed.css === "string"
-          ? parsed.css
-          : "",
-
+      html: typeof parsed.html === "string" ? parsed.html : "",
+      css: typeof parsed.css === "string" ? parsed.css : "",
       javascript:
         typeof parsed.javascript === "string"
           ? parsed.javascript
@@ -239,11 +211,6 @@ function createDescriptionPreview(description: string) {
 function createSandboxDocument(description: string) {
   const content = createDescriptionPreview(description);
 
-  const safeCss = escapeStyle(content.css);
-  const safeJavascript = escapeInlineScript(
-    content.javascript
-  );
-
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -253,12 +220,7 @@ function createSandboxDocument(description: string) {
 content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data: https:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'; frame-src 'none';">
 <style>
 * { box-sizing: border-box; }
-
-html, body {
-  margin: 0;
-  padding: 0;
-}
-
+html, body { margin: 0; padding: 0; }
 body {
   padding: 18px;
   color: #172033;
@@ -267,13 +229,8 @@ body {
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
-
-img, video {
-  max-width: 100%;
-  height: auto;
-}
-
-${safeCss}
+img { max-width: 100%; height: auto; }
+${escapeStyle(content.css)}
 </style>
 </head>
 <body>
@@ -281,12 +238,9 @@ ${content.html}
 <script>
 (function () {
   try {
-    ${safeJavascript}
+    ${escapeInlineScript(content.javascript)}
   } catch (error) {
-    console.error(
-      "Product description preview error:",
-      error
-    );
+    console.error("Product description error:", error);
   }
 })();
 </script>
@@ -298,15 +252,11 @@ function formatPrice(
   value: string | number | null,
   currency: string
 ) {
-  if (value === null || value === undefined) {
-    return null;
-  }
+  if (value === null || value === undefined) return null;
 
   const amount = Number(value);
 
-  if (!Number.isFinite(amount)) {
-    return null;
-  }
+  if (!Number.isFinite(amount)) return null;
 
   try {
     return new Intl.NumberFormat("en-IN", {
@@ -349,20 +299,7 @@ export default async function ProductDetailsPage({
       slug,
       publishStatus: "published",
       isVisible: true,
-
-      OR: [
-        { sellerId: null },
-        {
-          seller: {
-            is: {
-              status: "APPROVED",
-              isActive: true,
-            },
-          },
-        },
-      ],
     },
-
     select: {
       id: true,
       name: true,
@@ -370,11 +307,9 @@ export default async function ProductDetailsPage({
       description: true,
       shortDescription: true,
       type: true,
-
       sellingPrice: true,
       originalPrice: true,
       currency: true,
-
       fashionAffiliateUrl: true,
       websiteUrl: true,
       accessUrl: true,
@@ -405,10 +340,8 @@ export default async function ProductDetailsPage({
         orderBy: {
           displayOrder: "asc",
         },
-
         select: {
           id: true,
-
           media: {
             select: {
               name: true,
@@ -428,12 +361,10 @@ export default async function ProductDetailsPage({
           { displayOrder: "asc" },
           { createdAt: "asc" },
         ],
-
         select: {
           id: true,
           colorName: true,
           displayOrder: true,
-
           media: {
             select: {
               id: true,
@@ -461,9 +392,7 @@ export default async function ProductDetailsPage({
     },
   });
 
-  if (!product) {
-    notFound();
-  }
+  if (!product) notFound();
 
   const isFashionProduct =
     product.type === "FASHION" ||
@@ -498,7 +427,6 @@ export default async function ProductDetailsPage({
   );
 
   const config = product.downloadConfig;
-
   const downloadEnabled = Boolean(config?.isEnabled);
 
   let actionUrl: string | null = null;
@@ -515,14 +443,13 @@ export default async function ProductDetailsPage({
   ) {
     if (config.mode === "APK") {
       actionUrl = getSafeUrl(config.apkUrl);
-      actionLabel = "Download APK";
     }
 
-    if (!actionUrl) {
-      comingSoon = true;
-      actionLabel =
-        config.comingSoonMessage || "Coming Soon";
-    }
+    actionLabel = actionUrl
+      ? "Download APK"
+      : config.comingSoonMessage || "Coming Soon";
+
+    comingSoon = !actionUrl;
   } else if (
     product.type === "PLAY_STORE_APP" &&
     downloadEnabled &&
@@ -530,14 +457,13 @@ export default async function ProductDetailsPage({
   ) {
     if (config.mode === "PLAY_STORE") {
       actionUrl = getSafeUrl(config.playStoreUrl);
-      actionLabel = "Get on Play Store";
     }
 
-    if (!actionUrl) {
-      comingSoon = true;
-      actionLabel =
-        config.comingSoonMessage || "Coming Soon";
-    }
+    actionLabel = actionUrl
+      ? "Get on Play Store"
+      : config.comingSoonMessage || "Coming Soon";
+
+    comingSoon = !actionUrl;
   } else {
     actionUrl =
       getSafeUrl(product.websiteUrl) ||
@@ -545,18 +471,16 @@ export default async function ProductDetailsPage({
 
     const labels: Record<string, string> = {
       WEBSITE: "Visit Website",
-      WEB_APP: "Open Web App",
-      ONLINE_TOOL: "Open Online Tool",
-      DIGITAL_PRODUCT: "View Product",
+      WEB_APP: "Open App",
+      ONLINE_TOOL: "Visit Tool",
+      DIGITAL_PRODUCT: "Get Product",
     };
 
-    if (actionUrl) {
-      actionLabel = labels[product.type] || "Open Product";
-    } else if (downloadEnabled && config) {
-      comingSoon = true;
-      actionLabel =
-        config.comingSoonMessage || "Coming Soon";
-    }
+    actionLabel = actionUrl
+      ? labels[product.type] || "Open Product"
+      : config?.comingSoonMessage || "Coming Soon";
+
+    comingSoon = !actionUrl && downloadEnabled;
   }
 
   const productStatus = comingSoon
@@ -574,62 +498,53 @@ export default async function ProductDetailsPage({
     product.category?.name ||
     getProductTypeLabel(product.type);
 
-  const [
-    logoUrl,
-    galleryItems,
-    colorGalleryItems,
-  ] = await Promise.all([
-    product.logo
-      ? getMediaUrl(product.logo)
-      : Promise.resolve(null),
+  const [logoUrl, galleryItems, colorGalleryItems] =
+    await Promise.all([
+      product.logo
+        ? getMediaUrl(product.logo)
+        : Promise.resolve(null),
 
-    Promise.all(
-      product.mediaItems.map(async (item) => ({
-        id: item.id,
-        name: item.media.name,
-        altText: item.media.altText,
-        mediaType: item.media.mediaType,
-        mimeType: item.media.mimeType,
-        url: await getMediaUrl(item.media),
-      }))
-    ),
+      Promise.all(
+        product.mediaItems.map(async (item): Promise<GalleryItem> => ({
+          id: item.id,
+          name: item.media.name,
+          altText: item.media.altText,
+          mediaType: item.media.mediaType,
+          mimeType: item.media.mimeType,
+          url:
+            item.media.mediaType === "IMAGE"
+              ? await getMediaUrl(item.media)
+              : null,
+        }))
+      ),
 
-    Promise.all(
-      product.fashionColorImages.map(async (item) => ({
-        id: item.id,
-        mediaId: item.media.id,
-        colorName: item.colorName,
-        displayOrder: item.displayOrder,
-        name: item.media.name,
-        altText: item.media.altText,
-        mediaType: item.media.mediaType,
-        mimeType: item.media.mimeType,
-        url: await getMediaUrl(item.media),
-      }))
-    ),
-  ]);
+      Promise.all(
+        product.fashionColorImages.map(async (item) => ({
+          id: item.id,
+          mediaId: item.media.id,
+          colorName: item.colorName,
+          displayOrder: item.displayOrder,
+          name: item.media.name,
+          altText: item.media.altText,
+          mediaType: item.media.mediaType,
+          mimeType: item.media.mimeType,
+          url:
+            item.media.mediaType === "IMAGE"
+              ? await getMediaUrl(item.media)
+              : null,
+        }))
+      ),
+    ]);
 
   const imageGalleryItems = galleryItems.filter(
-    (item) =>
-      item.mediaType === "IMAGE" &&
-      Boolean(item.url)
+    (item) => item.mediaType === "IMAGE" && Boolean(item.url)
   );
 
-  const videoGalleryItems = galleryItems.filter(
-    (item) =>
-      item.mediaType === "VIDEO" &&
-      Boolean(item.url)
+  const publicColorGalleryItems = colorGalleryItems.filter(
+    (item) => item.mediaType === "IMAGE" && Boolean(item.url)
   );
 
-  const publicColorGalleryItems =
-    colorGalleryItems.filter(
-      (item) =>
-        item.mediaType === "IMAGE" &&
-        Boolean(item.url)
-    );
-
-  const descriptionPreview =
-    createSandboxDocument(description);
+  const descriptionPreview = createSandboxDocument(description);
 
   return (
     <div className="product-details-page">
@@ -656,17 +571,14 @@ export default async function ProductDetailsPage({
           logoAlt={product.logo?.altText || null}
           imageGalleryItems={imageGalleryItems}
           colorGalleryItems={publicColorGalleryItems}
-          videoGalleryItems={videoGalleryItems}
+          videoGalleryItems={[]}
           actionUrl={actionUrl}
           actionLabel={actionLabel}
           comingSoon={comingSoon}
         />
       ) : (
         <>
-          <SiteHeader
-            variant="back"
-            backHref="/products"
-          />
+          <SiteHeader variant="back" backHref="/products" />
 
           <main className="inner-page">
             <header className="inner-page-header">
@@ -764,40 +676,12 @@ export default async function ProductDetailsPage({
                 </>
               )}
 
-              {videoGalleryItems.length > 0 && (
-                <>
-                  <h2>Product Videos</h2>
-
-                  <div className="product-video-gallery">
-                    {videoGalleryItems.map((item) => (
-                      <div
-                        className="product-video-item"
-                        key={item.id}
-                      >
-                        <video
-                          src={item.url!}
-                          controls
-                          playsInline
-                          preload="metadata"
-                          aria-label={
-                            item.altText ||
-                            item.name ||
-                            `${product.name} video`
-                          }
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </>
-              )}
-
               <h2>Product Overview</h2>
 
               <ul>
                 <li>
                   Product type: {getProductTypeLabel(product.type)}
                 </li>
-
                 <li>Category: {categoryName}</li>
 
                 {product.subcategory?.name && (
@@ -807,43 +691,29 @@ export default async function ProductDetailsPage({
                 )}
               </ul>
 
-              <div className="product-details-actions">
-                {(actionUrl || comingSoon) &&
-                  (comingSoon ? (
-                    <span className="product-action product-action-disabled">
+              {actionUrl || comingSoon ? (
+                <div className="product-primary-action">
+                  {comingSoon ? (
+                    <span className="product-action-disabled">
                       {actionLabel}
                     </span>
-                  ) : actionUrl ? (
+                  ) : (
                     <a
-                      className="product-action product-action-button"
-                      href={actionUrl}
+                      className="product-action-button"
+                      href={actionUrl!}
                       target="_blank"
                       rel="noopener noreferrer"
                     >
                       {actionLabel}
                     </a>
-                  ) : null)}
-
-                <ProductWishlistButton
-                  slug={product.slug}
-                  productName={product.name}
-                />
-
-                <a
-                  className="product-see-more"
-                  href="/products"
-                >
-                  Back to Products
-                </a>
-              </div>
+                  )}
+                </div>
+              ) : null}
             </section>
 
             <footer className="inner-page-footer">
               <a href="/">DIMENSION NEXUS</a>
-
-              <span>
-                Innovating Beyond Dimensions.
-              </span>
+              <span>Innovating Beyond Dimensions.</span>
             </footer>
           </main>
 
@@ -935,10 +805,6 @@ export default async function ProductDetailsPage({
           margin: 25px 0 12px;
           color: var(--text);
           font-size: 17px;
-        }
-
-        .product-details-content h2:first-child {
-          margin-top: 0;
         }
 
         .product-details-content p,
@@ -1035,63 +901,33 @@ export default async function ProductDetailsPage({
           background: #ffffff;
         }
 
-        .product-video-gallery {
-          display: grid;
-          grid-template-columns: repeat(
-            auto-fit,
-            minmax(220px, 1fr)
-          );
-          gap: 12px;
-          width: 100%;
-        }
-
-        .product-video-item {
-          min-width: 0;
-          overflow: hidden;
-          border: 1px solid var(--line);
-          border-radius: 12px;
-          background: var(--bg-soft);
-        }
-
-        .product-video-item video {
-          display: block;
-          width: 100%;
-          max-height: 420px;
-          object-fit: contain;
-          background: #050f1d;
-        }
-
-        .product-details-actions {
+        .product-primary-action {
           display: flex;
-          align-items: center;
-          flex-wrap: wrap;
-          gap: 10px;
-          margin-top: 25px;
+          justify-content: center;
+          margin-top: 28px;
         }
 
-        .product-action-button {
-          min-height: 42px;
-          padding: 0 16px;
-          border: 1px solid rgba(56,223,245,.4);
-          border-radius: 10px;
-          background: rgba(56,223,245,.1);
-          color: var(--cyan);
-          font-size: 11px;
-          font-weight: 800;
-          text-decoration: none;
-        }
-
-        .product-see-more {
+        .product-action-button,
+        .product-action-disabled {
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          min-height: 42px;
-          padding: 0 14px;
-          border: 1px solid var(--line);
-          border-radius: 10px;
-          color: var(--text);
-          font-size: 11px;
+          min-width: min(100%, 240px);
+          min-height: 48px;
+          padding: 0 22px;
+          border: 1px solid rgba(56,223,245,.4);
+          border-radius: 11px;
+          background: rgba(56,223,245,.1);
+          color: var(--cyan);
+          font-size: 12px;
+          font-weight: 850;
+          text-align: center;
           text-decoration: none;
+        }
+
+        .product-action-disabled {
+          opacity: .7;
+          cursor: not-allowed;
         }
 
         .inner-page-footer {
@@ -1128,14 +964,6 @@ export default async function ProductDetailsPage({
 
           .product-description-preview iframe {
             min-height: 360px;
-          }
-
-          .product-video-gallery {
-            grid-template-columns: 1fr;
-          }
-
-          .product-details-actions {
-            gap: 8px;
           }
 
           .inner-page-footer {
