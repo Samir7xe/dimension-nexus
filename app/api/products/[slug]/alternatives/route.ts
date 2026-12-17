@@ -24,25 +24,11 @@ function jsonError(message: string, status = 400) {
   );
 }
 
-const publicSellerFilter = {
-  OR: [
-    { sellerId: null },
-    {
-      seller: {
-        is: {
-          status: "APPROVED" as const,
-          isActive: true,
-        },
-      },
-    },
-  ],
-};
-
 /**
  * GET /api/products/[slug]/alternatives
  *
- * Returns published and visible alternative products
- * from approved and active sellers only.
+ * Returns published and visible alternative products.
+ * Public product visibility no longer depends on sellers.
  */
 export async function GET(
   _request: NextRequest,
@@ -64,7 +50,6 @@ export async function GET(
         slug,
         publishStatus: "published",
         isVisible: true,
-        ...publicSellerFilter,
       },
       select: {
         id: true,
@@ -84,7 +69,6 @@ export async function GET(
           is: {
             publishStatus: "published",
             isVisible: true,
-            ...publicSellerFilter,
           },
         },
       },
