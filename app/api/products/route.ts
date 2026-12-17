@@ -29,20 +29,6 @@ const FREE_VALUES = [
   "freeware",
 ];
 
-const ACTIVE_SELLER_FILTER: Prisma.ProductWhereInput = {
-  OR: [
-    { sellerId: null },
-    {
-      seller: {
-        is: {
-          status: "APPROVED",
-          isActive: true,
-        },
-      },
-    },
-  ],
-};
-
 type ProductTypeValue = (typeof PRODUCT_TYPES)[number];
 
 function getParam(params: URLSearchParams, key: string) {
@@ -84,7 +70,6 @@ function getPublicProductFilter(
   return {
     publishStatus: "published",
     isVisible: true,
-    ...ACTIVE_SELLER_FILTER,
     type: type
       ? (type as ProductType)
       : { not: "FASHION" },
@@ -613,7 +598,6 @@ export async function GET(request: NextRequest) {
           pricingModel: true,
           licenseType: true,
 
-          // Product pricing
           sellingPrice: true,
           originalPrice: true,
           currency: true,
