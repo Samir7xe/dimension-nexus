@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
+import { useLanguage, type SiteLanguage } from "@/components/LanguageProvider";
 
 type FashionProduct = {
   id: string;
@@ -30,6 +31,128 @@ type FashionCollection = {
   description: string | null;
   displayOrder: number;
   products: FashionProduct[];
+};
+
+const FASHION_TRANSLATIONS: Record<SiteLanguage, Record<string, string>> = {
+  EN: {
+    discover: "DISCOVER YOUR STYLE",
+    heading: "Fashion Collections",
+    loading: "Loading collections...",
+    loadError: "Unable to load collections",
+    loadMessage: "Please check your connection and try again.",
+    retry: "Try Again",
+    emptyTitle: "Something New Is Coming",
+    emptyMessage: "Fashion collections will appear here when published by Dimension Nexus.",
+    viewAll: "View all",
+    view: "View",
+    shop: "Go to Shop",
+    shopUnavailable: "Shop link unavailable",
+    priceUnavailable: "Price unavailable",
+    showProduct: "Show product",
+    footer: "Innovating Beyond Dimensions.",
+  },
+  "বাংলা": {
+    discover: "আপনার স্টাইল আবিষ্কার করুন",
+    heading: "ফ্যাশন কালেকশন",
+    loading: "কালেকশন লোড হচ্ছে...",
+    loadError: "কালেকশন লোড করা যায়নি",
+    loadMessage: "আপনার ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।",
+    retry: "আবার চেষ্টা করুন",
+    emptyTitle: "নতুন কিছু আসছে",
+    emptyMessage: "Dimension Nexus-এ প্রকাশিত ফ্যাশন কালেকশন এখানে দেখা যাবে।",
+    viewAll: "সব দেখুন",
+    view: "দেখুন",
+    shop: "শপে যান",
+    shopUnavailable: "শপ লিংক পাওয়া যায়নি",
+    priceUnavailable: "দাম পাওয়া যায়নি",
+    showProduct: "পণ্য দেখুন",
+    footer: "মাত্রার সীমানা পেরিয়ে উদ্ভাবন।",
+  },
+  "हिन्दी": {
+    discover: "अपनी शैली खोजें",
+    heading: "फैशन कलेक्शन",
+    loading: "कलेक्शन लोड हो रहे हैं...",
+    loadError: "कलेक्शन लोड नहीं हो सके",
+    loadMessage: "कृपया अपना कनेक्शन जांचें और फिर कोशिश करें।",
+    retry: "फिर कोशिश करें",
+    emptyTitle: "कुछ नया आने वाला है",
+    emptyMessage: "Dimension Nexus पर प्रकाशित फैशन कलेक्शन यहां दिखाई देंगे।",
+    viewAll: "सभी देखें",
+    view: "देखें",
+    shop: "शॉप पर जाएं",
+    shopUnavailable: "शॉप लिंक उपलब्ध नहीं",
+    priceUnavailable: "कीमत उपलब्ध नहीं",
+    showProduct: "उत्पाद देखें",
+    footer: "आयामों से आगे नवाचार।",
+  },
+  ES: {
+    discover: "DESCUBRE TU ESTILO",
+    heading: "Colecciones de moda",
+    loading: "Cargando colecciones...",
+    loadError: "No se pudieron cargar las colecciones",
+    loadMessage: "Comprueba tu conexión e inténtalo de nuevo.",
+    retry: "Reintentar",
+    emptyTitle: "Algo nuevo está por llegar",
+    emptyMessage: "Las colecciones publicadas aparecerán aquí.",
+    viewAll: "Ver todo",
+    view: "Ver",
+    shop: "Ir a la tienda",
+    shopUnavailable: "Enlace de tienda no disponible",
+    priceUnavailable: "Precio no disponible",
+    showProduct: "Ver producto",
+    footer: "Innovando más allá de las dimensiones.",
+  },
+  FR: {
+    discover: "DÉCOUVREZ VOTRE STYLE",
+    heading: "Collections de mode",
+    loading: "Chargement des collections...",
+    loadError: "Impossible de charger les collections",
+    loadMessage: "Vérifiez votre connexion et réessayez.",
+    retry: "Réessayer",
+    emptyTitle: "Une nouveauté arrive",
+    emptyMessage: "Les collections publiées apparaîtront ici.",
+    viewAll: "Tout voir",
+    view: "Voir",
+    shop: "Voir la boutique",
+    shopUnavailable: "Lien de boutique indisponible",
+    priceUnavailable: "Prix indisponible",
+    showProduct: "Voir le produit",
+    footer: "Innover au-delà des dimensions.",
+  },
+  AR: {
+    discover: "اكتشف أسلوبك",
+    heading: "مجموعات الأزياء",
+    loading: "جارٍ تحميل المجموعات...",
+    loadError: "تعذر تحميل المجموعات",
+    loadMessage: "يرجى التحقق من الاتصال والمحاولة مرة أخرى.",
+    retry: "حاول مرة أخرى",
+    emptyTitle: "شيء جديد قادم",
+    emptyMessage: "ستظهر مجموعات الأزياء المنشورة هنا.",
+    viewAll: "عرض الكل",
+    view: "عرض",
+    shop: "انتقل إلى المتجر",
+    shopUnavailable: "رابط المتجر غير متاح",
+    priceUnavailable: "السعر غير متاح",
+    showProduct: "عرض المنتج",
+    footer: "الابتكار بلا حدود.",
+  },
+  "中文": {
+    discover: "发现你的风格",
+    heading: "时尚系列",
+    loading: "正在加载系列...",
+    loadError: "无法加载系列",
+    loadMessage: "请检查网络连接后重试。",
+    retry: "重试",
+    emptyTitle: "即将推出新内容",
+    emptyMessage: "已发布的时尚系列将在此显示。",
+    viewAll: "查看全部",
+    view: "查看",
+    shop: "前往商店",
+    shopUnavailable: "商店链接不可用",
+    priceUnavailable: "价格不可用",
+    showProduct: "查看商品",
+    footer: "创新超越维度。",
+  },
 };
 
 function trackFashionShopClick(slug: string) {
@@ -70,8 +193,10 @@ function formatPrice(
 
 function FashionCarousel({
   collection,
+  t,
 }: {
   collection: FashionCollection;
+  t: Record<string, string>;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -138,7 +263,7 @@ function FashionCarousel({
             collection.slug
           )}`}
           className="fashion-category-arrow"
-          aria-label={`View all ${collection.name} products`}
+          aria-label={`${t.viewAll} ${collection.name}`}
         >
           →
         </Link>
@@ -172,7 +297,7 @@ function FashionCarousel({
               <Link
                 href={productHref}
                 className="fashion-product-image"
-                aria-label={`View ${product.name}`}
+                aria-label={`${t.view} ${product.name}`}
               >
                 {product.image ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -198,14 +323,14 @@ function FashionCarousel({
                     trackFashionShopClick(product.slug)
                   }
                 >
-                  Go to Shop <span>↗</span>
+                  {t.shop} <span>↗</span>
                 </a>
               ) : (
                 <span
                   className="fashion-shop-overlay disabled"
                   aria-disabled="true"
                 >
-                  Shop link unavailable
+                  {t.shopUnavailable}
                 </span>
               )}
 
@@ -224,7 +349,7 @@ function FashionCarousel({
                     </span>
                   ) : (
                     <span className="fashion-price-unavailable">
-                      Price unavailable
+                      {t.priceUnavailable}
                     </span>
                   )}
 
@@ -250,7 +375,7 @@ function FashionCarousel({
                 activeIndex === index ? "active" : ""
               }
               onClick={() => scrollToProduct(index)}
-              aria-label={`Show product ${index + 1}`}
+              aria-label={`${t.showProduct} ${index + 1}`}
             />
           ))}
         </div>
@@ -260,6 +385,9 @@ function FashionCarousel({
 }
 
 export default function FashionPage() {
+  const { language } = useLanguage();
+  const t = FASHION_TRANSLATIONS[language];
+
   const [collections, setCollections] = useState<
     FashionCollection[]
   >([]);
@@ -313,43 +441,41 @@ export default function FashionPage() {
       <section className="fashion-main">
         <header className="fashion-page-heading">
           <span className="fashion-eyebrow">
-            DISCOVER YOUR STYLE
+            {t.discover}
           </span>
 
-          <h1>Fashion Collections</h1>
+          <h1>{t.heading}</h1>
         </header>
 
         {loading ? (
           <div className="fashion-state" role="status">
             <span className="fashion-loader" />
-            Loading collections...
+            {t.loading}
           </div>
         ) : error ? (
           <div className="fashion-state" role="alert">
-            <h2>Unable to load collections</h2>
-            <p>Please check your connection and try again.</p>
+            <h2>{t.loadError}</h2>
+            <p>{t.loadMessage}</p>
 
             <button
               type="button"
               onClick={() => void loadCollections()}
             >
-              Try Again
+              {t.retry}
             </button>
           </div>
         ) : collections.length === 0 ? (
           <div className="fashion-empty">
             <span>✦</span>
-            <h2>Something New Is Coming</h2>
-            <p>
-              Fashion collections will appear here when
-              published by Dimension Nexus.
-            </p>
+            <h2>{t.emptyTitle}</h2>
+            <p>{t.emptyMessage}</p>
           </div>
         ) : (
           collections.map((collection) => (
             <FashionCarousel
               key={collection.id}
               collection={collection}
+              t={t}
             />
           ))
         )}
@@ -357,7 +483,7 @@ export default function FashionPage() {
 
       <footer className="fashion-footer">
         <Link href="/">DIMENSION NEXUS</Link>
-        <span>Innovating Beyond Dimensions.</span>
+        <span>{t.footer}</span>
       </footer>
 
       <style>{`
