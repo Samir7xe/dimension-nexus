@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent,
 } from "react";
 
 type EditorTab = "html" | "css" | "javascript";
@@ -23,7 +24,13 @@ type Props = {
   disabled?: boolean;
 };
 
+type HighlightToken = {
+  text: string;
+  type: "tag" | "string" | "comment" | "keyword" | "number" | "symbol" | "plain";
+};
+
 const FORMAT = "dimension-nexus-description-v1";
+const MAX_CODE_LENGTH = 20000;
 
 const EMPTY_DOCUMENT: DescriptionDocument = {
   format: FORMAT,
@@ -50,7 +57,7 @@ function readDocument(value: string): DescriptionDocument {
       };
     }
   } catch {
-    // Existing plain-text descriptions are supported below.
+    // Keep compatibility with existing plain-text descriptions.
   }
 
   return {
@@ -59,58 +66,194 @@ function readDocument(value: string): DescriptionDocument {
   };
 }
 
+function tokenizeCode(code: string, tab: EditorTab): HighlightToken[] {
+  const pattern =
+    /(<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|<\/?[A-Za-z][^>]*>|#[0-9a-fA-F]{3,8}\b|\b(?:const|let|var|function|return|if|else|for|while|new|class|extends|import|export|from|async|await|try|catch|throw|true|false|null|undefined|this|typeof|instanceof|document|window)\b|\b\d+(?:\.\d+)?\b)/g;
+
+  const tokens: HighlightToken[] = [];
+  let lastIndex = 0;
+
+  for (const match of code.matchAll(pattern)) {
+    const index = match.index ?? 0;
+    const value = match[0];
+
+    if (index > lastIndex) {
+      tokens.push({
+        text: code.slice(lastIndex, index),
+        type: "plain",
+      });
+    }
+
+    let type: HighlightToken["type"] = "symbol";
+
+    if (
+      value.startsWith("<!--") ||
+      value.startsWith("/*") ||
+      (tab === "javascript" && value.startsWith("//"))
+    ) {
+      type = "comment";
+    } else if (
+      value.startsWith('"') ||
+      value.startsWith("'") ||
+      value.startsWith("`")
+    ) {
+      type = "string";
+    } else if (value.startsWith("<") && tab === "html") {
+      type = "tag";
+    } else if (/^#/.test(value) && tab === "css") {
+      type = "number";
+    } else if (/^\d/.test(value)) {
+      type = "number";
+    } else if (/^[a-zA-Z_$]/.test(value)) {
+      type = "keyword";
+    }
+
+    tokens.push({ text: value, type });
+    lastIndex = index + value.length;
+  }
+
+  if (lastIndex < code.length) {
+    tokens.push({
+      text: code.slice(lastIndex),
+      type: "plain",
+    });
+  }
+
+  return tokens;
+}
+
+function validateCss(css: string, errors: string[]) {
+  let braces = 0;
+  let parentheses = 0;
+  let brackets = 0;
+  let quote = "";
+  let comment = false;
+
+  for (let index = 0; index < css.length; index++) {
+    const current = css[index];
+    const next = css[index + 1];
+
+    if (comment) {
+      if (current === "*" && next === "/") {
+        comment = false;
+        index++;
+      }
+      continue;
+    }
+
+    if (quote) {
+      if (current === "\\") {
+        index++;
+        continue;
+      }
+
+      if (current === quote) quote = "";
+      continue;
+    }
+
+    if (current === "/" && next === "*") {
+      comment = true;
+      index++;
+      continue;
+    }
+
+    if (current === '"' || current === "'") {
+      quote = current;
+      continue;
+    }
+
+    if (current === "{") braces++;
+    if (current === "}") braces--;
+
+    if (current === "(") parentheses++;
+    if (current === ")") parentheses--;
+
+    if (current === "[") brackets++;
+    if (current === "]") brackets--;
+
+    if (braces < 0 || parentheses < 0 || brackets < 0) {
+      errors.push("CSS-এ অতিরিক্ত closing bracket পাওয়া গেছে।");
+      return;
+    }
+  }
+
+  if (quote) {
+    errors.push("CSS-এ একটি string quotation বন্ধ করা হয়নি।");
+  }
+
+  if (comment) {
+    errors.push("CSS-এর একটি comment বন্ধ করা হয়নি।");
+  }
+
+  if (braces > 0) {
+    errors.push("CSS-এর একটি বা একাধিক opening brace বন্ধ করা হয়নি।");
+  }
+
+  if (parentheses > 0) {
+    errors.push("CSS-এর একটি বা একাধিক opening parenthesis বন্ধ করা হয়নি।");
+  }
+
+  if (brackets > 0) {
+    errors.push("CSS-এর একটি বা একাধিক opening square bracket বন্ধ করা হয়নি।");
+  }
+}
+
 function validateDocument(document: DescriptionDocument) {
   const errors: string[] = [];
   const warnings: string[] = [];
 
+  if (document.html.length > MAX_CODE_LENGTH) {
+    errors.push("HTML অংশের সর্বোচ্চ সীমা ২০,০০০ অক্ষর।");
+  }
+
+  if (document.css.length > MAX_CODE_LENGTH) {
+    errors.push("CSS অংশের সর্বোচ্চ সীমা ২০,০০০ অক্ষর।");
+  }
+
+  if (document.javascript.length > MAX_CODE_LENGTH) {
+    errors.push("JavaScript অংশের সর্বোচ্চ সীমা ২০,০০০ অক্ষর।");
+  }
+
   if (/<\s*script\b/i.test(document.html)) {
     errors.push(
-      "HTML অংশে script tag ব্যবহার করবেন না। JavaScript আলাদা JavaScript tab-এ লিখুন।"
+      "HTML-এ script tag ব্যবহার করবেন না। JavaScript আলাদা Tab-এ লিখুন।"
     );
   }
 
   if (/\son[a-z]+\s*=/i.test(document.html)) {
     errors.push(
-      "HTML-এর মধ্যে inline event handler পাওয়া গেছে। Event logic JavaScript tab-এ লিখুন।"
+      "HTML-এর inline event handler ব্যবহার করা যাবে না। JavaScript Tab ব্যবহার করুন।"
     );
   }
 
   if (/javascript\s*:/i.test(document.html)) {
+    errors.push("HTML-এ javascript: URL ব্যবহার করা যাবে না।");
+  }
+
+  if (/\ssrcdoc\s*=/i.test(document.html)) {
+    errors.push("HTML-এর মধ্যে iframe srcdoc ব্যবহার করা যাবে না।");
+  }
+
+  if (/<\s*(iframe|object|embed|base)\b/i.test(document.html)) {
     errors.push(
-      "HTML-এ javascript: URL ব্যবহার করা যাবে না।"
+      "HTML-এ iframe, object, embed বা base element ব্যবহার করা যাবে না।"
     );
   }
 
   if (/@import\b/i.test(document.css)) {
     errors.push(
-      "CSS @import আপাতত অনুমোদিত নয়। প্রয়োজনীয় CSS সরাসরি CSS tab-এ লিখুন।"
+      "CSS @import অনুমোদিত নয়। প্রয়োজনীয় CSS সরাসরি CSS Tab-এ লিখুন।"
     );
   }
 
-  const cssStack: string[] = [];
-
-  for (const character of document.css) {
-    if (character === "{") cssStack.push(character);
-
-    if (character === "}") {
-      if (cssStack.length === 0) {
-        errors.push("CSS-এ অতিরিক্ত closing brace } পাওয়া গেছে।");
-        break;
-      }
-
-      cssStack.pop();
-    }
-  }
-
-  if (cssStack.length > 0) {
-    errors.push("CSS-এর একটি বা একাধিক opening brace { বন্ধ করা হয়নি।");
-  }
-
-  // JavaScript is parsed and tested inside the isolated iframe preview.
-  // Avoid Function/eval here because production CSP may block unsafe-eval.
+  validateCss(document.css, errors);
 
   if (!document.html.trim()) {
     warnings.push("HTML অংশটি এখনো খালি আছে।");
+  }
+
+  if (!document.javascript.trim()) {
+    warnings.push("JavaScript অংশে কোনো Code দেওয়া হয়নি।");
   }
 
   return { errors, warnings };
@@ -128,7 +271,11 @@ export default function ProductDescriptionEditor({
   const [tab, setTab] = useState<EditorTab>("html");
   const [showPreview, setShowPreview] = useState(true);
   const [runtimeErrors, setRuntimeErrors] = useState<string[]>([]);
+  const [previewKey, setPreviewKey] = useState(0);
+
   const frameRef = useRef<HTMLIFrameElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const highlightRef = useRef<HTMLPreElement>(null);
 
   const [document, setDocument] = useState<DescriptionDocument>(
     () => readDocument(value)
@@ -146,6 +293,18 @@ export default function ProductDescriptionEditor({
   const hasErrors =
     validation.errors.length > 0 || runtimeErrors.length > 0;
 
+  const activeCode =
+    tab === "html"
+      ? document.html
+      : tab === "css"
+        ? document.css
+        : document.javascript;
+
+  const highlightedTokens = useMemo(
+    () => tokenizeCode(activeCode, tab),
+    [activeCode, tab]
+  );
+
   function updateDocument(
     key: "html" | "css" | "javascript",
     nextValue: string
@@ -160,6 +319,34 @@ export default function ProductDescriptionEditor({
     onChange(JSON.stringify(nextDocument));
   }
 
+  function handleCodeKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== "Tab") return;
+
+    event.preventDefault();
+
+    const textarea = event.currentTarget;
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const nextValue =
+      activeCode.slice(0, start) +
+      "  " +
+      activeCode.slice(end);
+
+    updateDocument(tab, nextValue);
+
+    requestAnimationFrame(() => {
+      textareaRef.current?.setSelectionRange(start + 2, start + 2);
+      textareaRef.current?.focus();
+    });
+  }
+
+  function syncEditorScroll() {
+    if (!textareaRef.current || !highlightRef.current) return;
+
+    highlightRef.current.scrollTop = textareaRef.current.scrollTop;
+    highlightRef.current.scrollLeft = textareaRef.current.scrollLeft;
+  }
+
   const previewDocument = useMemo(() => {
     const safeJavaScript = escapeForInlineScript(
       document.javascript
@@ -171,7 +358,7 @@ export default function ProductDescriptionEditor({
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy"
-content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data: https:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'; frame-src 'none';">
+content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'; media-src 'none';">
 <style>
 * { box-sizing: border-box; }
 body { margin: 0; padding: 16px; font-family: Arial, sans-serif; }
@@ -186,7 +373,7 @@ ${document.html}
     try {
       window.parent.postMessage({
         type: "DN_DESCRIPTION_PREVIEW_ERROR",
-        message: String(message)
+        message: String(message).slice(0, 500)
       }, "*");
     } catch (_) {}
   }
@@ -223,19 +410,18 @@ ${document.html}
         return;
       }
 
-      if (
-        event.data?.type === "DN_DESCRIPTION_PREVIEW_ERROR"
-      ) {
-        setRuntimeErrors((current) => {
-          const message = String(
-            event.data.message || "Runtime error"
-          );
-
-          if (current.includes(message)) return current;
-
-          return [...current, message].slice(0, 8);
-        });
+      if (event.data?.type !== "DN_DESCRIPTION_PREVIEW_ERROR") {
+        return;
       }
+
+      const message = String(
+        event.data.message || "Preview runtime error"
+      ).slice(0, 500);
+
+      setRuntimeErrors((current) => {
+        if (current.includes(message)) return current;
+        return [...current, message].slice(0, 8);
+      });
     }
 
     window.addEventListener("message", handleMessage);
@@ -249,19 +435,26 @@ ${document.html}
     setRuntimeErrors([]);
   }, [document.html, document.css, document.javascript]);
 
-  const activeCode =
-    tab === "html"
-      ? document.html
-      : tab === "css"
-        ? document.css
-        : document.javascript;
-
   const placeholder =
     tab === "html"
-      ? "<section class=\"welcome\">\n  <h1>Hello World</h1>\n  <p>Write your product description here.</p>\n</section>"
+      ? `<section class="welcome">
+  <h1>Hello World</h1>
+  <p>Write your product description here.</p>
+</section>`
       : tab === "css"
-        ? ".welcome {\n  padding: 24px;\n  border-radius: 12px;\n  background: #eafaff;\n  color: #123;\n}\n"
-        : 'document.querySelector(".welcome")?.addEventListener("click", () => {\n  console.log("Welcome clicked");\n});';
+        ? `.welcome {
+  padding: 24px;
+  border-radius: 12px;
+  background: #eafaff;
+  color: #123;
+}`
+        : `document.querySelector(".welcome")?.addEventListener("click", () => {
+  console.log("Welcome clicked");
+});`;
+
+  function selectTab(nextTab: EditorTab) {
+    setTab(nextTab);
+  }
 
   return (
     <div className="pde-root">
@@ -275,16 +468,16 @@ ${document.html}
           </p>
         </div>
 
-        <span className="pde-version">EDITOR V1</span>
+        <span className="pde-version">EDITOR V2</span>
       </div>
 
-      <div className="pde-tabs" role="tablist">
+      <div className="pde-tabs" role="tablist" aria-label="Code language">
         <button
           type="button"
           role="tab"
           aria-selected={tab === "html"}
           className={tab === "html" ? "active" : ""}
-          onClick={() => setTab("html")}
+          onClick={() => selectTab("html")}
           disabled={disabled}
         >
           HTML + Text
@@ -295,7 +488,7 @@ ${document.html}
           role="tab"
           aria-selected={tab === "css"}
           className={tab === "css" ? "active" : ""}
-          onClick={() => setTab("css")}
+          onClick={() => selectTab("css")}
           disabled={disabled}
         >
           CSS
@@ -306,7 +499,7 @@ ${document.html}
           role="tab"
           aria-selected={tab === "javascript"}
           className={tab === "javascript" ? "active" : ""}
-          onClick={() => setTab("javascript")}
+          onClick={() => selectTab("javascript")}
           disabled={disabled}
         >
           JavaScript
@@ -323,28 +516,49 @@ ${document.html}
         </strong>
 
         <span>
-          {activeCode.length.toLocaleString()} characters
+          {activeCode.length.toLocaleString()} /{" "}
+          {MAX_CODE_LENGTH.toLocaleString()} characters
         </span>
       </div>
 
-      <textarea
-        className="pde-code"
-        value={activeCode}
-        onChange={(event) =>
-          updateDocument(tab, event.target.value)
-        }
-        placeholder={placeholder}
-        spellCheck={false}
-        autoCapitalize="off"
-        autoCorrect="off"
-        disabled={disabled}
-        maxLength={20000}
-        aria-label={`${tab} editor`}
-      />
+      <div className="pde-editor-surface">
+        <pre
+          ref={highlightRef}
+          className="pde-highlight"
+          aria-hidden="true"
+        >
+          <code>
+            {highlightedTokens.map((token, index) => (
+              <span className={`token-${token.type}`} key={index}>
+                {token.text}
+              </span>
+            ))}
+            {"\n"}
+          </code>
+        </pre>
+
+        <textarea
+          ref={textareaRef}
+          className="pde-code"
+          value={activeCode}
+          onChange={(event) => updateDocument(tab, event.target.value)}
+          onKeyDown={handleCodeKeyDown}
+          onScroll={syncEditorScroll}
+          placeholder={placeholder}
+          spellCheck={false}
+          autoCapitalize="off"
+          autoCorrect="off"
+          autoComplete="off"
+          disabled={disabled}
+          maxLength={MAX_CODE_LENGTH}
+          aria-label={`${tab} editor`}
+          wrap="off"
+        />
+      </div>
 
       <div className="pde-editor-help">
         {tab === "html" &&
-          "এখানে সাধারণ লেখা এবং HTML markup লিখুন। JavaScript code আলাদা tab-এ লিখুন।"}
+          "সাধারণ লেখা এবং HTML markup লিখুন। JavaScript আলাদা Tab-এ লিখুন।"}
 
         {tab === "css" &&
           "এখানে HTML-এর design, color, spacing, layout এবং responsive CSS লিখুন।"}
@@ -353,12 +567,18 @@ ${document.html}
           "এখানে Description-এর interactive feature-এর JavaScript লিখুন।"}
       </div>
 
+      <div className="pde-shortcuts">
+        <span>Tab</span> দুইটি Space Indent
+        <span>Live</span> Preview
+        <span>Sandbox</span> Isolated Execution
+      </div>
+
       <div className="pde-validation">
         <div className="pde-validation-heading">
           <strong>Code Diagnostics</strong>
 
           <span className={hasErrors ? "error" : "valid"}>
-            {hasErrors ? "Errors detected" : "No detected errors"}
+            {hasErrors ? "Errors detected" : "No current diagnostics"}
           </span>
         </div>
 
@@ -392,9 +612,9 @@ ${document.html}
 
         {!hasErrors && (
           <p className="pde-clean">
-            HTML ও CSS-এর প্রাথমিক পরীক্ষা সম্পন্ন। JavaScript-এর
-            Syntax বা Runtime Error হলে Sandbox Preview-তে ধরা পড়ে
-            এখানে দেখানো হবে।
+            প্রাথমিক HTML ও CSS পরীক্ষা সম্পন্ন। JavaScript-এর
+            Runtime Error Preview-তে ধরা পড়লে এখানে দেখানো হবে।
+            এটি সম্পূর্ণ Security বা Code Correctness Audit নয়।
           </p>
         )}
       </div>
@@ -407,23 +627,40 @@ ${document.html}
           </small>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowPreview((current) => !current)}
-        >
-          {showPreview ? "Hide Preview" : "Show Preview"}
-        </button>
+        <div className="pde-preview-actions">
+          <button
+            type="button"
+            onClick={() => setPreviewKey((current) => current + 1)}
+            disabled={disabled || hasErrors}
+          >
+            Refresh Preview
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowPreview((current) => !current)}
+          >
+            {showPreview ? "Hide Preview" : "Show Preview"}
+          </button>
+        </div>
       </div>
 
       {showPreview && (
         <div className="pde-preview-frame">
-          <iframe
-            ref={frameRef}
-            title="Product description live preview"
-            sandbox="allow-scripts"
-            referrerPolicy="no-referrer"
-            srcDoc={previewDocument}
-          />
+          {hasErrors ? (
+            <div className="pde-preview-blocked">
+              Preview চালানোর আগে Code Error ঠিক করুন।
+            </div>
+          ) : (
+            <iframe
+              key={previewKey}
+              ref={frameRef}
+              title="Product description live preview"
+              sandbox="allow-scripts"
+              referrerPolicy="no-referrer"
+              srcDoc={previewDocument}
+            />
+          )}
         </div>
       )}
 
@@ -432,8 +669,9 @@ ${document.html}
         <p>
           Preview আলাদা Sandbox-এ চলে। এই Description-এর
           JavaScript মূল Dimension Nexus Admin Panel বা
-          ওয়েবসাইটের নিয়ন্ত্রণ পাবে না। Preview-তে network
-          request, form submission এবং বাইরের frame বন্ধ রাখা হয়েছে।
+          ওয়েবসাইটের নিয়ন্ত্রণ পাবে না। Network connection,
+          external frames, form submission, object এবং media
+          loading Content Security Policy দিয়ে সীমাবদ্ধ।
         </p>
       </div>
 
@@ -517,7 +755,7 @@ ${document.html}
         }
 
         .pde-tabs button:disabled {
-          opacity: .55;
+          opacity: 0.55;
           cursor: not-allowed;
         }
 
@@ -540,38 +778,119 @@ ${document.html}
           font-size: 9px;
         }
 
-        .pde-code {
-          display: block;
+        .pde-editor-surface {
+          position: relative;
           width: 100%;
+          min-width: 0;
           min-height: 230px;
-          resize: vertical;
-          padding: 13px;
+          overflow: hidden;
           border: 1px solid #31506a;
           border-radius: 9px;
-          outline: none;
           background: #050f1d;
-          color: #b9f4ed;
+        }
+
+        .pde-highlight,
+        .pde-code {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          min-height: 230px;
+          margin: 0;
+          padding: 13px;
+          border: 0;
           font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
           font-size: 11px;
+          font-weight: 400;
           line-height: 1.75;
+          letter-spacing: normal;
           tab-size: 2;
           white-space: pre;
+          overflow: auto;
           overflow-wrap: normal;
         }
 
+        .pde-highlight {
+          pointer-events: none;
+          color: #b9f4ed;
+          scrollbar-width: none;
+        }
+
+        .pde-highlight::-webkit-scrollbar {
+          display: none;
+        }
+
+        .pde-code {
+          z-index: 1;
+          resize: vertical;
+          outline: none;
+          background: transparent;
+          color: transparent;
+          caret-color: #ffffff;
+          -webkit-text-fill-color: transparent;
+        }
+
+        .pde-code::selection {
+          background: #4aa7d866;
+          -webkit-text-fill-color: transparent;
+        }
+
         .pde-code:focus {
-          border-color: #61d9dc;
-          box-shadow: 0 0 0 2px #61d9dc18;
+          box-shadow: inset 0 0 0 1px #61d9dc;
         }
 
         .pde-code:disabled {
-          opacity: .6;
+          opacity: 0.6;
+        }
+
+        .pde-highlight .token-tag {
+          color: #73d9ff;
+        }
+
+        .pde-highlight .token-string {
+          color: #b7e994;
+        }
+
+        .pde-highlight .token-comment {
+          color: #718da5;
+          font-style: italic;
+        }
+
+        .pde-highlight .token-keyword {
+          color: #d5a6ff;
+        }
+
+        .pde-highlight .token-number {
+          color: #f4c77b;
+        }
+
+        .pde-highlight .token-symbol {
+          color: #8cecff;
         }
 
         .pde-editor-help {
           color: #829bb4;
           font-size: 9px;
           line-height: 1.7;
+        }
+
+        .pde-shortcuts {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 7px;
+          color: #91a8c2;
+          font-size: 9px;
+        }
+
+        .pde-shortcuts span {
+          padding: 4px 6px;
+          border: 1px solid #31506a;
+          border-radius: 5px;
+          background: #10283c;
+          color: #8cecff;
+          font-size: 8px;
+          font-weight: 800;
         }
 
         .pde-validation {
@@ -644,7 +963,7 @@ ${document.html}
           flex-wrap: wrap;
         }
 
-        .pde-preview-heading div {
+        .pde-preview-heading > div:first-child {
           display: grid;
           gap: 4px;
         }
@@ -660,7 +979,13 @@ ${document.html}
           line-height: 1.6;
         }
 
-        .pde-preview-heading button {
+        .pde-preview-actions {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 7px;
+        }
+
+        .pde-preview-actions button {
           padding: 8px 10px;
           border: 1px solid #247c91;
           border-radius: 8px;
@@ -669,6 +994,11 @@ ${document.html}
           font-size: 9px;
           font-weight: 800;
           cursor: pointer;
+        }
+
+        .pde-preview-actions button:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
         }
 
         .pde-preview-frame {
@@ -684,6 +1014,17 @@ ${document.html}
           height: 320px;
           border: 0;
           background: #fff;
+        }
+
+        .pde-preview-blocked {
+          display: grid;
+          min-height: 160px;
+          place-items: center;
+          padding: 18px;
+          background: #fff4f4;
+          color: #a52b3d;
+          font-size: 12px;
+          text-align: center;
         }
 
         .pde-security-note {
@@ -710,13 +1051,29 @@ ${document.html}
             padding: 11px;
           }
 
+          .pde-editor-surface,
+          .pde-highlight,
           .pde-code {
             min-height: 200px;
+          }
+
+          .pde-highlight,
+          .pde-code {
             font-size: 10px;
           }
 
           .pde-preview-frame iframe {
             height: 280px;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .pde-root *,
+          .pde-root *::before,
+          .pde-root *::after {
+            scroll-behavior: auto !important;
+            animation-duration: 0.01ms !important;
+            transition-duration: 0.01ms !important;
           }
         }
       `}</style>
