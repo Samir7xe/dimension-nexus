@@ -1,3 +1,4 @@
+
 import { prisma } from "@/lib/prisma";
 import ProductDiscovery from "@/components/ProductDiscovery";
 import SiteHeader from "@/components/SiteHeader";
@@ -37,21 +38,6 @@ export default async function ProductsPage() {
       <SiteHeader variant="back" backHref="/" />
 
       <div className="products-container">
-        <header className="products-heading">
-          <span className="products-eyebrow">
-            DISCOVER THE ECOSYSTEM
-          </span>
-
-          <h1>
-            Explore <span>Products</span>
-          </h1>
-
-          <p>
-            Discover applications, websites, online tools and digital
-            products. Explore the ecosystem and find what you need.
-          </p>
-        </header>
-
         <ProductDiscovery categories={categories} />
 
         <footer className="products-footer">
@@ -76,42 +62,7 @@ export default async function ProductsPage() {
           width: 100%;
           max-width: 1200px;
           margin: 0 auto;
-          padding: 28px 22px 65px;
-        }
-
-        .products-heading {
-          margin: 0 auto 27px;
-          text-align: center;
-        }
-
-        .products-eyebrow {
-          display: inline-block;
-          color: var(--cyan);
-          font-size: 9px;
-          font-weight: 850;
-          letter-spacing: .2em;
-        }
-
-        .products-heading h1 {
-          margin: 10px 0 8px;
-          color: var(--text);
-          font-family: "Space Grotesk", sans-serif;
-          font-size: clamp(29px, 5vw, 43px);
-          font-weight: 800;
-          line-height: 1.15;
-          letter-spacing: -.055em;
-        }
-
-        .products-heading h1 span {
-          color: var(--cyan);
-        }
-
-        .products-heading p {
-          max-width: 560px;
-          margin: 0 auto;
-          color: var(--muted);
-          font-size: 12px;
-          line-height: 1.75;
+          padding: 20px 22px 65px;
         }
 
         .products-footer {
@@ -125,20 +76,7 @@ export default async function ProductsPage() {
 
         @media (max-width: 600px) {
           .products-container {
-            padding: 23px 14px 48px;
-          }
-
-          .products-heading {
-            margin-bottom: 21px;
-          }
-
-          .products-heading h1 {
-            font-size: 31px;
-          }
-
-          .products-heading p {
-            max-width: 340px;
-            font-size: 11px;
+            padding: 15px 14px 48px;
           }
         }
 
