@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { AdminShell } from "../../admin-shell";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
+import { MediaLibraryUploader } from "@/components/admin/MediaLibraryUploader";
+import { MediaLibraryPreview } from "@/components/admin/MediaLibraryPreview";
 
 const PAGE_PATH = "/creator-room-7f3c/information/media";
 
@@ -19,30 +21,19 @@ function getText(value: FormDataEntryValue | null) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function validateMedia(formData: FormData) {
+function validateMetadata(formData: FormData) {
   const name = getText(formData.get("name"));
   const fileName = getText(formData.get("fileName"));
-  const fileUrl = getText(formData.get("fileUrl"));
-  const mimeType = getText(formData.get("mimeType"));
+  const mimeType = getText(formData.get("mimeType")).toLowerCase();
   const altText = getText(formData.get("altText"));
   const folder = getText(formData.get("folder"));
-
-  let parsedUrl: URL;
-
-  try {
-    parsedUrl = new URL(fileUrl);
-  } catch {
-    redirect(`${PAGE_PATH}?error=url`);
-  }
 
   if (
     !name ||
     name.length > 150 ||
     !fileName ||
     fileName.length > 255 ||
-    fileUrl.length > 2048 ||
-    !["https:", "http:"].includes(parsedUrl.protocol) ||
-    (mimeType && !mimeType.toLowerCase().startsWith("image/")) ||
+    (mimeType && !mimeType.startsWith("image/")) ||
     mimeType.length > 120 ||
     altText.length > 300 ||
     folder.length > 100
@@ -53,23 +44,43 @@ function validateMedia(formData: FormData) {
   return {
     name,
     fileName,
-    fileUrl: parsedUrl.toString(),
-    mediaType: "IMAGE" as const,
     mimeType: mimeType || null,
     altText: altText || null,
     folder: folder || null,
   };
 }
 
-async function addMedia(formData: FormData) {
+async function addExternalMedia(formData: FormData) {
   "use server";
 
   await requireAdmin();
 
-  const data = validateMedia(formData);
+  const metadata = validateMetadata(formData);
+  const fileUrl = getText(formData.get("fileUrl"));
+
+  let parsedUrl: URL;
 
   try {
-    await prisma.mediaAsset.create({ data });
+    parsedUrl = new URL(fileUrl);
+  } catch {
+    redirect(`${PAGE_PATH}?error=url`);
+  }
+
+  if (
+    fileUrl.length > 2048 ||
+    !["https:", "http:"].includes(parsedUrl.protocol)
+  ) {
+    redirect(`${PAGE_PATH}?error=url`);
+  }
+
+  try {
+    await prisma.mediaAsset.create({
+      data: {
+        ...metadata,
+        fileUrl: parsedUrl.toString(),
+        mediaType: "IMAGE",
+      },
+    });
   } catch {
     redirect(`${PAGE_PATH}?error=save`);
   }
@@ -85,18 +96,65 @@ async function updateMedia(formData: FormData) {
 
   const id = getText(formData.get("id"));
 
-  if (!id) {
+  if (!id || id.length > 100) {
     redirect(`${PAGE_PATH}?error=invalid`);
   }
 
-  const data = validateMedia(formData);
+  const metadata = validateMetadata(formData);
 
   try {
+    const existing = await prisma.mediaAsset.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        storageKey: true,
+        fileUrl: true,
+      },
+    });
+
+    if (!existing) {
+      redirect(`${PAGE_PATH}?error=not-found`);
+    }
+
+    const externalUrl = getText(formData.get("fileUrl"));
+
+    let safeExternalUrl: string | undefined;
+
+    if (!existing.storageKey && externalUrl) {
+      let parsedUrl: URL;
+
+      try {
+        parsedUrl = new URL(externalUrl);
+      } catch {
+        redirect(`${PAGE_PATH}?error=url`);
+      }
+
+      if (
+        externalUrl.length > 2048 ||
+        !["https:", "http:"].includes(parsedUrl.protocol)
+      ) {
+        redirect(`${PAGE_PATH}?error=url`);
+      }
+
+      safeExternalUrl = parsedUrl.toString();
+    }
+
     await prisma.mediaAsset.update({
       where: { id },
-      data,
+      data: {
+        ...metadata,
+        ...(safeExternalUrl ? { fileUrl: safeExternalUrl } : {}),
+      },
     });
-  } catch {
+  } catch (error) {
+    if (
+      error &&
+      typeof error === "object" &&
+      "digest" in error
+    ) {
+      throw error;
+    }
+
     redirect(`${PAGE_PATH}?error=save`);
   }
 
@@ -111,7 +169,7 @@ async function deleteMedia(formData: FormData) {
 
   const id = getText(formData.get("id"));
 
-  if (!id) {
+  if (!id || id.length > 100) {
     redirect(`${PAGE_PATH}?error=invalid`);
   }
 
@@ -152,17 +210,17 @@ async function deleteMedia(formData: FormData) {
 }
 
 const errors: Record<string, string> = {
-  url: "সঠিক HTTP অথবা HTTPS URL দিন।",
+  url: "সঠিক HTTP অথবা HTTPS Image URL দিন।",
   invalid: "তথ্যগুলো যাচাই করে আবার চেষ্টা করুন।",
   save: "Media Asset সংরক্ষণ করা যায়নি।",
   delete: "Media Asset মুছে ফেলা যায়নি।",
   "not-found": "এই Media Asset খুঁজে পাওয়া যায়নি।",
   "in-use":
-    "এই Asset কোনো Product বা Product Logo-তে ব্যবহৃত হচ্ছে। আগে সেই সংযোগ সরাতে হবে।",
+    "এই Image কোনো Product বা Product Logo-তে ব্যবহৃত হচ্ছে। আগে সেই সংযোগ সরাতে হবে।",
 };
 
 const successMessages: Record<string, string> = {
-  added: "নতুন Media Asset যোগ হয়েছে।",
+  added: "নতুন Image Media Library-তে যোগ হয়েছে।",
   updated: "Media Asset আপডেট হয়েছে।",
   deleted: "Media Asset মুছে ফেলা হয়েছে।",
 };
@@ -184,12 +242,6 @@ function formatFileSize(bytes: bigint | null) {
   return `${(size / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function MediaIcon({ type }: { type: string }) {
-  const icons: Record<string, string> = { IMAGE: "▧" };
-
-  return <span className="media-icon">{icons[type] || "◇"}</span>;
-}
-
 export default async function MediaLibrary({
   searchParams,
 }: {
@@ -203,7 +255,6 @@ export default async function MediaLibrary({
   await requireAdmin();
 
   const params = await searchParams;
-
   const query = (params.q || "").trim().slice(0, 100);
   const selectedFolder = (params.folder || "").trim().slice(0, 100);
 
@@ -215,6 +266,7 @@ export default async function MediaLibrary({
       name: true,
       fileName: true,
       fileUrl: true,
+      storageKey: true,
       mediaType: true,
       mimeType: true,
       altText: true,
@@ -238,8 +290,6 @@ export default async function MediaLibrary({
     )
   ).sort((a, b) => a.localeCompare(b));
 
-  const imageCount = assets.length;
-
   const filteredAssets = assets.filter((asset) => {
     const matchesQuery =
       !query ||
@@ -253,34 +303,40 @@ export default async function MediaLibrary({
     return matchesQuery && matchesFolder;
   });
 
+  const previewAssets = filteredAssets.map((asset) => ({
+    id: asset.id,
+    name: asset.name,
+    fileName: asset.fileName,
+    fileUrl: asset.fileUrl,
+    hasStorageFile: Boolean(asset.storageKey),
+    altText: asset.altText,
+  }));
+
   const hasFilters = Boolean(query || selectedFolder);
 
   return (
     <AdminShell
       activeGroup="information"
       title="Media Library"
-      description="Manage website images, logos and image references."
+      description="Manage website images and image references."
     >
       <main className="media-page">
-        <section className="hero">
-          <div className="hero-top">
-            <div>
-              <span className="eyebrow">INFORMATION / MEDIA</span>
-              <h1>Media Library</h1>
-              <p>
-                আপনার Website-এর সব ছবি ও Logo একটি নির্দিষ্ট জায়গা
-                থেকে পরিচালনা করুন।
-              </p>
-            </div>
-            <div className="hero-symbol">▧</div>
+        <section className="media-hero">
+          <div>
+            <span className="eyebrow">INFORMATION / MEDIA</span>
+            <h1>Media Library</h1>
+            <p>
+              আপনার Website-এর সব Image একটি নির্দিষ্ট জায়গা
+              থেকে Upload, Preview ও পরিচালনা করুন।
+            </p>
           </div>
 
-          <div className="stats-grid">
-            <div className="stat-card">
-              <span>Total Images</span>
-              <strong>{imageCount}</strong>
-              <small>Image assets in library</small>
-            </div>
+          <div className="hero-symbol">▧</div>
+
+          <div className="hero-stat">
+            <span>Total Images</span>
+            <strong>{assets.length}</strong>
+            <small>Images in your library</small>
           </div>
         </section>
 
@@ -296,34 +352,28 @@ export default async function MediaLibrary({
           </div>
         )}
 
-        <section className="panel">
+        <MediaLibraryUploader />
+
+        <section className="panel external-panel">
           <div className="section-heading">
             <div>
-              <span className="eyebrow">ADD TO LIBRARY</span>
-              <h2>নতুন Media Asset</h2>
+              <span className="eyebrow">EXTERNAL IMAGE</span>
+              <h2>Image URL যোগ করুন</h2>
               <p>
-                আগে থেকে Storage বা Hosting-এ থাকা Image-এর তথ্য যোগ করুন।
+                আগে থেকে অন্য Hosting-এ থাকা Image-এর URL
+                Library-তে সংরক্ষণ করতে পারবেন।
               </p>
             </div>
-            <span className="section-icon">＋</span>
           </div>
 
-          <div className="upload-info">
-            <strong>File storage information</strong>
-            <p>
-              এই ফর্মে Image-এর URL ও তথ্য সংরক্ষিত হয়। সরাসরি
-              ফাইল Upload এবং Storage integration এখনো যুক্ত করা হয়নি।
-            </p>
-          </div>
-
-          <form action={addMedia} className="asset-form">
+          <form action={addExternalMedia} className="asset-form">
             <label>
               Asset Name
               <input
                 name="name"
                 required
                 maxLength={150}
-                placeholder="Dimension Nexus Logo"
+                placeholder="Image name"
               />
             </label>
 
@@ -333,18 +383,18 @@ export default async function MediaLibrary({
                 name="fileName"
                 required
                 maxLength={255}
-                placeholder="dimension-logo.png"
+                placeholder="image.png"
               />
             </label>
 
             <label className="full-field">
-              File URL
+              Image URL
               <input
                 name="fileUrl"
                 type="url"
                 required
                 maxLength={2048}
-                placeholder="https://example.com/media/image.png"
+                placeholder="https://example.com/image.png"
               />
             </label>
 
@@ -353,7 +403,7 @@ export default async function MediaLibrary({
               <input
                 name="folder"
                 maxLength={100}
-                placeholder="logos, products, banners"
+                placeholder="products"
               />
             </label>
 
@@ -366,18 +416,18 @@ export default async function MediaLibrary({
               />
             </label>
 
-            <label>
+            <label className="full-field">
               Alt Text
               <input
                 name="altText"
                 maxLength={300}
-                placeholder="Describe the image"
+                placeholder="Describe this image"
               />
             </label>
 
             <div className="full-field">
               <button className="primary-button" type="submit">
-                <span>＋</span> Add Media Asset
+                Add External Image
               </button>
             </div>
           </form>
@@ -389,9 +439,11 @@ export default async function MediaLibrary({
               <span className="eyebrow">YOUR COLLECTION</span>
               <h2>Saved Media Assets</h2>
               <p>
-                Library-তে থাকা Asset খুঁজুন, দেখুন এবং পরিচালনা করুন।
+                Image Preview, তথ্য, Search, Folder Filter ও
+                Asset Management।
               </p>
             </div>
+
             <div className="collection-total">
               <strong>{filteredAssets.length}</strong>
               <span>Showing</span>
@@ -399,13 +451,13 @@ export default async function MediaLibrary({
           </div>
 
           <form method="GET" className="filter-form">
-            <label className="search-field">
-              Search Assets
+            <label>
+              Search Images
               <input
                 name="q"
                 type="search"
                 defaultValue={query}
-                placeholder="Search by name, file or alt text..."
+                placeholder="Search name, file or alt text..."
               />
             </label>
 
@@ -425,6 +477,7 @@ export default async function MediaLibrary({
               <button className="filter-button" type="submit">
                 Apply Filters
               </button>
+
               {hasFilters && (
                 <a className="clear-button" href={PAGE_PATH}>
                   Clear
@@ -435,192 +488,200 @@ export default async function MediaLibrary({
 
           <div className="results-line">
             <span>
-              {hasFilters ? "Filtered results" : "All library assets"}
+              {hasFilters ? "Filtered images" : "All library images"}
             </span>
-            <span>{filteredAssets.length} Assets</span>
+            <span>{filteredAssets.length} Images</span>
           </div>
 
-          {filteredAssets.length === 0 ? (
-            <div className="empty-state">
-              <div className="empty-icon">▧</div>
-              <strong>
-                {assets.length === 0
-                  ? "Your Media Library is Empty"
-                  : "No Matching Assets"}
-              </strong>
-              <p>
-                {assets.length === 0
-                  ? "নতুন Media Asset যোগ করলে এখানে দেখা যাবে।"
-                  : "Search অথবা Filter পরিবর্তন করে আবার চেষ্টা করুন।"}
-              </p>
-              {hasFilters && (
-                <a className="clear-button" href={PAGE_PATH}>
-                  Clear Filters
-                </a>
-              )}
-            </div>
-          ) : (
-            <div className="asset-grid">
-              {filteredAssets.map((asset) => {
-                const isUsed =
-                  asset._count.productLinks > 0 ||
-                  asset._count.logoProducts > 0;
+          {filteredAssets.length > 0 ? (
+            <>
+              <MediaLibraryPreview assets={previewAssets} />
 
-                return (
-                  <article className="asset-card" key={asset.id}>
-                    <div className="asset-card-top">
-                      <MediaIcon type={asset.mediaType} />
-                      <span className="type-badge">
-                        {asset.mediaType}
-                      </span>
-                    </div>
+              <div className="asset-management-list">
+                {filteredAssets.map((asset) => {
+                  const isUsed =
+                    asset._count.productLinks > 0 ||
+                    asset._count.logoProducts > 0;
 
-                    <div className="asset-title">
-                      <h3>{asset.name}</h3>
-                      <p>{asset.fileName}</p>
-                    </div>
+                  return (
+                    <article className="asset-management-card" key={asset.id}>
+                      <div className="asset-heading">
+                        <div>
+                          <h3>{asset.name}</h3>
+                          <p>{asset.fileName}</p>
+                        </div>
 
-                    <a
-                      className="preview-link"
-                      href={asset.fileUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`Open ${asset.name}`}
-                    >
-                      <span>View image</span>
-                    </a>
-
-                    <div className="asset-meta">
-                      <div>
-                        <span>Folder</span>
-                        <strong>{asset.folder || "Uncategorized"}</strong>
+                        <span className="type-badge">
+                          {asset.storageKey ? "STORAGE IMAGE" : "EXTERNAL IMAGE"}
+                        </span>
                       </div>
-                      <div>
-                        <span>File Size</span>
-                        <strong>{formatFileSize(asset.fileSize)}</strong>
+
+                      <div className="asset-meta">
+                        <div>
+                          <span>Folder</span>
+                          <strong>{asset.folder || "Uncategorized"}</strong>
+                        </div>
+
+                        <div>
+                          <span>File Size</span>
+                          <strong>{formatFileSize(asset.fileSize)}</strong>
+                        </div>
+
+                        <div>
+                          <span>Product Links</span>
+                          <strong>{asset._count.productLinks}</strong>
+                        </div>
+
+                        <div>
+                          <span>Product Logos</span>
+                          <strong>{asset._count.logoProducts}</strong>
+                        </div>
+
+                        <div>
+                          <span>MIME Type</span>
+                          <strong>{asset.mimeType || "Unknown"}</strong>
+                        </div>
+
+                        <div>
+                          <span>Added</span>
+                          <strong>
+                            {asset.createdAt.toLocaleDateString("en-IN")}
+                          </strong>
+                        </div>
                       </div>
-                      <div>
-                        <span>Product Links</span>
-                        <strong>{asset._count.productLinks}</strong>
-                      </div>
-                      <div>
-                        <span>Product Logos</span>
-                        <strong>{asset._count.logoProducts}</strong>
-                      </div>
-                    </div>
 
-                    {asset.altText && (
-                      <p className="alt-description">
-                        <span>Alt text:</span> {asset.altText}
-                      </p>
-                    )}
+                      {asset.altText && (
+                        <p className="alt-description">
+                          <strong>Alt Text:</strong> {asset.altText}
+                        </p>
+                      )}
 
-                    <a
-                      className="open-url"
-                      href={asset.fileUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Open Media URL
-                    </a>
+                      <details className="edit-details">
+                        <summary>Edit Image Details</summary>
 
-                    <p className="added-date">
-                      Added {asset.createdAt.toLocaleDateString("en-IN")}
-                    </p>
+                        <form action={updateMedia} className="edit-form">
+                          <input
+                            type="hidden"
+                            name="id"
+                            value={asset.id}
+                          />
 
-                    <details className="edit-details">
-                      <summary>Edit Asset Details</summary>
+                          <label>
+                            Asset Name
+                            <input
+                              name="name"
+                              required
+                              maxLength={150}
+                              defaultValue={asset.name}
+                            />
+                          </label>
 
-                      <form action={updateMedia} className="edit-form">
+                          <label>
+                            File Name
+                            <input
+                              name="fileName"
+                              required
+                              maxLength={255}
+                              defaultValue={asset.fileName}
+                            />
+                          </label>
+
+                          {!asset.storageKey && (
+                            <label className="full-field">
+                              External Image URL
+                              <input
+                                name="fileUrl"
+                                type="url"
+                                required
+                                maxLength={2048}
+                                defaultValue={asset.fileUrl}
+                              />
+                            </label>
+                          )}
+
+                          <label>
+                            Folder
+                            <input
+                              name="folder"
+                              maxLength={100}
+                              defaultValue={asset.folder || ""}
+                            />
+                          </label>
+
+                          <label>
+                            MIME Type
+                            <input
+                              name="mimeType"
+                              maxLength={120}
+                              defaultValue={asset.mimeType || ""}
+                            />
+                          </label>
+
+                          <label className="full-field">
+                            Alt Text
+                            <input
+                              name="altText"
+                              maxLength={300}
+                              defaultValue={asset.altText || ""}
+                            />
+                          </label>
+
+                          <div className="full-field">
+                            <button className="primary-button" type="submit">
+                              Save Changes
+                            </button>
+                          </div>
+                        </form>
+                      </details>
+
+                      <form action={deleteMedia} className="delete-form">
                         <input
                           type="hidden"
                           name="id"
                           value={asset.id}
                         />
 
-                        <label>
-                          Asset Name
-                          <input
-                            name="name"
-                            required
-                            maxLength={150}
-                            defaultValue={asset.name}
-                          />
-                        </label>
-
-                        <label>
-                          File Name
-                          <input
-                            name="fileName"
-                            required
-                            maxLength={255}
-                            defaultValue={asset.fileName}
-                          />
-                        </label>
-
-                        <label>
-                          File URL
-                          <input
-                            name="fileUrl"
-                            type="url"
-                            required
-                            maxLength={2048}
-                            defaultValue={asset.fileUrl}
-                          />
-                        </label>
-
-                        <label>
-                          Folder
-                          <input
-                            name="folder"
-                            maxLength={100}
-                            defaultValue={asset.folder || ""}
-                          />
-                        </label>
-
-                        <label>
-                          MIME Type
-                          <input
-                            name="mimeType"
-                            maxLength={120}
-                            defaultValue={asset.mimeType || ""}
-                          />
-                        </label>
-
-                        <label>
-                          Alt Text
-                          <input
-                            name="altText"
-                            maxLength={300}
-                            defaultValue={asset.altText || ""}
-                          />
-                        </label>
-
-                        <button className="primary-button" type="submit">
-                          Save Changes
+                        <button
+                          className="delete-button"
+                          type="submit"
+                          disabled={isUsed}
+                        >
+                          {isUsed
+                            ? "Image Currently In Use"
+                            : "Delete Image"}
                         </button>
-                      </form>
-                    </details>
 
-                    <form action={deleteMedia} className="delete-form">
-                      <input
-                        type="hidden"
-                        name="id"
-                        value={asset.id}
-                      />
-                      <button
-                        className="delete-button"
-                        type="submit"
-                        disabled={isUsed}
-                      >
-                        {isUsed
-                          ? "Asset Currently In Use"
-                          : "Delete Media Asset"}
-                      </button>
-                    </form>
-                  </article>
-                );
-              })}
+                        {isUsed && (
+                          <small>
+                            Product অথবা Logo থেকে সংযোগ সরানোর আগে
+                            এই Image Delete করা যাবে না।
+                          </small>
+                        )}
+                      </form>
+                    </article>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            <div className="empty-state">
+              <span>▧</span>
+              <strong>
+                {assets.length === 0
+                  ? "Your Media Library is Empty"
+                  : "No Matching Images"}
+              </strong>
+              <p>
+                {assets.length === 0
+                  ? "নতুন Image Upload করলে এখানে Preview দেখা যাবে।"
+                  : "Search অথবা Folder Filter পরিবর্তন করে চেষ্টা করুন।"}
+              </p>
+
+              {hasFilters && (
+                <a className="clear-button" href={PAGE_PATH}>
+                  Clear Filters
+                </a>
+              )}
             </div>
           )}
         </section>
@@ -631,239 +692,127 @@ export default async function MediaLibrary({
           width: 100%;
           max-width: 1120px;
           margin: 0 auto;
-          padding: 0 0 28px;
-          color: #eaf4ff;
+          display: grid;
+          gap: 18px;
+          color: #e8f3ff;
         }
 
-        .hero, .panel {
-          border: 1px solid #263c55;
-          border-radius: 19px;
-          background: #0d1c30;
-          margin-bottom: 19px;
+        .media-hero,
+        .panel {
+          border: 1px solid #29445d;
+          border-radius: 15px;
+          background: #0a192b;
+          padding: 18px;
         }
 
-        .hero {
-          padding: 23px;
+        .media-hero {
+          position: relative;
+          overflow: hidden;
           background:
-            radial-gradient(circle at 95% 5%, #16445b 0, transparent 34%),
-            linear-gradient(135deg, #10243e, #0a192c);
+            radial-gradient(ellipse at 85% 10%, #16465b 0%, transparent 42%),
+            linear-gradient(135deg, #0d2036, #081526);
         }
 
-        .hero-top {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 16px;
+        .media-hero h1 {
+          margin: 8px 0;
+          font-size: clamp(24px, 5vw, 34px);
+          letter-spacing: -1px;
         }
 
-        .eyebrow {
-          color: #22d3ee;
-          font-size: 10px;
-          font-weight: 800;
-          letter-spacing: 1.5px;
-        }
-
-        h1 {
-          margin: 9px 0;
-          font-size: clamp(23px, 5vw, 30px);
-          letter-spacing: -.6px;
-        }
-
-        .hero p, .section-heading p {
-          max-width: 610px;
+        .media-hero p,
+        .section-heading p {
+          max-width: 620px;
           margin: 0;
           color: #91a8c2;
-          font-size: 12px;
+          font-size: 11px;
           line-height: 1.8;
         }
 
-        .hero-symbol, .section-icon {
+        .eyebrow {
+          color: #42d7e8;
+          font-size: 9px;
+          font-weight: 900;
+          letter-spacing: 1.5px;
+        }
+
+        .hero-symbol {
+          position: absolute;
+          top: 20px;
+          right: 22px;
+          color: #6de5e0;
+          font-size: 36px;
+          opacity: .65;
+        }
+
+        .hero-stat {
           display: grid;
-          place-items: center;
-          flex-shrink: 0;
-          width: 55px;
-          height: 55px;
-          border: 1px solid #276079;
-          border-radius: 16px;
-          color: #53e3ee;
-          background: #10344a;
-          font-size: 27px;
+          gap: 4px;
+          width: fit-content;
+          min-width: 130px;
+          margin-top: 20px;
+          padding: 12px 15px;
+          border: 1px solid #31536b;
+          border-radius: 10px;
+          background: #10283b;
         }
 
-        .stats-grid {
-          display: grid;
-          grid-template-columns: minmax(0, 1fr);
-          gap: 10px;
-          margin-top: 23px;
+        .hero-stat span,
+        .hero-stat small {
+          color: #9bb4c9;
+          font-size: 9px;
         }
 
-        .stat-card {
-          display: grid;
-          gap: 6px;
-          padding: 13px;
-          border: 1px solid #29445d;
-          border-radius: 13px;
-          background: #09182a;
-        }
-
-        .stat-card span, .stat-card small {
-          color: #91a8c2;
-          font-size: 10px;
-        }
-
-        .stat-card strong {
-          color: #55ddec;
+        .hero-stat strong {
+          color: #78e7e1;
           font-size: 23px;
         }
 
-        .panel {
-          padding: 22px;
+        .notice {
+          padding: 12px 14px;
+          border-radius: 9px;
+          font-size: 11px;
+          line-height: 1.7;
+        }
+
+        .notice.error {
+          border: 1px solid #8c4554;
+          background: #401e2a;
+          color: #ffb5bf;
+        }
+
+        .notice.success {
+          border: 1px solid #286b5b;
+          background: #10372f;
+          color: #8af0c9;
         }
 
         .section-heading {
           display: flex;
-          align-items: center;
           justify-content: space-between;
-          gap: 15px;
+          align-items: flex-start;
+          gap: 14px;
           margin-bottom: 17px;
         }
 
-        h2 {
+        .section-heading h2 {
           margin: 7px 0;
-          font-size: 19px;
-        }
-
-        .section-icon {
-          width: 43px;
-          height: 43px;
-          font-size: 22px;
-        }
-
-        .upload-info {
-          padding: 14px;
-          border: 1px solid #28516a;
-          border-radius: 12px;
-          background: #0b2639;
-        }
-
-        .upload-info strong {
-          color: #8be9f2;
-          font-size: 12px;
-        }
-
-        .upload-info p {
-          margin: 6px 0 0;
-          color: #a0b4c9;
-          font-size: 11px;
-          line-height: 1.8;
-        }
-
-        .asset-form, .edit-form {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 14px;
-          margin-top: 18px;
-        }
-
-        label {
-          display: grid;
-          gap: 7px;
-          color: #b7c8dc;
-          font-size: 11px;
-          font-weight: 700;
-        }
-
-        input, select {
-          width: 100%;
-          min-width: 0;
-          box-sizing: border-box;
-          padding: 12px;
-          border: 1px solid #304761;
-          border-radius: 10px;
-          outline: none;
-          background: #081629;
-          color: #edf5ff;
-          font: inherit;
-          font-size: 12px;
-        }
-
-        input:focus, select:focus {
-          border-color: #22d3ee;
-          box-shadow: 0 0 0 2px #22d3ee18;
-        }
-
-        .full-field {
-          grid-column: 1 / -1;
-        }
-
-        button {
-          min-height: 43px;
-          border: 0;
-          border-radius: 10px;
-          font: inherit;
-          font-size: 11px;
-          font-weight: 800;
-          cursor: pointer;
-          transition: filter .2s, transform .2s;
-        }
-
-        button:hover:not(:disabled) {
-          filter: brightness(1.08);
-        }
-
-        button:active:not(:disabled) {
-          transform: scale(.985);
-        }
-
-        button:disabled {
-          opacity: .55;
-          cursor: not-allowed;
-        }
-
-        .primary-button {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 8px;
-          width: 100%;
-          padding: 12px 17px;
-          background: linear-gradient(110deg, #70e8dc, #75a8ff);
-          color: #061526;
-        }
-
-        .notice {
-          padding: 13px 15px;
-          margin-bottom: 15px;
-          border-radius: 11px;
-          font-size: 12px;
-          line-height: 1.6;
-        }
-
-        .error {
-          color: #ffb3bd;
-          background: #4b1e2a;
-          border: 1px solid #8c4554;
-        }
-
-        .success {
-          color: #8af0c9;
-          background: #10372f;
-          border: 1px solid #286b5b;
+          font-size: 18px;
         }
 
         .collection-total {
           display: grid;
           justify-items: center;
+          gap: 3px;
           min-width: 62px;
-          padding: 8px 10px;
-          border: 1px solid #28516a;
-          border-radius: 12px;
-          background: #102c40;
+          padding: 9px;
+          border: 1px solid #294b61;
+          border-radius: 9px;
+          background: #10263a;
         }
 
         .collection-total strong {
-          color: #5ce2ef;
-          font-size: 18px;
+          color: #72e5df;
+          font-size: 19px;
         }
 
         .collection-total span {
@@ -871,15 +820,71 @@ export default async function MediaLibrary({
           font-size: 9px;
         }
 
+        .asset-form,
+        .edit-form {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 12px;
+        }
+
+        .asset-form label,
+        .edit-form label,
+        .filter-form label {
+          display: grid;
+          gap: 7px;
+          min-width: 0;
+          color: #b8cadd;
+          font-size: 10px;
+          font-weight: 750;
+        }
+
+        .asset-form input,
+        .edit-form input,
+        .filter-form input,
+        .filter-form select {
+          box-sizing: border-box;
+          width: 100%;
+          min-width: 0;
+          padding: 11px;
+          border: 1px solid #304761;
+          border-radius: 8px;
+          outline: none;
+          background: #081629;
+          color: #edf5ff;
+          font: inherit;
+          font-size: 11px;
+        }
+
+        .asset-form input:focus,
+        .edit-form input:focus,
+        .filter-form input:focus,
+        .filter-form select:focus {
+          border-color: #22d3ee;
+        }
+
+        .full-field {
+          grid-column: 1 / -1;
+        }
+
+        .primary-button,
+        .filter-button {
+          min-height: 40px;
+          padding: 10px 14px;
+          border: 0;
+          border-radius: 8px;
+          background: linear-gradient(110deg, #70e8dc, #75a8ff);
+          color: #061526;
+          font-size: 10px;
+          font-weight: 900;
+          cursor: pointer;
+        }
+
         .filter-form {
           display: grid;
-          grid-template-columns: 1.5fr 1fr auto;
+          grid-template-columns: minmax(0, 1fr) minmax(130px, .5fr) auto;
           align-items: end;
           gap: 10px;
-          padding: 14px;
-          border: 1px solid #263f58;
-          border-radius: 13px;
-          background: #09182a;
+          margin-bottom: 15px;
         }
 
         .filter-actions {
@@ -888,301 +893,221 @@ export default async function MediaLibrary({
           gap: 8px;
         }
 
-        .filter-button, .clear-button {
+        .clear-button {
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          min-height: 42px;
-          padding: 0 13px;
-          border: 1px solid #286078;
-          border-radius: 9px;
-          background: #10364b;
-          color: #8be9f2;
+          min-height: 38px;
+          padding: 0 12px;
+          border: 1px solid #38536c;
+          border-radius: 8px;
+          color: #a9cce0;
           font-size: 10px;
-          font-weight: 800;
           text-decoration: none;
-          white-space: nowrap;
-        }
-
-        .clear-button {
-          border-color: #40536a;
-          background: #17283b;
-          color: #b7c8dc;
         }
 
         .results-line {
           display: flex;
           justify-content: space-between;
           gap: 10px;
-          margin: 17px 2px 12px;
-          color: #91a8c2;
+          margin: 12px 0;
+          color: #8fa9c2;
           font-size: 10px;
         }
 
-        .asset-grid {
+        .asset-management-list {
           display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 13px;
+          gap: 12px;
+          margin-top: 17px;
         }
 
-        .asset-card {
+        .asset-management-card {
+          display: grid;
+          gap: 12px;
           min-width: 0;
-          padding: 15px;
+          padding: 14px;
           border: 1px solid #29445d;
-          border-radius: 14px;
-          background: #09182a;
+          border-radius: 12px;
+          background: #0b1b2e;
         }
 
-        .asset-card-top {
+        .asset-heading {
           display: flex;
-          align-items: center;
           justify-content: space-between;
+          align-items: flex-start;
           gap: 10px;
         }
 
-        .media-icon {
-          display: grid;
-          place-items: center;
-          width: 43px;
-          height: 43px;
-          border-radius: 12px;
-          color: #55ddec;
-          background: #103449;
-          font-size: 22px;
+        .asset-heading h3 {
+          margin: 0 0 5px;
+          overflow-wrap: anywhere;
+          color: #e5f4ff;
+          font-size: 13px;
+        }
+
+        .asset-heading p {
+          margin: 0;
+          overflow-wrap: anywhere;
+          color: #8da9c2;
+          font-size: 10px;
         }
 
         .type-badge {
-          padding: 6px 9px;
-          border: 1px solid #28516a;
-          border-radius: 20px;
-          background: #103449;
-          color: #8be7f4;
-          font-size: 9px;
-          font-weight: 800;
-        }
-
-        .asset-title {
-          margin-top: 12px;
-        }
-
-        .asset-title h3 {
-          margin: 0;
-          color: #eaf4ff;
-          font-size: 14px;
-          overflow-wrap: anywhere;
-        }
-
-        .asset-title p {
-          margin: 5px 0 0;
-          color: #8199b4;
-          font-size: 10px;
-          overflow-wrap: anywhere;
-        }
-
-        .preview-link {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          min-height: 42px;
-          margin-top: 12px;
-          border: 1px solid #28516a;
-          border-radius: 9px;
-          background: #102b40;
-          color: #7de4ef;
-          font-size: 11px;
-          font-weight: 800;
-          text-decoration: none;
+          flex-shrink: 0;
+          padding: 6px 8px;
+          border: 1px solid #285b6d;
+          border-radius: 7px;
+          background: #102d3d;
+          color: #80e7e8;
+          font-size: 8px;
+          font-weight: 850;
         }
 
         .asset-meta {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 9px;
-          margin-top: 14px;
         }
 
         .asset-meta div {
           display: grid;
-          gap: 5px;
-          padding: 9px;
-          border: 1px solid #263c53;
-          border-radius: 9px;
-          background: #0c1e32;
+          gap: 4px;
           min-width: 0;
+          padding: 9px;
+          border-radius: 8px;
+          background: #102238;
         }
 
         .asset-meta span {
-          color: #8199b4;
+          color: #829db7;
           font-size: 9px;
         }
 
         .asset-meta strong {
-          color: #d7e7f7;
-          font-size: 11px;
           overflow-wrap: anywhere;
+          color: #d6e8f8;
+          font-size: 10px;
         }
 
         .alt-description {
-          margin: 12px 0 0;
-          color: #91a8c2;
+          margin: 0;
+          color: #9bb4c9;
           font-size: 10px;
-          line-height: 1.6;
+          line-height: 1.7;
           overflow-wrap: anywhere;
         }
 
-        .alt-description span {
-          color: #c5d7e9;
-          font-weight: 800;
-        }
-
-        .open-url {
-          display: block;
-          margin-top: 13px;
-          color: #55ddec;
-          font-size: 11px;
-          font-weight: 700;
-          text-decoration: none;
-          overflow-wrap: anywhere;
-        }
-
-        .added-date {
-          margin: 8px 0 0;
-          color: #7188a2;
-          font-size: 9px;
+        .alt-description strong {
+          color: #cce4f4;
         }
 
         .edit-details {
-          margin-top: 13px;
-          border: 1px solid #29445d;
-          border-radius: 10px;
-          background: #0d2035;
+          border-top: 1px solid #29445d;
+          padding-top: 11px;
         }
 
         .edit-details summary {
-          padding: 12px;
-          color: #72e5ee;
-          font-size: 11px;
+          color: #80e7e8;
+          font-size: 10px;
           font-weight: 800;
           cursor: pointer;
         }
 
         .edit-form {
-          grid-template-columns: 1fr;
-          padding: 0 12px 13px;
+          margin-top: 13px;
         }
 
         .delete-form {
-          margin-top: 10px;
+          display: grid;
+          gap: 7px;
         }
 
         .delete-button {
-          width: 100%;
-          padding: 10px;
-          border: 1px solid #74404c;
+          min-height: 38px;
+          border: 1px solid #814454;
+          border-radius: 8px;
           background: #351d2a;
           color: #ffabb8;
+          font-size: 10px;
+          font-weight: 850;
+          cursor: pointer;
         }
 
         .delete-button:disabled {
-          border-color: #3b4c60;
-          background: #17283b;
+          border-color: #435367;
+          background: #1b2a3b;
+          color: #8b9aab;
+          cursor: not-allowed;
+        }
+
+        .delete-form small {
           color: #91a8c2;
+          font-size: 9px;
+          line-height: 1.6;
         }
 
         .empty-state {
           display: grid;
           justify-items: center;
-          gap: 9px;
-          padding: 38px 15px;
-          border: 1px dashed #38516a;
-          border-radius: 13px;
-          color: #91a8c2;
+          gap: 10px;
+          padding: 35px 15px;
+          border: 1px dashed #35536b;
+          border-radius: 12px;
           text-align: center;
         }
 
-        .empty-icon {
-          display: grid;
-          place-items: center;
-          width: 52px;
-          height: 52px;
-          border-radius: 15px;
-          color: #22d3ee;
-          background: #102c40;
-          font-size: 26px;
+        .empty-state > span {
+          color: #64dce2;
+          font-size: 32px;
         }
 
         .empty-state strong {
-          color: #dcecff;
+          color: #e1efff;
           font-size: 13px;
         }
 
         .empty-state p {
-          margin: 0 0 5px;
-          font-size: 11px;
+          margin: 0;
+          color: #91a8c2;
+          font-size: 10px;
           line-height: 1.7;
         }
 
-        @media(max-width:760px) {
-          .filter-form {
-            grid-template-columns: 1fr 1fr;
+        @media (max-width: 620px) {
+          .media-page {
+            gap: 13px;
           }
 
-          .search-field {
-            grid-column: 1 / -1;
+          .media-hero,
+          .panel {
+            padding: 14px;
+          }
+
+          .filter-form {
+            grid-template-columns: 1fr;
           }
 
           .filter-actions {
-            grid-column: 1 / -1;
+            width: 100%;
           }
 
-          .asset-grid {
-            grid-template-columns: 1fr;
+          .filter-button {
+            flex: 1;
           }
         }
 
-        @media(max-width:480px) {
-          .hero, .panel {
-            padding: 16px;
-            border-radius: 15px;
-          }
-
-          .hero-symbol {
-            width: 43px;
-            height: 43px;
-            font-size: 21px;
-          }
-
-          .stats-grid {
-            grid-template-columns: minmax(0, 1fr);
-            gap: 8px;
-          }
-
-          .stat-card {
-            padding: 11px;
-          }
-
-          .section-heading {
-            align-items: flex-start;
-          }
-
-          .filter-form {
-            grid-template-columns: 1fr;
-          }
-
-          .search-field, .filter-actions {
-            grid-column: auto;
-          }
-
-          .filter-actions > * {
-            flex: 1;
-          }
-
-          .asset-form {
+        @media (max-width: 390px) {
+          .asset-form,
+          .edit-form {
             grid-template-columns: 1fr;
           }
 
           .full-field {
             grid-column: auto;
+          }
+
+          .asset-heading {
+            flex-direction: column;
           }
         }
       `}</style>
