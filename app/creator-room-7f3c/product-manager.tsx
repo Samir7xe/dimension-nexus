@@ -1890,16 +1890,65 @@ export default function ProductManager() {
                   </p>
 
                   <div className="pm-media-grid">
-                    {filteredMedia.map((item) => {
+                                        {filteredMedia.map((item) => {
                       const isLogo = form.logoMediaId === item.id;
-                              flex-shrink: 0;
-          border: 1px solid #2b6376;
-          border-radius: 11px;
-          background: #103247;
-          color: #71e1df;
-          font-size: 14px;
-          font-weight: 900;
-        }
+                      const isGallery = form.mediaIds.includes(item.id);
+
+                      return (
+                        <article
+                          className={`pm-media-card ${isLogo ? "selected" : ""}`}
+                          key={item.id}
+                        >
+                          {renderImagePreview(item, "pm-media-preview")}
+                          <strong title={item.name}>{item.name}</strong>
+                          <small className="pm-media-type">
+                            {item.mediaType}
+                          </small>
+
+                          <div className="pm-media-actions">
+                            {item.mediaType === "IMAGE" && (
+                              <button
+                                type="button"
+                                className={isLogo ? "active" : ""}
+                                onClick={() =>
+                                  updateField(
+                                    "logoMediaId",
+                                    isLogo ? "" : item.id
+                                  )
+                                }
+                              >
+                                {isLogo ? "Logo Selected" : "Set as Logo"}
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              className={isGallery ? "active" : ""}
+                              onClick={() => toggleGalleryImage(item.id)}
+                              disabled={
+                                !isGallery &&
+                                form.mediaIds.length >= MAX_GALLERY_ITEMS
+                              }
+                            >
+                              {isGallery
+                                ? "Remove Gallery"
+                                : "Add to Gallery"}
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+
+                  {filteredMedia.length === 0 && (
+                    <div className="pm-inline-note">
+                      এই নামে কোনো Media পাওয়া যায়নি।
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
 
         .pm-stat-icon.published {
           color: #8af0c9;
@@ -2754,15 +2803,6 @@ export default function ProductManager() {
           font-size: 10px;
           color: #b9d8e9;
         }
-
-        .pm-selected-list > div {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 8px;
-          padding: 8px 10px;
-          border: 1px solid #29445d;
-          border-rad
 
         .pm-selected-list > div {
           display: flex;
