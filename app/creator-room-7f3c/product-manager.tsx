@@ -1,6 +1,13 @@
+
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from "react";
 import ProductDescriptionEditor from "@/components/ProductDescriptionEditor";
 import ProductTypeFields from "@/components/ProductTypeFields";
 
@@ -18,7 +25,11 @@ type MediaAsset = {
 type Category = {
   id: string;
   name: string;
-  subcategories: { id: string; name: string; categoryId: string }[];
+  subcategories: {
+    id: string;
+    name: string;
+    categoryId: string;
+  }[];
 };
 
 type Product = {
@@ -72,22 +83,23 @@ const PRODUCT_TYPES = [
   ["WEB_APP", "Web App"],
   ["ONLINE_TOOL", "Online Tool"],
   ["DIGITAL_PRODUCT", "Other Digital Product"],
-];
+] as const;
 
 const DOWNLOAD_MODES = [
   ["APK", "APK Download"],
   ["PLAY_STORE", "Google Play Store"],
   ["COMING_SOON", "Coming Soon"],
-];
+] as const;
 
 const PUBLISH_STATUSES = [
   ["draft", "Draft"],
   ["published", "Published"],
   ["archived", "Archived"],
-];
+] as const;
 
-const DESCRIPTION_FORMAT = "dimension-nexus-description-v1";
 const MAX_FILE_SIZE = 6 * 1024 * 1024;
+const MAX_FILES_PER_UPLOAD = 10;
+const MAX_GALLERY_ITEMS = 30;
 
 const EMPTY_FORM = {
   name: "",
@@ -121,6 +133,26 @@ const EMPTY_FORM = {
 
 type FormState = typeof EMPTY_FORM;
 
+function isImageMedia(media: MediaAsset | null | undefined) {
+  if (!media) return false;
+
+  return (
+    media.mediaType === "IMAGE" ||
+    Boolean(media.mimeType?.toLowerCase().startsWith("image/"))
+  );
+}
+
+function isValidHttpUrl(value: string) {
+  if (!value.trim()) return true;
+
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 function validateDescription(value: string): string[] {
   if (!value.trim()) return [];
 
@@ -137,7 +169,9 @@ function validateDescription(value: string): string[] {
     return [];
   }
 
-  if (document.format !== DESCRIPTION_FORMAT) return [];
+  if (document.format !== "dimension-nexus-description-v1") {
+    return [];
+  }
 
   const errors: string[] = [];
   const html = typeof document.html === "string" ? document.html : "";
@@ -160,7 +194,7 @@ function validateDescription(value: string): string[] {
   }
 
   if (/@import\b/i.test(css)) {
-    errors.push("CSS @import আপাতত অনুমোদিত নয়।");
+    errors.push("CSS @import ব্যবহার করা যাবে না।");
   }
 
   let braceCount = 0;
@@ -179,17 +213,8 @@ function validateDescription(value: string): string[] {
     errors.push("CSS-এর সব opening brace বন্ধ করা হয়নি।");
   }
 
-  if (javascript.trim()) {
-    try {
-      // Syntax parsing only. This does not execute the code.
-      new Function(javascript);
-    } catch (error) {
-      errors.push(
-        `JavaScript Syntax Error: ${
-          error instanceof Error ? error.message : "Invalid JavaScript"
-        }`
-      );
-    }
+  if (javascript.includes("</script")) {
+    errors.push("JavaScript-এ অনিরাপদ script closing sequence পাওয়া গেছে।");
   }
 
   return errors;
@@ -201,6 +226,17 @@ function calculateDiscount(
 ): number | null {
   const selling = Number(sellingPrice);
   const original = Number(originalPrice);
+
+  if (
+    sellingPrice === null ||
+    sellingPrice === undefined ||
+    sellingPrice === "" ||
+    originalPrice === null ||
+    originalPrice === undefined ||
+    originalPrice === ""
+  ) {
+    return null;
+  }
 
   if (
     !Number.isFinite(selling) ||
@@ -243,14 +279,19 @@ export default function ProductManager() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [media, setMedia] = useState<MediaAsset[]>([]);
   const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState("");
   const [deletingId, setDeletingId] = useState("");
   const [editingId, setEditingId] = useState("");
+
   const [message, setMessage] = useState("");
-  const [messageType, setMessageType] = useState<"success" | "error">("success");
+  const [messageType, setMessageType] = useState<"success" | "error">(
+    "success"
+  );
+
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -266,14 +307,7 @@ export default function ProductManager() {
   const availableSubcategories = selectedCategory?.subcategories || [];
 
   const galleryMedia = useMemo(
-    () =>
-      media.filter(
-        (item) =>
-          item.mediaType === "IMAGE" ||
-          item.mediaType === "VIDEO" ||
-          item.mimeType?.startsWith("image/") ||
-          item.mimeType?.startsWith("video/")
-      ),
+    () => media.filter(isImageMedia),
     [media]
   );
 
@@ -292,9 +326,13 @@ export default function ProductManager() {
   const counts = useMemo(
     () => ({
       total: products.length,
-      published: products.filter((p) => p.publishStatus === "published").length,
-      drafts: products.filter((p) => p.publishStatus === "draft").length,
-      featured: products.filter((p) => p.isFeatured).length,
+      published: products.filter(
+        (product) => product.publishStatus === "published"
+      ).length,
+      drafts: products.filter(
+        (product) => product.publishStatus === "draft"
+      ).length,
+      featured: products.filter((product) => product.isFeatured).length,
     }),
     [products]
   );
@@ -392,13 +430,19 @@ export default function ProductManager() {
 
       const ids = new Set<string>();
 
-      for (const item of nextMedia) ids.add(item.id);
+      for (const item of nextMedia as MediaAsset[]) {
+        if (isImageMedia(item)) ids.add(item.id);
+      }
 
       for (const product of nextProducts as Product[]) {
-        if (product.logo?.id) ids.add(product.logo.id);
+        if (isImageMedia(product.logo)) {
+          ids.add(product.logo!.id);
+        }
 
         for (const item of product.mediaItems || []) {
-          if (item.media?.id) ids.add(item.media.id);
+          if (isImageMedia(item.media)) {
+            ids.add(item.media.id);
+          }
         }
       }
 
@@ -449,10 +493,15 @@ export default function ProductManager() {
     setForm({ ...EMPTY_FORM });
     setShowSeo(false);
     setShowMedia(false);
+    setMediaSearch("");
   }
 
   function startEditing(product: Product) {
     setEditingId(product.id);
+
+    const imageIds = (product.mediaItems || [])
+      .filter((item) => isImageMedia(item.media))
+      .map((item) => item.mediaId);
 
     setForm({
       name: product.name,
@@ -472,11 +521,18 @@ export default function ProductManager() {
       isFeatured: Boolean(product.isFeatured),
       isVisible: product.isVisible !== false,
 
-      // Pricing inputs intentionally remain blank while editing.
-      // Saving the form replaces the old price values.
-      sellingPrice: "",
-      originalPrice: "",
-      currency: "INR",
+      // Existing prices and currency are loaded into the edit form.
+      sellingPrice:
+        product.sellingPrice === null ||
+        product.sellingPrice === undefined
+          ? ""
+          : String(product.sellingPrice),
+      originalPrice:
+        product.originalPrice === null ||
+        product.originalPrice === undefined
+          ? ""
+          : String(product.originalPrice),
+      currency: (product.currency || "INR").toUpperCase(),
 
       downloadMode: product.downloadConfig?.mode || "",
       apkUrl: product.downloadConfig?.apkUrl || "",
@@ -487,9 +543,10 @@ export default function ProductManager() {
       seoDescription: product.seoDescription || "",
       seoKeywords: product.seoKeywords || "",
       canonicalUrl: product.canonicalUrl || "",
-      logoMediaId: product.logoMediaId || product.logo?.id || "",
-      mediaIds:
-        product.mediaItems?.map((item) => item.mediaId) || [],
+      logoMediaId:
+        product.logoMediaId ||
+        (isImageMedia(product.logo) ? product.logo!.id : ""),
+      mediaIds: imageIds,
     });
 
     setShowSeo(true);
@@ -503,11 +560,19 @@ export default function ProductManager() {
   }
 
   function toggleGalleryImage(id: string) {
+    const selected = galleryMedia.some((item) => item.id === id);
+
+    if (!selected) {
+      setMessage("Gallery-তে শুধু Image যোগ করা যাবে।");
+      setMessageType("error");
+      return;
+    }
+
     setForm((current) => ({
       ...current,
       mediaIds: current.mediaIds.includes(id)
         ? current.mediaIds.filter((item) => item !== id)
-        : current.mediaIds.length < 30
+        : current.mediaIds.length < MAX_GALLERY_ITEMS
           ? [...current.mediaIds, id]
           : current.mediaIds,
     }));
@@ -518,10 +583,28 @@ export default function ProductManager() {
 
     if (selectedFiles.length === 0) return;
 
-    if (selectedFiles.length > 10) {
-      setMessage("একবারে সর্বোচ্চ 10টি ফাইল Upload করতে পারবেন।");
+    if (selectedFiles.length > MAX_FILES_PER_UPLOAD) {
+      setMessage(
+        `একবারে সর্বোচ্চ ${MAX_FILES_PER_UPLOAD}টি Image Upload করতে পারবেন।`
+      );
       setMessageType("error");
       return;
+    }
+
+    for (const file of selectedFiles) {
+      if (!file.type.toLowerCase().startsWith("image/")) {
+        setMessage(`${file.name}: শুধু Image ফাইল Upload করা যাবে।`);
+        setMessageType("error");
+        return;
+      }
+
+      if (file.size <= 0 || file.size > MAX_FILE_SIZE) {
+        setMessage(
+          `${file.name}: ফাইলের Size 6 MB-এর বেশি হতে পারবে না।`
+        );
+        setMessageType("error");
+        return;
+      }
     }
 
     setUploading(true);
@@ -535,19 +618,6 @@ export default function ProductManager() {
         setUploadProgress(
           `Uploading ${index + 1}/${selectedFiles.length}: ${file.name}`
         );
-
-        if (file.size <= 0 || file.size > MAX_FILE_SIZE) {
-          throw new Error(
-            `${file.name}: ফাইলের Size 6 MB-এর বেশি হতে পারবে না।`
-          );
-        }
-
-        if (
-          !file.type.startsWith("image/") &&
-          !["video/mp4", "video/webm", "video/quicktime"].includes(file.type)
-        ) {
-          throw new Error(`${file.name}: এই ফাইল Format অনুমোদিত নয়।`);
-        }
 
         const signResponse = await fetch("/api/admin/media", {
           method: "POST",
@@ -580,7 +650,7 @@ export default function ProductManager() {
 
         if (!uploadResponse.ok) {
           throw new Error(
-            `${file.name}: Supabase Storage-এ Upload ব্যর্থ হয়েছে।`
+            `${file.name}: Storage-এ Upload ব্যর্থ হয়েছে।`
           );
         }
 
@@ -600,7 +670,11 @@ export default function ProductManager() {
 
         const completeData = await completeResponse.json();
 
-        if (!completeResponse.ok || !completeData.success || !completeData.media) {
+        if (
+          !completeResponse.ok ||
+          !completeData.success ||
+          !completeData.media
+        ) {
           throw new Error(
             completeData.message ||
               `${file.name}: Media Library-তে সংরক্ষণ করা যায়নি।`
@@ -608,6 +682,12 @@ export default function ProductManager() {
         }
 
         const newMedia = completeData.media as MediaAsset;
+
+        if (!isImageMedia(newMedia)) {
+          throw new Error(
+            `${file.name}: Media API Image হিসেবে ফাইলটি নিশ্চিত করেনি।`
+          );
+        }
 
         setMedia((current) => {
           if (current.some((item) => item.id === newMedia.id)) {
@@ -622,15 +702,12 @@ export default function ProductManager() {
         setForm((current) => {
           const next = { ...current };
 
-          if (
-            newMedia.mediaType === "IMAGE" &&
-            !next.logoMediaId
-          ) {
+          if (!next.logoMediaId) {
             next.logoMediaId = newMedia.id;
           }
 
           if (
-            next.mediaIds.length < 30 &&
+            next.mediaIds.length < MAX_GALLERY_ITEMS &&
             !next.mediaIds.includes(newMedia.id)
           ) {
             next.mediaIds = [...next.mediaIds, newMedia.id];
@@ -643,14 +720,14 @@ export default function ProductManager() {
       }
 
       setMessage(
-        `${uploadedCount}টি Media সফলভাবে Upload হয়েছে এবং Gallery-তে যোগ হয়েছে।`
+        `${uploadedCount}টি Image সফলভাবে Upload হয়েছে এবং Gallery-তে যোগ হয়েছে।`
       );
       setMessageType("success");
     } catch (error) {
       setMessage(
         error instanceof Error
           ? error.message
-          : "Media Upload সম্পন্ন হয়নি।"
+          : "Image Upload সম্পন্ন হয়নি।"
       );
       setMessageType("error");
     } finally {
@@ -659,7 +736,7 @@ export default function ProductManager() {
     }
   }
 
-  async function saveProduct(event: React.FormEvent<HTMLFormElement>) {
+  async function saveProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     if (descriptionErrors.length > 0) {
@@ -674,6 +751,42 @@ export default function ProductManager() {
       return;
     }
 
+    if (
+      form.type === "WEBSITE" &&
+      !form.websiteUrl.trim()
+    ) {
+      setMessage("Website URL দিন।");
+      setMessageType("error");
+      return;
+    }
+
+    if (
+      ["WEB_APP", "ONLINE_TOOL", "DIGITAL_PRODUCT"].includes(form.type) &&
+      !form.accessUrl.trim()
+    ) {
+      setMessage("Product Access URL দিন।");
+      setMessageType("error");
+      return;
+    }
+
+    if (
+      form.type === "WEBSITE" &&
+      !isValidHttpUrl(form.websiteUrl)
+    ) {
+      setMessage("সঠিক Website URL লিখুন।");
+      setMessageType("error");
+      return;
+    }
+
+    if (
+      ["WEB_APP", "ONLINE_TOOL", "DIGITAL_PRODUCT"].includes(form.type) &&
+      !isValidHttpUrl(form.accessUrl)
+    ) {
+      setMessage("সঠিক Product Access URL লিখুন।");
+      setMessageType("error");
+      return;
+    }
+
     if (form.downloadMode === "APK" && !form.apkUrl.trim()) {
       setMessage("APK Download URL দিন।");
       setMessageType("error");
@@ -685,6 +798,24 @@ export default function ProductManager() {
       !form.playStoreUrl.trim()
     ) {
       setMessage("Google Play Store URL দিন।");
+      setMessageType("error");
+      return;
+    }
+
+    if (
+      form.apkUrl.trim() &&
+      !isValidHttpUrl(form.apkUrl)
+    ) {
+      setMessage("সঠিক APK Download URL লিখুন।");
+      setMessageType("error");
+      return;
+    }
+
+    if (
+      form.playStoreUrl.trim() &&
+      !isValidHttpUrl(form.playStoreUrl)
+    ) {
+      setMessage("সঠিক Play Store URL লিখুন।");
       setMessageType("error");
       return;
     }
@@ -716,7 +847,9 @@ export default function ProductManager() {
       }
 
       if (original < selling) {
-        setMessage("Original Price, Selling Price-এর সমান বা বেশি হতে হবে।");
+        setMessage(
+          "Original Price, Selling Price-এর সমান বা বেশি হতে হবে।"
+        );
         setMessageType("error");
         return;
       }
@@ -734,7 +867,28 @@ export default function ProductManager() {
     const currency = form.currency.trim().toUpperCase();
 
     if (!/^[A-Z]{3}$/.test(currency)) {
-      setMessage("Currency অবশ্যই 3 অক্ষরের Code হতে হবে, যেমন INR বা USD।");
+      setMessage(
+        "Currency অবশ্যই 3 অক্ষরের Code হতে হবে, যেমন INR বা USD।"
+      );
+      setMessageType("error");
+      return;
+    }
+
+    if (
+      form.logoMediaId &&
+      !galleryMedia.some((item) => item.id === form.logoMediaId)
+    ) {
+      setMessage("Product Logo হিসেবে একটি Image নির্বাচন করুন।");
+      setMessageType("error");
+      return;
+    }
+
+    if (
+      form.mediaIds.some(
+        (id) => !galleryMedia.some((item) => item.id === id)
+      )
+    ) {
+      setMessage("Gallery-তে শুধু Image নির্বাচন করা যাবে।");
       setMessageType("error");
       return;
     }
@@ -747,11 +901,12 @@ export default function ProductManager() {
       ...form,
       displayOrder: Number(form.displayOrder),
       priority: Number(form.priority),
-
-      // Explicit null values clear old prices during an edit.
       sellingPrice: sellingValue ? Number(sellingValue) : null,
       originalPrice: originalValue ? Number(originalValue) : null,
       currency,
+      mediaIds: form.mediaIds.filter((id) =>
+        galleryMedia.some((item) => item.id === id)
+      ),
     };
 
     try {
@@ -841,10 +996,13 @@ export default function ProductManager() {
   }
 
   function mediaName(id: string) {
-    return media.find((item) => item.id === id)?.name || "Selected media";
+    return media.find((item) => item.id === id)?.name || "Selected image";
   }
 
-  function renderMediaPreview(item: MediaAsset, className?: string) {
+  function renderImagePreview(
+    item: MediaAsset,
+    className?: string
+  ) {
     const src = previewUrls[item.id];
 
     if (!src) {
@@ -855,23 +1013,8 @@ export default function ProductManager() {
       );
     }
 
-    if (
-      item.mediaType === "VIDEO" ||
-      item.mimeType?.startsWith("video/")
-    ) {
-      return (
-        <video
-          className={className}
-          src={src}
-          controls
-          preload="metadata"
-          playsInline
-        />
-      );
-    }
-
-    // eslint-disable-next-line @next/next/no-img-element
     return (
+      // eslint-disable-next-line @next/next/no-img-element
       <img
         className={className}
         src={src}
@@ -906,19 +1049,34 @@ export default function ProductManager() {
       <div className="pm-stats">
         <div className="pm-stat">
           <span className="pm-stat-icon">P</span>
-          <div><strong>{counts.total}</strong><small>Total Products</small></div>
+          <div>
+            <strong>{counts.total}</strong>
+            <small>Total Products</small>
+          </div>
         </div>
+
         <div className="pm-stat">
           <span className="pm-stat-icon published">✓</span>
-          <div><strong>{counts.published}</strong><small>Published</small></div>
+          <div>
+            <strong>{counts.published}</strong>
+            <small>Published</small>
+          </div>
         </div>
+
         <div className="pm-stat">
           <span className="pm-stat-icon draft">D</span>
-          <div><strong>{counts.drafts}</strong><small>Drafts</small></div>
+          <div>
+            <strong>{counts.drafts}</strong>
+            <small>Drafts</small>
+          </div>
         </div>
+
         <div className="pm-stat">
           <span className="pm-stat-icon featured">★</span>
-          <div><strong>{counts.featured}</strong><small>Featured</small></div>
+          <div>
+            <strong>{counts.featured}</strong>
+            <small>Featured</small>
+          </div>
         </div>
       </div>
 
@@ -944,6 +1102,7 @@ export default function ProductManager() {
                 আপনার পরিবর্তনগুলো এই Product-এর তথ্যেই সংরক্ষিত হবে।
               </small>
             </div>
+
             <button type="button" onClick={resetForm}>
               Cancel Editing
             </button>
@@ -967,7 +1126,7 @@ export default function ProductManager() {
                 required
                 maxLength={120}
                 value={form.name}
-                onChange={(e) => updateName(e.target.value)}
+                onChange={(event) => updateName(event.target.value)}
                 placeholder="Enter product name"
               />
             </label>
@@ -979,8 +1138,8 @@ export default function ProductManager() {
                 maxLength={140}
                 pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
                 value={form.slug}
-                onChange={(e) =>
-                  updateField("slug", e.target.value.toLowerCase())
+                onChange={(event) =>
+                  updateField("slug", event.target.value.toLowerCase())
                 }
                 placeholder="my-digital-product"
               />
@@ -990,28 +1149,32 @@ export default function ProductManager() {
               Product Type <b>*</b>
               <select
                 value={form.type}
-                onChange={(e) => updateField("type", e.target.value)}
+                onChange={(event) =>
+                  updateField("type", event.target.value)
+                }
               >
                 {PRODUCT_TYPES.map(([value, label]) => (
-                  <option value={value} key={value}>{label}</option>
+                  <option value={value} key={value}>
+                    {label}
+                  </option>
                 ))}
               </select>
             </label>
 
             <div className="pm-full">
               <ProductTypeFields
-                type={form.type as
-                  | "ANDROID_APK"
-                  | "PLAY_STORE_APP"
-                  | "WEBSITE"
-                  | "WEB_APP"
-                  | "ONLINE_TOOL"
-                  | "DIGITAL_PRODUCT"}
+                type={
+                  form.type as
+                    | "ANDROID_APK"
+                    | "PLAY_STORE_APP"
+                    | "WEBSITE"
+                    | "WEB_APP"
+                    | "ONLINE_TOOL"
+                    | "DIGITAL_PRODUCT"
+                }
                 websiteUrl={form.websiteUrl}
                 accessUrl={form.accessUrl}
-                onChange={(field, value) =>
-                  updateField(field, value)
-                }
+                onChange={(field, value) => updateField(field, value)}
                 disabled={saving}
               />
             </div>
@@ -1022,8 +1185,8 @@ export default function ProductManager() {
                 rows={2}
                 maxLength={2000}
                 value={form.shortDescription}
-                onChange={(e) =>
-                  updateField("shortDescription", e.target.value)
+                onChange={(event) =>
+                  updateField("shortDescription", event.target.value)
                 }
                 placeholder="A short introduction to this product"
               />
@@ -1045,7 +1208,7 @@ export default function ProductManager() {
 
               {descriptionErrors.length > 0 && (
                 <div className="pm-description-block">
-                  <strong>Publish Blocked — Description Error</strong>
+                  <strong>Description Error</strong>
                   {descriptionErrors.map((error, index) => (
                     <p key={index}>{error}</p>
                   ))}
@@ -1058,7 +1221,6 @@ export default function ProductManager() {
           </div>
         </section>
 
-        {/* Pricing */}
         <section className="pm-section">
           <div className="pm-section-heading">
             <span className="pm-section-number">02</span>
@@ -1066,7 +1228,7 @@ export default function ProductManager() {
               <span className="pm-eyebrow">PRODUCT PRICING</span>
               <h3>Price & Discount</h3>
               <p>
-                Product-এর বর্তমান Selling Price, Original Price এবং Currency নির্ধারণ করুন।
+                Product-এর Selling Price, Original Price এবং Currency নির্ধারণ করুন।
               </p>
             </div>
           </div>
@@ -1080,8 +1242,8 @@ export default function ProductManager() {
                 step="0.01"
                 max="9999999999.99"
                 value={form.sellingPrice}
-                onChange={(e) =>
-                  updateField("sellingPrice", e.target.value)
+                onChange={(event) =>
+                  updateField("sellingPrice", event.target.value)
                 }
                 placeholder="যেমন: 499"
               />
@@ -1096,8 +1258,8 @@ export default function ProductManager() {
                 step="0.01"
                 max="9999999999.99"
                 value={form.originalPrice}
-                onChange={(e) =>
-                  updateField("originalPrice", e.target.value)
+                onChange={(event) =>
+                  updateField("originalPrice", event.target.value)
                 }
                 placeholder="যেমন: 999"
               />
@@ -1111,8 +1273,11 @@ export default function ProductManager() {
                 maxLength={3}
                 minLength={3}
                 value={form.currency}
-                onChange={(e) =>
-                  updateField("currency", e.target.value.toUpperCase())
+                onChange={(event) =>
+                  updateField(
+                    "currency",
+                    event.target.value.toUpperCase()
+                  )
                 }
                 placeholder="INR"
               />
@@ -1121,16 +1286,17 @@ export default function ProductManager() {
 
             <div className="pm-price-preview">
               <strong>Price Preview</strong>
+
               {form.sellingPrice.trim() ? (
                 <div className="pm-price-preview-values">
-                  <b>
-                    {formatPrice(form.sellingPrice, form.currency)}
-                  </b>
+                  <b>{formatPrice(form.sellingPrice, form.currency)}</b>
+
                   {form.originalPrice.trim() && (
                     <>
                       <del>
                         {formatPrice(form.originalPrice, form.currency)}
                       </del>
+
                       {calculateDiscount(
                         form.sellingPrice,
                         form.originalPrice
@@ -1139,21 +1305,25 @@ export default function ProductManager() {
                           {calculateDiscount(
                             form.sellingPrice,
                             form.originalPrice
-                          )}% OFF
+                          )}
+                          % OFF
                         </span>
                       )}
                     </>
                   )}
                 </div>
               ) : (
-                <small>Price ফাঁকা রাখলে Product Free হিসেবে দেখানো হবে।</small>
+                <small>
+                  Price ফাঁকা রাখলে Product Free হিসেবে দেখানো হবে।
+                </small>
               )}
             </div>
           </div>
 
           {editingId && (
             <div className="pm-inline-note">
-              Edit করার সময় আগের Price দেখানো হয় না। নতুন Price লিখে Save করলে আগের Price প্রতিস্থাপিত হবে। Price ফাঁকা রেখে Save করলে আগের Price মুছে যাবে।
+              Edit করার সময় আগের Price স্বয়ংক্রিয়ভাবে দেখানো হচ্ছে।
+              Price মুছতে চাইলে সংশ্লিষ্ট ঘর ফাঁকা করে Save করুন।
             </div>
           )}
         </section>
@@ -1173,10 +1343,10 @@ export default function ProductManager() {
               Category
               <select
                 value={form.categoryId}
-                onChange={(e) =>
+                onChange={(event) =>
                   setForm((current) => ({
                     ...current,
-                    categoryId: e.target.value,
+                    categoryId: event.target.value,
                     subcategoryId: "",
                   }))
                 }
@@ -1198,8 +1368,8 @@ export default function ProductManager() {
                   !form.categoryId ||
                   availableSubcategories.length === 0
                 }
-                onChange={(e) =>
-                  updateField("subcategoryId", e.target.value)
+                onChange={(event) =>
+                  updateField("subcategoryId", event.target.value)
                 }
               >
                 <option value="">No subcategory selected</option>
@@ -1224,11 +1394,10 @@ export default function ProductManager() {
           <div className="pm-section-heading">
             <span className="pm-section-number">04</span>
             <div>
-              <span className="pm-eyebrow">MEDIA LIBRARY</span>
+              <span className="pm-eyebrow">IMAGE LIBRARY</span>
               <h3>Product Logo & Gallery</h3>
               <p>
-                সরাসরি Image ও Video Upload করুন অথবা Media Library থেকে
-                নির্বাচন করুন।
+                সরাসরি Image Upload করুন অথবা Media Library থেকে নির্বাচন করুন।
               </p>
             </div>
           </div>
@@ -1236,16 +1405,23 @@ export default function ProductManager() {
           <div className="pm-upload-panel">
             <label className="pm-upload-button">
               <span className="pm-upload-icon">＋</span>
-              <strong>{uploading ? "Uploading..." : "Upload Images & Videos"}</strong>
-              <small>প্রতি ফাইল সর্বোচ্চ 6 MB · একবারে সর্বোচ্চ 10টি</small>
+              <strong>
+                {uploading ? "Uploading..." : "Upload Images"}
+              </strong>
+              <small>
+                প্রতি ফাইল সর্বোচ্চ 6 MB · একবারে সর্বোচ্চ 10টি
+              </small>
+
               <input
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm,video/quicktime"
+                accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
                 multiple
                 disabled={uploading || saving}
-                onChange={(e) => {
-                  if (e.target.files) void uploadFiles(e.target.files);
-                  e.currentTarget.value = "";
+                onChange={(event) => {
+                  if (event.target.files) {
+                    void uploadFiles(event.target.files);
+                  }
+                  event.currentTarget.value = "";
                 }}
               />
             </label>
@@ -1258,8 +1434,8 @@ export default function ProductManager() {
             )}
 
             <p className="pm-picker-instruction">
-              Upload করা ফাইল স্বয়ংক্রিয়ভাবে Media Library-তে যুক্ত হবে।
-              Image ও Video দুটোই Gallery-তে যোগ করা যাবে।
+              এখানে শুধু Image Upload করা যাবে। Upload করা Image
+              স্বয়ংক্রিয়ভাবে Media Library-তে যুক্ত হবে।
             </p>
           </div>
 
@@ -1284,10 +1460,14 @@ export default function ProductManager() {
           </div>
 
           {form.logoMediaId &&
-            media.find((item) => item.id === form.logoMediaId) && (
+            galleryMedia.find(
+              (item) => item.id === form.logoMediaId
+            ) && (
               <div className="pm-logo-preview">
-                {renderMediaPreview(
-                  media.find((item) => item.id === form.logoMediaId)!,
+                {renderImagePreview(
+                  galleryMedia.find(
+                    (item) => item.id === form.logoMediaId
+                  )!,
                   "pm-logo-image"
                 )}
               </div>
@@ -1296,14 +1476,17 @@ export default function ProductManager() {
           <div className="pm-media-summary">
             <div>
               <strong>Product Gallery</strong>
-              <small>{form.mediaIds.length} of 30 media items selected</small>
+              <small>
+                {form.mediaIds.length} of {MAX_GALLERY_ITEMS} images selected
+              </small>
             </div>
+
             <button
               type="button"
               className="pm-media-open"
               onClick={() => setShowMedia((current) => !current)}
             >
-              {showMedia ? "Hide Media Library" : "Choose Media"}
+              {showMedia ? "Hide Media Library" : "Choose Images"}
             </button>
           </div>
 
@@ -1313,14 +1496,14 @@ export default function ProductManager() {
                 Search Media Library
                 <input
                   value={mediaSearch}
-                  onChange={(e) => setMediaSearch(e.target.value)}
-                  placeholder="Search image or video name..."
+                  onChange={(event) => setMediaSearch(event.target.value)}
+                  placeholder="Search image name..."
                 />
               </label>
 
-              {galleryMedia.length === 0 ? (
+              {filteredMedia.length === 0 ? (
                 <div className="pm-inline-note">
-                  Media Library-তে কোনো Image বা Video পাওয়া যায়নি।
+                  Media Library-তে কোনো Image পাওয়া যায়নি।
                   উপরের Upload অপশন ব্যবহার করুন।
                 </div>
               ) : (
@@ -1337,37 +1520,37 @@ export default function ProductManager() {
 
                       return (
                         <article
-                          className={`pm-media-card ${isLogo ? "selected" : ""}`}
+                          className={`pm-media-card ${
+                            isLogo ? "selected" : ""
+                          }`}
                           key={item.id}
                         >
-                          {renderMediaPreview(item, "pm-media-preview")}
+                          {renderImagePreview(item, "pm-media-preview")}
+
                           <strong title={item.name}>{item.name}</strong>
-                          <small className="pm-media-type">
-                            {item.mediaType}
-                          </small>
+                          <small className="pm-media-type">IMAGE</small>
 
                           <div className="pm-media-actions">
-                            {item.mediaType === "IMAGE" && (
-                              <button
-                                type="button"
-                                className={isLogo ? "active" : ""}
-                                onClick={() =>
-                                  updateField(
-                                    "logoMediaId",
-                                    isLogo ? "" : item.id
-                                  )
-                                }
-                              >
-                                {isLogo ? "Logo Selected" : "Set as Logo"}
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              className={isLogo ? "active" : ""}
+                              onClick={() =>
+                                updateField(
+                                  "logoMediaId",
+                                  isLogo ? "" : item.id
+                                )
+                              }
+                            >
+                              {isLogo ? "Logo Selected" : "Set as Logo"}
+                            </button>
 
                             <button
                               type="button"
                               className={isGallery ? "active" : ""}
                               onClick={() => toggleGalleryImage(item.id)}
                               disabled={
-                                !isGallery && form.mediaIds.length >= 30
+                                !isGallery &&
+                                form.mediaIds.length >= MAX_GALLERY_ITEMS
                               }
                             >
                               {isGallery
@@ -1379,12 +1562,6 @@ export default function ProductManager() {
                       );
                     })}
                   </div>
-
-                  {filteredMedia.length === 0 && (
-                    <div className="pm-inline-note">
-                      এই নামে কোনো Media পাওয়া যায়নি।
-                    </div>
-                  )}
                 </>
               )}
             </div>
@@ -1392,7 +1569,8 @@ export default function ProductManager() {
 
           {form.mediaIds.length > 0 && (
             <div className="pm-selected-list">
-              <strong>Selected Gallery Media</strong>
+              <strong>Selected Gallery Images</strong>
+
               {form.mediaIds.map((id) => (
                 <div key={id}>
                   <span>{mediaName(id)}</span>
@@ -1415,8 +1593,7 @@ export default function ProductManager() {
               <span className="pm-eyebrow">DOWNLOAD CONFIGURATION</span>
               <h3>Download Options</h3>
               <p>
-                Product-এর জন্য কোন Download Button দেখানো হবে
-                তা নির্বাচন করুন।
+                Product-এর জন্য কোন Download Button দেখানো হবে তা নির্বাচন করুন।
               </p>
             </div>
           </div>
@@ -1425,13 +1602,15 @@ export default function ProductManager() {
             Download Mode
             <select
               value={form.downloadMode}
-              onChange={(e) =>
-                updateField("downloadMode", e.target.value)
+              onChange={(event) =>
+                updateField("downloadMode", event.target.value)
               }
             >
               <option value="">No Download Button</option>
               {DOWNLOAD_MODES.map(([value, label]) => (
-                <option value={value} key={value}>{label}</option>
+                <option value={value} key={value}>
+                  {label}
+                </option>
               ))}
             </select>
           </label>
@@ -1443,7 +1622,9 @@ export default function ProductManager() {
                 type="url"
                 required
                 value={form.apkUrl}
-                onChange={(e) => updateField("apkUrl", e.target.value)}
+                onChange={(event) =>
+                  updateField("apkUrl", event.target.value)
+                }
                 placeholder="https://example.com/app.apk"
               />
             </label>
@@ -1456,8 +1637,8 @@ export default function ProductManager() {
                 type="url"
                 required
                 value={form.playStoreUrl}
-                onChange={(e) =>
-                  updateField("playStoreUrl", e.target.value)
+                onChange={(event) =>
+                  updateField("playStoreUrl", event.target.value)
                 }
                 placeholder="https://play.google.com/store/apps/..."
               />
@@ -1470,8 +1651,8 @@ export default function ProductManager() {
               <input
                 maxLength={500}
                 value={form.comingSoonMessage}
-                onChange={(e) =>
-                  updateField("comingSoonMessage", e.target.value)
+                onChange={(event) =>
+                  updateField("comingSoonMessage", event.target.value)
                 }
                 placeholder="This product will be available soon."
               />
@@ -1493,8 +1674,7 @@ export default function ProductManager() {
               <span className="pm-eyebrow">PUBLISHING CONTROL</span>
               <h3>Visibility & Display</h3>
               <p>
-                Product-এর প্রকাশনা, অবস্থান এবং Featured Status
-                নিয়ন্ত্রণ করুন।
+                Product-এর প্রকাশনা, অবস্থান এবং Featured Status নিয়ন্ত্রণ করুন।
               </p>
             </div>
           </div>
@@ -1504,12 +1684,14 @@ export default function ProductManager() {
               Publishing Status
               <select
                 value={form.publishStatus}
-                onChange={(e) =>
-                  updateField("publishStatus", e.target.value)
+                onChange={(event) =>
+                  updateField("publishStatus", event.target.value)
                 }
               >
                 {PUBLISH_STATUSES.map(([value, label]) => (
-                  <option value={value} key={value}>{label}</option>
+                  <option value={value} key={value}>
+                    {label}
+                  </option>
                 ))}
               </select>
             </label>
@@ -1521,8 +1703,8 @@ export default function ProductManager() {
                 min="0"
                 max="100000"
                 value={form.displayOrder}
-                onChange={(e) =>
-                  updateField("displayOrder", e.target.value)
+                onChange={(event) =>
+                  updateField("displayOrder", event.target.value)
                 }
               />
             </label>
@@ -1534,7 +1716,9 @@ export default function ProductManager() {
                 min="0"
                 max="100000"
                 value={form.priority}
-                onChange={(e) => updateField("priority", e.target.value)}
+                onChange={(event) =>
+                  updateField("priority", event.target.value)
+                }
               />
             </label>
           </div>
@@ -1544,8 +1728,8 @@ export default function ProductManager() {
               <input
                 type="checkbox"
                 checked={form.isFeatured}
-                onChange={(e) =>
-                  updateField("isFeatured", e.target.checked)
+                onChange={(event) =>
+                  updateField("isFeatured", event.target.checked)
                 }
               />
               <span className="pm-switch-ui" />
@@ -1559,8 +1743,8 @@ export default function ProductManager() {
               <input
                 type="checkbox"
                 checked={form.isVisible}
-                onChange={(e) =>
-                  updateField("isVisible", e.target.checked)
+                onChange={(event) =>
+                  updateField("isVisible", event.target.checked)
                 }
               />
               <span className="pm-switch-ui" />
@@ -1583,7 +1767,9 @@ export default function ProductManager() {
           >
             <span className="pm-section-number">07</span>
             <span className="pm-seo-title">
-              <span className="pm-eyebrow">SEARCH ENGINE OPTIMIZATION</span>
+              <span className="pm-eyebrow">
+                SEARCH ENGINE OPTIMIZATION
+              </span>
               <strong>SEO Information</strong>
               <small>
                 Search Title, Description, Keywords ও Canonical URL
@@ -1601,7 +1787,9 @@ export default function ProductManager() {
                 <input
                   maxLength={70}
                   value={form.seoTitle}
-                  onChange={(e) => updateField("seoTitle", e.target.value)}
+                  onChange={(event) =>
+                    updateField("seoTitle", event.target.value)
+                  }
                   placeholder="Search engine title"
                 />
               </label>
@@ -1612,8 +1800,8 @@ export default function ProductManager() {
                   rows={3}
                   maxLength={320}
                   value={form.seoDescription}
-                  onChange={(e) =>
-                    updateField("seoDescription", e.target.value)
+                  onChange={(event) =>
+                    updateField("seoDescription", event.target.value)
                   }
                   placeholder="Search engine description"
                 />
@@ -1624,8 +1812,8 @@ export default function ProductManager() {
                 <input
                   maxLength={500}
                   value={form.seoKeywords}
-                  onChange={(e) =>
-                    updateField("seoKeywords", e.target.value)
+                  onChange={(event) =>
+                    updateField("seoKeywords", event.target.value)
                   }
                   placeholder="keyword one, keyword two"
                 />
@@ -1637,8 +1825,8 @@ export default function ProductManager() {
                   type="url"
                   maxLength={500}
                   value={form.canonicalUrl}
-                  onChange={(e) =>
-                    updateField("canonicalUrl", e.target.value)
+                  onChange={(event) =>
+                    updateField("canonicalUrl", event.target.value)
                   }
                   placeholder="https://example.com/product"
                 />
@@ -1680,7 +1868,10 @@ export default function ProductManager() {
               আপনার তৈরি করা Product-গুলোর তালিকা ও Management Control।
             </p>
           </div>
-          <span className="pm-total">{products.length} PRODUCTS</span>
+
+          <span className="pm-total">
+            {products.length} PRODUCTS
+          </span>
         </div>
 
         <div className="pm-filter-panel">
@@ -1688,7 +1879,7 @@ export default function ProductManager() {
             <span>Search Products</span>
             <input
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(event) => setSearch(event.target.value)}
               placeholder="Name, slug, description or category..."
             />
           </label>
@@ -1698,11 +1889,13 @@ export default function ProductManager() {
               Publishing Status
               <select
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                onChange={(event) => setStatusFilter(event.target.value)}
               >
                 <option value="all">All Statuses</option>
                 {PUBLISH_STATUSES.map(([value, label]) => (
-                  <option value={value} key={value}>{label}</option>
+                  <option value={value} key={value}>
+                    {label}
+                  </option>
                 ))}
               </select>
             </label>
@@ -1711,18 +1904,23 @@ export default function ProductManager() {
               Product Type
               <select
                 value={typeFilter}
-                onChange={(e) => setTypeFilter(e.target.value)}
+                onChange={(event) => setTypeFilter(event.target.value)}
               >
                 <option value="all">All Product Types</option>
                 {PRODUCT_TYPES.map(([value, label]) => (
-                  <option value={value} key={value}>{label}</option>
+                  <option value={value} key={value}>
+                    {label}
+                  </option>
                 ))}
               </select>
             </label>
           </div>
 
           <div className="pm-filter-footer">
-            <span>{filteredProducts.length} matching products</span>
+            <span>
+              {filteredProducts.length} matching products
+            </span>
+
             <button
               type="button"
               onClick={() => {
@@ -1756,20 +1954,27 @@ export default function ProductManager() {
             {filteredProducts.map((product) => {
               const status =
                 product.publishStatus || product.status;
+
               const productType =
-                PRODUCT_TYPES.find(([value]) => value === product.type)?.[1] ||
-                "Digital Product";
-              const logoPreview = product.logo
-                ? previewUrls[product.logo.id]
-                : "";
+                PRODUCT_TYPES.find(
+                  ([value]) => value === product.type
+                )?.[1] || "Digital Product";
+
+              const logoPreview =
+                product.logo && isImageMedia(product.logo)
+                  ? previewUrls[product.logo.id]
+                  : "";
+
               const sellingPrice = formatPrice(
                 product.sellingPrice,
                 product.currency
               );
+
               const originalPrice = formatPrice(
                 product.originalPrice,
                 product.currency
               );
+
               const discount = calculateDiscount(
                 product.sellingPrice,
                 product.originalPrice
@@ -1787,7 +1992,11 @@ export default function ProductManager() {
                           alt={product.logo?.altText || product.name}
                         />
                       )}
-                      <span className="pm-product-type">{productType}</span>
+
+                      <span className="pm-product-type">
+                        {productType}
+                      </span>
+
                       <h4>{product.name}</h4>
                       <code>/{product.slug}</code>
                     </div>
@@ -1808,9 +2017,12 @@ export default function ProductManager() {
                       <strong>
                         {sellingPrice || "Price unavailable"}
                       </strong>
-                      {originalPrice && originalPrice !== sellingPrice && (
-                        <del>{originalPrice}</del>
-                      )}
+
+                      {originalPrice &&
+                        originalPrice !== sellingPrice && (
+                          <del>{originalPrice}</del>
+                        )}
+
                       {discount !== null && (
                         <span>{discount}% OFF</span>
                       )}
@@ -1821,20 +2033,36 @@ export default function ProductManager() {
                     {product.category?.name && (
                       <span>{product.category.name}</span>
                     )}
+
                     {product.subcategory?.name && (
                       <span>{product.subcategory.name}</span>
                     )}
+
                     {product.downloadConfig?.mode && (
                       <span>
                         {product.downloadConfig.mode.replace("_", " ")}
                       </span>
                     )}
-                    {product.mediaItems?.length > 0 && (
-                      <span>{product.mediaItems.length} Gallery Items</span>
+
+                    {product.mediaItems?.filter(
+                      (item) => isImageMedia(item.media)
+                    ).length > 0 && (
+                      <span>
+                        {
+                          product.mediaItems.filter(
+                            (item) => isImageMedia(item.media)
+                          ).length
+                        }{" "}
+                        Gallery Images
+                      </span>
                     )}
+
                     {product.isFeatured && (
-                      <span className="pm-featured-tag">Featured</span>
+                      <span className="pm-featured-tag">
+                        Featured
+                      </span>
                     )}
+
                     <span
                       className={
                         product.isVisible
@@ -1852,8 +2080,10 @@ export default function ProductManager() {
                         Display Order{" "}
                         <strong>{product.displayOrder ?? 0}</strong>
                       </span>
+
                       <span>
-                        Priority <strong>{product.priority ?? 0}</strong>
+                        Priority{" "}
+                        <strong>{product.priority ?? 0}</strong>
                       </span>
                     </div>
 
@@ -1887,159 +2117,1167 @@ export default function ProductManager() {
       </section>
 
       <style jsx>{`
-        .pm-root{width:100%;margin-top:25px;color:#eaf4ff;min-width:0}
-        .pm-eyebrow{display:block;color:#69dfe0;font-size:9px;font-weight:850;letter-spacing:1.35px;line-height:1.6}
-        .pm-heading,.pm-directory-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:18px}
-        .pm-heading h2{margin:6px 0;font-size:22px;font-weight:850;letter-spacing:-.4px}
-        .pm-heading p,.pm-directory-heading p{margin:0;color:#91a8c2;font-size:11px;line-height:1.8}
-        .pm-refresh,.pm-secondary{padding:11px 14px;border:1px solid #36536e;border-radius:10px;background:#142a40;color:#c7e7f4;font-size:11px;font-weight:800;cursor:pointer}
-        .pm-refresh:disabled{opacity:.5}
-        .pm-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:18px}
-        .pm-stat{display:flex;align-items:center;gap:10px;padding:13px;border:1px solid #29445d;border-radius:13px;background:linear-gradient(145deg,#10243a,#0b192b);min-width:0}
-        .pm-stat-icon{display:grid;place-items:center;width:35px;height:35px;flex-shrink:0;border:1px solid #2b6376;border-radius:11px;background:#103247;color:#71e1df;font-size:14px;font-weight:900}
-        .pm-stat-icon.published{color:#8af0c9;border-color:#286b5b;background:#10372f}
-        .pm-stat-icon.draft{color:#c4d3eb}
-        .pm-stat-icon.featured{color:#f2d58b;border-color:#6a5934;background:#332b1c}
-        .pm-stat div{display:grid;gap:4px;min-width:0}
-        .pm-stat strong{font-size:19px;color:#eaf4ff}
-        .pm-stat small{font-size:9px;color:#91a8c2}
-        .pm-message{display:grid;gap:4px;margin:0 0 16px;padding:13px 15px;border-radius:11px;font-size:11px;line-height:1.7}
-        .pm-message strong{font-size:9px;text-transform:uppercase;letter-spacing:1px}
-        .pm-message.success{border:1px solid #286b61;background:#102e30;color:#8ce8d7}
-        .pm-message.error{border:1px solid #87434c;background:#321c2a;color:#ffbdc5}
-        .pm-form{display:grid;gap:13px;scroll-margin-top:90px}
-        .pm-edit-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px;border:1px solid #247c91;border-radius:12px;background:#103244}
-        .pm-edit-banner div{display:grid;gap:5px}
-        .pm-edit-banner strong{color:#8cecff;font-size:12px}
-        .pm-edit-banner small{color:#a8c8d8;font-size:10px}
-        .pm-edit-banner button,.pm-media-summary button{padding:9px 12px;border:1px solid #42718a;border-radius:8px;background:#172a40;color:#eaf4ff;font-size:10px;font-weight:750;cursor:pointer}
-        .pm-section{display:grid;gap:17px;padding:18px;border:1px solid #263e57;border-radius:15px;background:linear-gradient(145deg,#102139,#0b192b)}
-        .pm-section-heading{display:flex;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid #293f56}
-        .pm-section-number{display:grid;place-items:center;width:38px;height:38px;flex-shrink:0;border:1px solid #286176;border-radius:12px;background:#10344a;color:#76e4df;font-size:12px;font-weight:900}
-        .pm-section-heading h3{margin:4px 0;font-size:15px;font-weight:850}
-        .pm-section-heading p{margin:0;color:#8fa8c0;font-size:10px;line-height:1.7}
-        .pm-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-        .pm-section label,.pm-filter-panel label{display:grid;gap:7px;color:#b7c8dc;font-size:10px;font-weight:750;min-width:0}
-        .pm-section label b{color:#ffabb5}
-        .pm-section input:not([type=checkbox]):not([type=file]),.pm-section textarea,.pm-section select,.pm-filter-panel input,.pm-filter-panel select{width:100%;box-sizing:border-box;padding:12px 13px;border:1px solid #304a63;border-radius:9px;background:#081629;color:#edf5ff;font:inherit;font-size:12px;outline:none;min-width:0}
-        .pm-section input:focus,.pm-section textarea:focus,.pm-section select:focus,.pm-filter-panel input:focus,.pm-filter-panel select:focus{border-color:#61d9dc;box-shadow:0 0 0 2px #61d9dc15}
-        .pm-section textarea{resize:vertical;line-height:1.7}
-        .pm-section label small{color:#819bb2;font-size:9px;font-weight:500;line-height:1.6}
-        .pm-full{grid-column:1/-1;min-width:0}
-        .pm-description-label{display:grid;gap:5px;margin-bottom:10px}
-        .pm-description-label strong{color:#dceeff;font-size:11px}
-        .pm-description-label small{color:#91a8c2;font-size:9px;line-height:1.7}
-        .pm-description-block{display:grid;gap:6px;margin-top:10px;padding:12px;border:1px solid #87434c;border-radius:9px;background:#321c2a;color:#ffc1c8}
-        .pm-description-block strong{font-size:10px}
-        .pm-description-block p{margin:0;font-size:10px;line-height:1.6}
-        .pm-description-block small{color:#ffadb8;font-size:9px}
-        .pm-inline-note{padding:12px;border:1px dashed #38566b;border-radius:10px;background:#0b2030;color:#9db7c9;font-size:10px;line-height:1.8}
-        .pm-price-preview{display:grid;align-content:start;gap:9px;padding:13px;border:1px solid #31546b;border-radius:10px;background:#0b2030}
-        .pm-price-preview>strong{color:#b9d8e9;font-size:10px}
-        .pm-price-preview>small{color:#91a8c2;font-size:9px}
-        .pm-price-preview-values{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
-        .pm-price-preview-values b{color:#8af0c9;font-size:17px}
-        .pm-price-preview-values del{color:#91a8c2;font-size:11px}
-        .pm-price-preview-values span,.pm-saved-price span{padding:5px 7px;border:1px solid #286b61;border-radius:6px;background:#10372f;color:#8af0c9;font-size:9px;font-weight:850}
-        .pm-saved-price{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:13px;padding:11px 12px;border:1px solid #31546b;border-radius:9px;background:#0b2030}
-        .pm-saved-price strong{color:#8af0c9;font-size:15px}
-        .pm-saved-price del{color:#91a8c2;font-size:10px}
-        .pm-download-field{padding:13px;border:1px solid #31546b;border-radius:11px;background:#0b2030}
-        .pm-switch-list{display:grid;gap:10px}
-        .pm-switch{display:flex!important;align-items:center;gap:11px;padding:12px;border:1px solid #29465d;border-radius:11px;background:#0b1d30;cursor:pointer}
-        .pm-switch input{position:absolute;opacity:0;width:1px;height:1px}
-        .pm-switch-ui{width:37px;height:21px;flex-shrink:0;border:1px solid #496078;border-radius:20px;background:#26384a;position:relative;transition:.2s}
-        .pm-switch-ui:after{content:"";position:absolute;top:3px;left:3px;width:13px;height:13px;border-radius:50%;background:#a8bbcd;transition:.2s}
-        .pm-switch input:checked+.pm-switch-ui{background:#17606a;border-color:#4bd2cc}
-        .pm-switch input:checked+.pm-switch-ui:after{left:19px;background:#a4fff0}
-        .pm-switch span:last-child{display:grid;gap:4px}
-        .pm-switch strong{color:#d9e9f5;font-size:11px}
-        .pm-switch small{color:#8fa8bf;font-size:9px;font-weight:500}
-        .pm-upload-panel{display:grid;gap:10px;padding:14px;border:1px dashed #36718a;border-radius:12px;background:#0b2030}
-        .pm-upload-button{display:grid!important;justify-items:center;gap:7px;padding:20px 12px;border:1px solid #286176;border-radius:10px;background:#102e40;color:#dffaff;text-align:center;cursor:pointer}
-        .pm-upload-button strong{font-size:12px}
-        .pm-upload-button small{color:#91b5c9;font-size:9px}
-        .pm-upload-button input{display:none}
-        .pm-upload-icon{display:grid;place-items:center;width:34px;height:34px;border:1px solid #39849a;border-radius:10px;color:#81f1ed;font-size:22px}
-        .pm-upload-progress{display:flex;align-items:center;gap:10px;color:#8cecff;font-size:10px;overflow-wrap:anywhere}
-        .pm-media-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px;border:1px solid #29465d;border-radius:11px;background:#0b1d30}
-        .pm-media-summary div{display:grid;gap:5px}
-        .pm-media-summary strong{font-size:11px;color:#e5f4ff}
-        .pm-media-summary small{font-size:9px;color:#91a8c2;overflow-wrap:anywhere}
-        .pm-media-summary button{color:#8cecff}
-        .pm-media-open{background:#123748!important;border-color:#247c91!important}
-        .pm-logo-preview{display:flex;align-items:center;gap:10px}
-        .pm-logo-image{width:82px;height:82px;object-fit:contain;padding:8px;border:1px solid #31546b;border-radius:12px;background:#081629}
-        .pm-media-picker{display:grid;gap:12px;padding:13px;border:1px solid #29465d;border-radius:12px;background:#091a2d}
-        .pm-picker-instruction{margin:0;color:#91a8c2;font-size:10px;line-height:1.7}
-        .pm-media-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-        .pm-media-card{min-width:0;padding:9px;border:1px solid #2b435e;border-radius:10px;background:#102239;display:grid;gap:8px}
-        .pm-media-card.selected{border-color:#54d6d6}
-        .pm-media-preview{width:100%;height:95px;object-fit:contain;border-radius:7px;background:#081629}
-        .pm-preview-placeholder{display:grid;place-items:center;min-height:95px;border-radius:7px;background:#081629;color:#819bb2;font-size:9px}
-        .pm-media-card>strong{font-size:9px;color:#c8dbea;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-        .pm-media-type{color:#81cbd7;font-size:8px}
-        .pm-media-actions{display:grid;gap:6px}
-        .pm-media-actions button{padding:7px 5px;border:1px solid #36536e;border-radius:7px;background:#142a40;color:#c7e7f4;font-size:8px;font-weight:800;cursor:pointer}
-        .pm-media-actions button.active{border-color:#286b61;background:#10372f;color:#8af0c9}
-        .pm-media-actions button:disabled{opacity:.45;cursor:not-allowed}
-        .pm-selected-list{display:grid;gap:7px}
-        .pm-selected-list>strong{font-size:10px;color:#b9d8e9}
-        .pm-selected-list>div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border:1px solid #29445d;border-radius:8px;background:#0b1d30}
-        .pm-selected-list span{font-size:9px;color:#b9d8e9;overflow-wrap:anywhere}
-        .pm-selected-list button{border:0;background:transparent;color:#ffb2bb;font-size:9px;font-weight:800;cursor:pointer}
-        .pm-seo-toggle{width:100%;display:flex;align-items:center;gap:12px;padding:0;border:0;background:transparent;color:#eaf4ff;text-align:left;cursor:pointer}
-        .pm-seo-title{display:grid;gap:4px;flex:1}
-        .pm-seo-title strong{font-size:13px}
-        .pm-seo-title small{color:#8fa8c0;font-size:9px}
-        .pm-toggle-label{padding:8px 11px;border:1px solid #36516c;border-radius:8px;background:#172a40;color:#a9eafa;font-size:10px;font-weight:800}
-        .pm-seo-fields{padding-top:16px;border-top:1px solid #294158}
-        .pm-form-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
-        .pm-submit{min-height:43px;padding:0 20px;border:0;border-radius:10px;background:linear-gradient(110deg,#70e8dc,#75a8ff);color:#061526;font-size:11px;font-weight:900;cursor:pointer}
-        .pm-submit:disabled,.pm-secondary:disabled{opacity:.55;cursor:wait}
-        .pm-directory{margin-top:30px;padding-top:22px;border-top:1px solid #263b55}
-        .pm-directory-heading h3{margin:5px 0;font-size:19px}
-        .pm-total{padding:8px 11px;border:1px solid #2b4b62;border-radius:9px;background:#0a1b2d;color:#70dfda;font-size:9px;font-weight:850;letter-spacing:.7px}
-        .pm-filter-panel{display:grid;gap:13px;padding:15px;border:1px solid #29445d;border-radius:13px;background:#0d1e31}
-        .pm-filter-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
-        .pm-search span{color:#b7c8dc;font-size:10px;font-weight:750}
-        .pm-filter-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:10px;border-top:1px solid #293f56}
-        .pm-filter-footer span{color:#91a8c2;font-size:10px}
-        .pm-filter-footer button{border:0;background:transparent;color:#73dfdc;font-size:10px;font-weight:800;cursor:pointer}
-        .pm-product-list{display:grid;gap:12px;margin-top:14px}
-        .pm-product-card{padding:16px;border:1px solid #29445d;border-radius:14px;background:linear-gradient(145deg,#102239,#0b192b)}
-        .pm-product-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
-        .pm-product-identity{min-width:0}
-        .pm-product-logo{width:48px;height:48px;object-fit:contain;padding:5px;margin-bottom:8px;border:1px solid #31546b;border-radius:10px;background:#081629}
-        .pm-product-type{display:block;color:#6edbdc;font-size:8px;font-weight:850;letter-spacing:.8px;text-transform:uppercase}
-        .pm-product-identity h4{margin:6px 0;font-size:14px;font-weight:850;overflow-wrap:anywhere}
-        .pm-product-identity code{color:#8ea9c0;font-size:10px;overflow-wrap:anywhere}
-        .pm-status{padding:6px 9px;border:1px solid #36536c;border-radius:8px;background:#142b40;color:#b9d8e9;font-size:8px;font-weight:850;text-transform:uppercase;white-space:nowrap}
-        .pm-status-published{border-color:#286b5b;background:#10372f;color:#8af0c9}
-        .pm-status-draft{border-color:#665a37;background:#302a1c;color:#f0d58c}
-        .pm-status-archived{border-color:#5b4a69;background:#282238;color:#d4b8ef}
-        .pm-short-description{margin:12px 0;color:#a4b9cc;font-size:10px;line-height:1.8}
-        .pm-product-tags{display:flex;flex-wrap:wrap;gap:7px;margin-top:13px}
-        .pm-product-tags span{padding:6px 8px;border:1px solid #2b435e;border-radius:7px;color:#a9c7dc;background:#0b1c2e;font-size:8px}
-        .pm-product-tags .pm-featured-tag{border-color:#6a5934;background:#332b1c;color:#f2d58b}
-        .pm-product-tags .pm-visible-tag{border-color:#286b5b;background:#10372f;color:#8af0c9}
-        .pm-product-tags .pm-hidden-tag{border-color:#71394b;background:#351b29;color:#ffb3bd}
-        .pm-product-footer{display:grid;gap:13px;margin-top:14px;padding-top:13px;border-top:1px solid #263b55}
-        .pm-order-info{display:flex;gap:15px;flex-wrap:wrap}
-        .pm-order-info span{color:#819bb2;font-size:9px}
-        .pm-order-info strong{color:#c8dbea;margin-left:4px}
-        .pm-product-actions{display:flex;gap:9px;flex-wrap:wrap}
-        .pm-product-actions button{flex:1;min-width:120px;min-height:39px;padding:9px 12px;border-radius:9px;font-size:10px;font-weight:850;cursor:pointer}
-        .pm-product-actions button:disabled{opacity:.5;cursor:wait}
-        .pm-edit-button{border:1px solid #247c91;background:#123748;color:#8cecff}
-        .pm-delete-button{border:1px solid #78404c;background:#351b29;color:#ffb2bb}
-        .pm-empty{display:grid;justify-items:center;gap:9px;margin-top:14px;padding:30px 15px;border:1px dashed #36516c;border-radius:12px;color:#91a8c2;font-size:11px;text-align:center}
-        .pm-empty p{margin:0;line-height:1.7}
-        .pm-empty-icon{display:grid;place-items:center;width:43px;height:43px;border:1px solid #2c6376;border-radius:13px;background:#103247;color:#71dfdc;font-size:17px;font-weight:850}
-        .pm-loader{width:20px;height:20px;border:2px solid #31566b;border-top-color:#71dfdc;border-radius:50%;animation:pm-spin .8s linear infinite}
-        @keyframes pm-spin{to{transform:rotate(360deg)}}
-        @media(max-width:650px){.pm-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.pm-fields{grid-template-columns:1fr}.pm-full{grid-column:auto}.pm-media-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-        @media(max-width:420px){.pm-section{padding:14px}.pm-product-card{padding:13px}.pm-product-header{flex-direction:column}.pm-filter-grid{grid-template-columns:1fr}.pm-form-actions{display:grid;grid-template-columns:1fr}.pm-form-actions button{width:100%}.pm-product-actions{display:grid;grid-template-columns:1fr}.pm-product-actions button{width:100%}}
+        .pm-root {
+          width: 100%;
+          margin-top: 25px;
+          color: #eaf4ff;
+          min-width: 0;
+        }
+
+        .pm-eyebrow {
+          display: block;
+          color: #69dfe0;
+          font-size: 9px;
+          font-weight: 850;
+          letter-spacing: 1.2px;
+          line-height: 1.6;
+        }
+
+        .pm-heading,
+        .pm-directory-heading {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 14px;
+          flex-wrap: wrap;
+          margin-bottom: 18px;
+        }
+
+        .pm-heading h2 {
+          margin: 6px 0;
+          font-size: 22px;
+          font-weight: 850;
+        }
+
+        .pm-heading p,
+        .pm-directory-heading p {
+          margin: 0;
+          color: #91a8c2;
+          font-size: 11px;
+          line-height: 1.8;
+        }
+
+        .pm-refresh,
+        .pm-secondary {
+          padding: 11px 14px;
+          border: 1px solid #36536e;
+          border-radius: 10px;
+          background: #142a40;
+          color: #c7e7f4;
+          font-size: 11px;
+          font-weight: 800;
+          cursor: pointer;
+        }
+
+        .pm-refresh:disabled,
+        .pm-secondary:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
+        }
+
+        .pm-stats {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 10px;
+          margin-bottom: 18px;
+        }
+
+        .pm-stat {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 13px;
+          border: 1px solid #29445d;
+          border-radius: 13px;
+          background: linear-gradient(145deg, #10243a, #0b192b);
+          min-width: 0;
+        }
+
+        .pm-stat-icon {
+          display: grid;
+          place-items: center;
+          width: 35px;
+          height: 35px;
+          flex-shrink: 0;
+          border: 1px solid #2b6376;
+          border-radius: 11px;
+          background: #103247;
+          color: #71e1df;
+          font-size: 14px;
+          font-weight: 900;
+        }
+
+        .pm-stat-icon.published {
+          color: #8af0c9;
+          border-color: #286b5b;
+          background: #10372f;
+        }
+
+        .pm-stat-icon.draft {
+          color: #c4d3eb;
+        }
+
+        .pm-stat-icon.featured {
+          color: #f2d58b;
+          border-color: #6a5934;
+          background: #332b1c;
+        }
+
+        .pm-stat div {
+          display: grid;
+          gap: 4px;
+          min-width: 0;
+        }
+
+        .pm-stat strong {
+          font-size: 19px;
+          color: #eaf4ff;
+        }
+
+        .pm-stat small {
+          font-size: 9px;
+          color: #91a8c2;
+        }
+
+        .pm-message {
+          display: grid;
+          gap: 4px;
+          margin: 0 0 16px;
+          padding: 13px 15px;
+          border-radius: 11px;
+          font-size: 11px;
+          line-height: 1.7;
+        }
+
+        .pm-message strong {
+          font-size: 9px;
+          text-transform: uppercase;
+          letter-spacing: 1px;
+        }
+
+        .pm-message.success {
+          border: 1px solid #286b61;
+          background: #102e30;
+          color: #8ce8d7;
+        }
+
+        .pm-message.error {
+          border: 1px solid #87434c;
+          background: #321c2a;
+          color: #ffbdc5;
+        }
+
+        .pm-form {
+          display: grid;
+          gap: 13px;
+          scroll-margin-top: 90px;
+        }
+
+        .pm-edit-banner {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          flex-wrap: wrap;
+          padding: 14px;
+          border: 1px solid #247c91;
+          border-radius: 12px;
+          background: #103244;
+        }
+
+        .pm-edit-banner div {
+          display: grid;
+          gap: 5px;
+        }
+
+        .pm-edit-banner strong {
+          color: #8cecff;
+          font-size: 12px;
+        }
+
+        .pm-edit-banner small {
+          color: #a8c8d8;
+          font-size: 10px;
+        }
+
+        .pm-edit-banner button,
+        .pm-media-summary button {
+          padding: 9px 12px;
+          border: 1px solid #42718a;
+          border-radius: 8px;
+          background: #172a40;
+          color: #eaf4ff;
+          font-size: 10px;
+          font-weight: 750;
+          cursor: pointer;
+        }
+
+        .pm-section {
+          display: grid;
+          gap: 17px;
+          padding: 18px;
+          border: 1px solid #263e57;
+          border-radius: 15px;
+          background: linear-gradient(145deg, #102139, #0b192b);
+        }
+
+        .pm-section-heading {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          padding-bottom: 14px;
+          border-bottom: 1px solid #293f56;
+        }
+
+        .pm-section-number {
+          display: grid;
+          place-items: center;
+          width: 38px;
+          height: 38px;
+          flex-shrink: 0;
+          border: 1px solid #286176;
+          border-radius: 12px;
+          background: #10344a;
+          color: #76e4df;
+          font-size: 12px;
+          font-weight: 900;
+        }
+
+        .pm-section-heading h3 {
+          margin: 4px 0;
+          font-size: 15px;
+          font-weight: 850;
+        }
+
+        .pm-section-heading p {
+          margin: 0;
+          color: #8fa8c0;
+          font-size: 10px;
+          line-height: 1.7;
+        }
+
+        .pm-fields {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 14px;
+        }
+
+        .pm-section label,
+        .pm-filter-panel label {
+          display: grid;
+          gap: 7px;
+          color: #b7c8dc;
+          font-size: 10px;
+          font-weight: 750;
+          min-width: 0;
+        }
+
+        .pm-section label b {
+          color: #ffabb5;
+        }
+
+        .pm-section input:not([type="checkbox"]):not([type="file"]),
+        .pm-section textarea,
+        .pm-section select,
+        .pm-filter-panel input,
+        .pm-filter-panel select {
+          width: 100%;
+          box-sizing: border-box;
+          padding: 12px 13px;
+          border: 1px solid #304a63;
+          border-radius: 9px;
+          background: #081629;
+          color: #edf5ff;
+          font: inherit;
+          font-size: 12px;
+          outline: none;
+          min-width: 0;
+        }
+
+        .pm-section input:focus,
+        .pm-section textarea:focus,
+        .pm-section select:focus,
+        .pm-filter-panel input:focus,
+        .pm-filter-panel select:focus {
+          border-color: #61d9dc;
+          box-shadow: 0 0 0 2px #61d9dc15;
+        }
+
+        .pm-section textarea {
+          resize: vertical;
+          line-height: 1.7;
+        }
+
+        .pm-section label small {
+          color: #819bb2;
+          font-size: 9px;
+          font-weight: 500;
+          line-height: 1.6;
+        }
+
+        .pm-full {
+          grid-column: 1 / -1;
+          min-width: 0;
+        }
+
+        .pm-description-label {
+          display: grid;
+          gap: 5px;
+          margin-bottom: 10px;
+        }
+
+        .pm-description-label strong {
+          color: #dceeff;
+          font-size: 11px;
+        }
+
+        .pm-description-label small {
+          color: #91a8c2;
+          font-size: 9px;
+          line-height: 1.7;
+        }
+
+        .pm-description-block {
+          display: grid;
+          gap: 6px;
+          margin-top: 10px;
+          padding: 12px;
+          border: 1px solid #87434c;
+          border-radius: 9px;
+          background: #321c2a;
+          color: #ffc1c8;
+        }
+
+        .pm-description-block strong {
+          font-size: 10px;
+        }
+
+        .pm-description-block p {
+          margin: 0;
+          font-size: 10px;
+          line-height: 1.6;
+        }
+
+        .pm-description-block small {
+          color: #ffadb8;
+          font-size: 9px;
+        }
+
+        .pm-inline-note {
+          padding: 12px;
+          border: 1px dashed #38566b;
+          border-radius: 10px;
+          background: #0b2030;
+          color: #9db7c9;
+          font-size: 10px;
+          line-height: 1.8;
+        }
+
+        .pm-price-preview {
+          display: grid;
+          align-content: start;
+          gap: 9px;
+          padding: 13px;
+          border: 1px solid #31546b;
+          border-radius: 10px;
+          background: #0b2030;
+        }
+
+        .pm-price-preview > strong {
+          color: #b9d8e9;
+          font-size: 10px;
+        }
+
+        .pm-price-preview > small {
+          color: #91a8c2;
+          font-size: 9px;
+        }
+
+        .pm-price-preview-values {
+          display: flex;
+          align-items: center;
+          gap: 9px;
+          flex-wrap: wrap;
+        }
+
+        .pm-price-preview-values b {
+          color: #8af0c9;
+          font-size: 17px;
+        }
+
+        .pm-price-preview-values del {
+          color: #91a8c2;
+          font-size: 11px;
+        }
+
+        .pm-price-preview-values span,
+        .pm-saved-price span {
+          padding: 5px 7px;
+          border: 1px solid #286b61;
+          border-radius: 6px;
+          background: #10372f;
+          color: #8af0c9;
+          font-size: 9px;
+          font-weight: 850;
+        }
+
+        .pm-saved-price {
+          display: flex;
+          align-items: center;
+          gap: 9px;
+          flex-wrap: wrap;
+          margin-top: 13px;
+          padding: 11px 12px;
+          border: 1px solid #31546b;
+          border-radius: 9px;
+          background: #0b2030;
+        }
+
+        .pm-saved-price strong {
+          color: #8af0c9;
+          font-size: 15px;
+        }
+
+        .pm-saved-price del {
+          color: #91a8c2;
+          font-size: 10px;
+        }
+
+        .pm-download-field {
+          padding: 13px;
+          border: 1px solid #31546b;
+          border-radius: 11px;
+          background: #0b2030;
+        }
+
+        .pm-switch-list {
+          display: grid;
+          gap: 10px;
+        }
+
+        .pm-switch {
+          display: flex !important;
+          align-items: center;
+          gap: 11px;
+          padding: 12px;
+          border: 1px solid #29465d;
+          border-radius: 11px;
+          background: #0b1d30;
+          cursor: pointer;
+        }
+
+        .pm-switch input {
+          position: absolute;
+          opacity: 0;
+          width: 1px;
+          height: 1px;
+        }
+
+        .pm-switch-ui {
+          width: 37px;
+          height: 21px;
+          flex-shrink: 0;
+          border: 1px solid #496078;
+          border-radius: 20px;
+          background: #26384a;
+          position: relative;
+          transition: 0.2s;
+        }
+
+        .pm-switch-ui:after {
+          content: "";
+          position: absolute;
+          top: 3px;
+          left: 3px;
+          width: 13px;
+          height: 13px;
+          border-radius: 50%;
+          background: #a8bbcd;
+          transition: 0.2s;
+        }
+
+        .pm-switch input:checked + .pm-switch-ui {
+          background: #17606a;
+          border-color: #4bd2cc;
+        }
+
+        .pm-switch input:checked + .pm-switch-ui:after {
+          left: 19px;
+          background: #a4fff0;
+        }
+
+        .pm-switch span:last-child {
+          display: grid;
+          gap: 4px;
+        }
+
+        .pm-switch strong {
+          color: #d9e9f5;
+          font-size: 11px;
+        }
+
+        .pm-switch small {
+          color: #8fa8bf;
+          font-size: 9px;
+          font-weight: 500;
+        }
+
+        .pm-upload-panel {
+          display: grid;
+          gap: 10px;
+          padding: 14px;
+          border: 1px dashed #36718a;
+          border-radius: 12px;
+          background: #0b2030;
+        }
+
+        .pm-upload-button {
+          display: grid !important;
+          justify-items: center;
+          gap: 7px;
+          padding: 20px 12px;
+          border: 1px solid #286176;
+          border-radius: 10px;
+          background: #102e40;
+          color: #dffaff;
+          text-align: center;
+          cursor: pointer;
+        }
+
+        .pm-upload-button strong {
+          font-size: 12px;
+        }
+
+        .pm-upload-button small {
+          color: #91b5c9;
+          font-size: 9px;
+        }
+
+        .pm-upload-button input {
+          display: none;
+        }
+
+        .pm-upload-icon {
+          display: grid;
+          place-items: center;
+          width: 34px;
+          height: 34px;
+          border: 1px solid #39849a;
+          border-radius: 10px;
+          color: #81f1ed;
+          font-size: 22px;
+        }
+
+        .pm-upload-progress {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          color: #8cecff;
+          font-size: 10px;
+          overflow-wrap: anywhere;
+        }
+
+        .pm-picker-instruction {
+          margin: 0;
+          color: #91a8c2;
+          font-size: 10px;
+          line-height: 1.7;
+        }
+
+        .pm-media-summary {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          flex-wrap: wrap;
+          padding: 12px;
+          border: 1px solid #29465d;
+          border-radius: 11px;
+          background: #0b1d30;
+        }
+
+        .pm-media-summary div {
+          display: grid;
+          gap: 5px;
+        }
+
+        .pm-media-summary strong {
+          font-size: 11px;
+          color: #e5f4ff;
+        }
+
+        .pm-media-summary small {
+          font-size: 9px;
+          color: #91a8c2;
+          overflow-wrap: anywhere;
+        }
+
+        .pm-media-summary button {
+          color: #8cecff;
+        }
+
+        .pm-media-open {
+          background: #123748 !important;
+          border-color: #247c91 !important;
+        }
+
+        .pm-logo-preview {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+        }
+
+        .pm-logo-image {
+          width: 82px;
+          height: 82px;
+          object-fit: contain;
+          padding: 8px;
+          border: 1px solid #31546b;
+          border-radius: 12px;
+          background: #081629;
+        }
+
+        .pm-media-picker {
+          display: grid;
+          gap: 12px;
+          padding: 13px;
+          border: 1px solid #29465d;
+          border-radius: 12px;
+          background: #091a2d;
+        }
+
+        .pm-media-grid {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 10px;
+        }
+
+        .pm-media-card {
+          min-width: 0;
+          padding: 9px;
+          border: 1px solid #2b435e;
+          border-radius: 10px;
+          background: #102239;
+          display: grid;
+          gap: 8px;
+        }
+
+        .pm-media-card.selected {
+          border-color: #54d6d6;
+        }
+
+        .pm-media-preview {
+          width: 100%;
+          height: 95px;
+          object-fit: contain;
+          border-radius: 7px;
+          background: #081629;
+        }
+
+        .pm-preview-placeholder {
+          display: grid;
+          place-items: center;
+          min-height: 95px;
+          border-radius: 7px;
+          background: #081629;
+          color: #819bb2;
+          font-size: 9px;
+        }
+
+        .pm-media-card > strong {
+          font-size: 9px;
+          color: #c8dbea;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        .pm-media-type {
+          color: #81cbd7;
+          font-size: 8px;
+        }
+
+        .pm-media-actions {
+          display: grid;
+          gap: 6px;
+        }
+
+        .pm-media-actions button {
+          padding: 7px 5px;
+          border: 1px solid #36536e;
+          border-radius: 7px;
+          background: #142a40;
+          color: #c7e7f4;
+          font-size: 8px;
+          font-weight: 800;
+          cursor: pointer;
+        }
+
+        .pm-media-actions button.active {
+          border-color: #286b61;
+          background: #10372f;
+          color: #8af0c9;
+        }
+
+        .pm-media-actions button:disabled {
+          opacity: 0.45;
+          cursor: not-allowed;
+        }
+
+        .pm-selected-list {
+          display: grid;
+          gap: 7px;
+        }
+
+        .pm-selected-list > strong {
+          font-size: 10px;
+          color: #b9d8e9;
+        }
+
+        .pm-selected-list > div {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 8px;
+          padding: 8px 10px;
+          border: 1px solid #29445d;
+          border-radius: 8px;
+          background: #0b1d30;
+        }
+
+        .pm-selected-list span {
+          font-size: 9px;
+          color: #b9d8e9;
+          overflow-wrap: anywhere;
+        }
+
+        .pm-selected-list button {
+          border: 0;
+          background: transparent;
+          color: #ffb2bb;
+          font-size: 9px;
+          font-weight: 800;
+          cursor: pointer;
+        }
+
+        .pm-seo-toggle {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          padding: 0;
+          border: 0;
+          background: transparent;
+          color: #eaf4ff;
+          text-align: left;
+          cursor: pointer;
+        }
+
+        .pm-seo-title {
+          display: grid;
+          gap: 4px;
+          flex: 1;
+        }
+
+        .pm-seo-title strong {
+          font-size: 13px;
+        }
+
+        .pm-seo-title small {
+          color: #8fa8c0;
+          font-size: 9px;
+        }
+
+        .pm-toggle-label {
+          padding: 8px 11px;
+          border: 1px solid #36516c;
+          border-radius: 8px;
+          background: #172a40;
+          color: #a9eafa;
+          font-size: 10px;
+          font-weight: 800;
+        }
+
+        .pm-seo-fields {
+          padding-top: 16px;
+          border-top: 1px solid #294158;
+        }
+
+        .pm-form-actions {
+          display: flex;
+          justify-content: flex-end;
+          gap: 10px;
+          flex-wrap: wrap;
+        }
+
+        .pm-submit {
+          min-height: 43px;
+          padding: 0 20px;
+          border: 0;
+          border-radius: 10px;
+          background: linear-gradient(110deg, #70e8dc, #75a8ff);
+          color: #061526;
+          font-size: 11px;
+          font-weight: 900;
+          cursor: pointer;
+        }
+
+        .pm-submit:disabled {
+          opacity: 0.55;
+          cursor: wait;
+        }
+
+        .pm-directory {
+          margin-top: 30px;
+          padding-top: 22px;
+          border-top: 1px solid #263b55;
+        }
+
+        .pm-directory-heading h3 {
+          margin: 5px 0;
+          font-size: 19px;
+        }
+
+        .pm-total {
+          padding: 8px 11px;
+          border: 1px solid #2b4b62;
+          border-radius: 9px;
+          background: #0a1b2d;
+          color: #70dfda;
+          font-size: 9px;
+          font-weight: 850;
+          letter-spacing: 0.7px;
+        }
+
+        .pm-filter-panel {
+          display: grid;
+          gap: 13px;
+          padding: 15px;
+          border: 1px solid #29445d;
+          border-radius: 13px;
+          background: #0d1e31;
+        }
+
+        .pm-filter-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 11px;
+        }
+
+        .pm-search span {
+          color: #b7c8dc;
+          font-size: 10px;
+          font-weight: 750;
+        }
+
+        .pm-filter-footer {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          padding-top: 10px;
+          border-top: 1px solid #293f56;
+        }
+
+        .pm-filter-footer span {
+          color: #91a8c2;
+          font-size: 10px;
+        }
+
+        .pm-filter-footer button {
+          border: 0;
+          background: transparent;
+          color: #73dfdc;
+          font-size: 10px;
+          font-weight: 800;
+          cursor: pointer;
+        }
+
+        .pm-product-list {
+          display: grid;
+          gap: 12px;
+          margin-top: 14px;
+        }
+
+        .pm-product-card {
+          padding: 16px;
+          border: 1px solid #29445d;
+          border-radius: 14px;
+          background: linear-gradient(145deg, #102239, #0b192b);
+        }
+
+        .pm-product-header {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 12px;
+        }
+
+        .pm-product-identity {
+          min-width: 0;
+        }
+
+        .pm-product-logo {
+          width: 48px;
+          height: 48px;
+          object-fit: contain;
+          padding: 5px;
+          margin-bottom: 8px;
+          border: 1px solid #31546b;
+          border-radius: 10px;
+          background: #081629;
+        }
+
+        .pm-product-type {
+          display: block;
+          color: #6edbdc;
+          font-size: 8px;
+          font-weight: 850;
+          letter-spacing: 0.8px;
+          text-transform: uppercase;
+        }
+
+        .pm-product-identity h4 {
+          margin: 6px 0;
+          font-size: 14px;
+          font-weight: 850;
+          overflow-wrap: anywhere;
+        }
+
+        .pm-product-identity code {
+          color: #8ea9c0;
+          font-size: 10px;
+          overflow-wrap: anywhere;
+        }
+
+        .pm-status {
+          padding: 6px 9px;
+          border: 1px solid #36536c;
+          border-radius: 8px;
+          background: #142b40;
+          color: #b9d8e9;
+          font-size: 8px;
+          font-weight: 850;
+          text-transform: uppercase;
+          white-space: nowrap;
+        }
+
+        .pm-status-published {
+          border-color: #286b5b;
+          background: #10372f;
+          color: #8af0c9;
+        }
+
+        .pm-status-draft {
+          border-color: #665a37;
+          background: #302a1c;
+          color: #f0d58c;
+        }
+
+        .pm-status-archived {
+          border-color: #5b4a69;
+          background: #282238;
+          color: #d4b8ef;
+        }
+
+        .pm-short-description {
+          margin: 12px 0;
+          color: #a4b9cc;
+          font-size: 10px;
+          line-height: 1.8;
+        }
+
+        .pm-product-tags {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 7px;
+          margin-top: 13px;
+        }
+
+        .pm-product-tags span {
+          padding: 6px 8px;
+          border: 1px solid #2b435e;
+          border-radius: 7px;
+          color: #a9c7dc;
+          background: #0b1c2e;
+          font-size: 8px;
+        }
+
+        .pm-product-tags .pm-featured-tag {
+          border-color: #6a5934;
+          background: #332b1c;
+          color: #f2d58b;
+        }
+
+        .pm-product-tags .pm-visible-tag {
+          border-color: #286b5b;
+          background: #10372f;
+          color: #8af0c9;
+        }
+
+        .pm-product-tags .pm-hidden-tag {
+          border-color: #71394b;
+          background: #351b29;
+          color: #ffb3bd;
+        }
+
+        .pm-product-footer {
+          display: grid;
+          gap: 13px;
+          margin-top: 14px;
+          padding-top: 13px;
+          border-top: 1px solid #263b55;
+        }
+
+        .pm-order-info {
+          display: flex;
+          gap: 15px;
+          flex-wrap: wrap;
+        }
+
+        .pm-order-info span {
+          color: #819bb2;
+          font-size: 9px;
+        }
+
+        .pm-order-info strong {
+          color: #c8dbea;
+          margin-left: 4px;
+        }
+
+        .pm-product-actions {
+          display: flex;
+          gap: 9px;
+          flex-wrap: wrap;
+        }
+
+        .pm-product-actions button {
+          flex: 1;
+          min-width: 120px;
+          min-height: 39px;
+          padding: 9px 12px;
+          border-radius: 9px;
+          font-size: 10px;
+          font-weight: 850;
+          cursor: pointer;
+        }
+
+        .pm-product-actions button:disabled {
+          opacity: 0.5;
+          cursor: wait;
+        }
+
+        .pm-edit-button {
+          border: 1px solid #247c91;
+          background: #123748;
+          color: #8cecff;
+        }
+
+        .pm-delete-button {
+          border: 1px solid #78404c;
+          background: #351b29;
+          color: #ffb2bb;
+        }
+
+        .pm-empty {
+          display: grid;
+          justify-items: center;
+          gap: 9px;
+          margin-top: 14px;
+          padding: 30px 15px;
+          border: 1px dashed #36516c;
+          border-radius: 12px;
+          color: #91a8c2;
+          font-size: 11px;
+          text-align: center;
+        }
+
+        .pm-empty p {
+          margin: 0;
+          line-height: 1.7;
+        }
+
+        .pm-empty-icon {
+          display: grid;
+          place-items: center;
+          width: 43px;
+          height: 43px;
+          border: 1px solid #2c6376;
+          border-radius: 13px;
+          background: #103247;
+          color: #71dfdc;
+          font-size: 17px;
+          font-weight: 850;
+        }
+
+        .pm-loader {
+          width: 20px;
+          height: 20px;
+          border: 2px solid #31566b;
+          border-top-color: #71dfdc;
+          border-radius: 50%;
+          animation: pm-spin 0.8s linear infinite;
+        }
+
+        @keyframes pm-spin {
+          to {
+            transform: rotate(360deg);
+          }
+        }
+
+        @media (max-width: 650px) {
+          .pm-stats {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+
+          .pm-fields {
+            grid-template-columns: 1fr;
+          }
+
+          .pm-full {
+            grid-column: auto;
+          }
+
+          .pm-media-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+        }
+
+        @media (max-width: 420px) {
+          .pm-section {
+            padding: 14px;
+          }
+
+          .pm-product-card {
+            padding: 13px;
+          }
+
+          .pm-product-header {
+            flex-direction: column;
+          }
+
+          .pm-filter-grid {
+            grid-template-columns: 1fr;
+          }
+
+          .pm-form-actions {
+            display: grid;
+            grid-template-columns: 1fr;
+          }
+
+          .pm-form-actions button {
+            width: 100%;
+          }
+
+          .pm-product-actions {
+            display: grid;
+            grid-template-columns: 1fr;
+          }
+
+          .pm-product-actions button {
+            width: 100%;
+          }
+        }
       `}</style>
     </section>
   );
