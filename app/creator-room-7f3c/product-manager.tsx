@@ -419,20 +419,37 @@ export default function ProductManager({
     );
   }, [galleryMedia, mediaSearch]);
 
-  const counts = useMemo(
-    () => ({
-      total: products.length,
-      published: products.filter(
-        (product) => product.publishStatus === "published"
-      ).length,
-      drafts: products.filter(
-        (product) => product.publishStatus === "draft"
-      ).length,
-      featured: products.filter((product) => product.isFeatured).length,
-    }),
-    [products]
+  
+  const departmentProducts = useMemo(
+    () =>
+      products.filter((product) => {
+        return (
+          department === "ALL" ||
+          product.type === department ||
+          (department === "OTHER_TOOLS" &&
+            ["WEB_APP", "ONLINE_TOOL"].includes(product.type)) ||
+          (department === "DIGITAL_PRODUCTS" &&
+            product.type === "DIGITAL_PRODUCT")
+        );
+      }),
+    [products, department]
   );
 
+  const counts = useMemo(
+    () => ({
+      total: departmentProducts.length,
+      published: departmentProducts.filter(
+        (product) => product.publishStatus === "published"
+      ).length,
+      drafts: departmentProducts.filter(
+        (product) => product.publishStatus === "draft"
+      ).length,
+      featured: departmentProducts.filter(
+        (product) => product.isFeatured
+      ).length,
+    }),
+    [departmentProducts]
+  );
   
   const filteredProducts = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -2381,7 +2398,7 @@ export default function ProductManager({
               আপনার তৈরি করা Product-গুলোর তালিকা ও Management Control।
             </p>
           </div>
-          <span className="pm-total">{products.length} PRODUCTS</span>
+          <span className="pm-total">{departmentProducts.length} PRODUCTS</span>
         </div>
 
         <div className="pm-filter-panel">
