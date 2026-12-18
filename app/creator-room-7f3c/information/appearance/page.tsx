@@ -7,12 +7,16 @@ import { AdminShell } from "../../admin-shell";
 
 const PAGE_PATH = "/creator-room-7f3c/information/appearance";
 
+const BRAND = {
+  primary: "#04131b",
+  accent: "#38dff5",
+  blue: "#168fbd",
+  green: "#4ce3a0",
+};
+
 async function requireAdmin() {
   const session = await getAdminSession();
-
-  if (!session) {
-    redirect("/creator-room-7f3c");
-  }
+  if (!session) redirect("/creator-room-7f3c");
 }
 
 function readText(formData: FormData, key: string) {
@@ -43,8 +47,6 @@ async function saveAppearance(formData: FormData) {
 
   const siteName = readText(formData, "siteName");
   const siteTagline = readText(formData, "siteTagline");
-  const primaryColor = readText(formData, "primaryColor");
-  const accentColor = readText(formData, "accentColor");
   const footerText = readText(formData, "footerText");
   const siteLogoUrl = validateUrl(readText(formData, "siteLogoUrl"));
   const faviconUrl = validateUrl(readText(formData, "faviconUrl"));
@@ -53,9 +55,7 @@ async function saveAppearance(formData: FormData) {
     !siteName ||
     siteName.length > 120 ||
     siteTagline.length > 250 ||
-    footerText.length > 1000 ||
-    !/^#[0-9a-fA-F]{6}$/.test(primaryColor) ||
-    !/^#[0-9a-fA-F]{6}$/.test(accentColor)
+    footerText.length > 1000
   ) {
     redirect(`${PAGE_PATH}?error=invalid`);
   }
@@ -63,8 +63,8 @@ async function saveAppearance(formData: FormData) {
   const settings = [
     { key: "siteName", value: siteName },
     { key: "siteTagline", value: siteTagline },
-    { key: "primaryColor", value: primaryColor },
-    { key: "accentColor", value: accentColor },
+    { key: "primaryColor", value: BRAND.primary },
+    { key: "accentColor", value: BRAND.accent },
     { key: "footerText", value: footerText },
     { key: "siteLogoUrl", value: siteLogoUrl },
     { key: "faviconUrl", value: faviconUrl },
@@ -117,10 +117,9 @@ export default async function AppearancePage({
     settings.map((setting) => [setting.key, setting.value])
   );
 
-  const siteName = values.siteName || "Dimension Nexus";
-  const siteTagline = values.siteTagline || "Your digital dimension";
-  const primaryColor = values.primaryColor || "#0b182b";
-  const accentColor = values.accentColor || "#22d3ee";
+  const siteName = values.siteName || "DIMENSION NEXUS";
+  const siteTagline =
+    values.siteTagline || "Innovating Beyond Dimensions.";
   const footerText = values.footerText || "";
   const siteLogoUrl = values.siteLogoUrl || "";
   const faviconUrl = values.faviconUrl || "";
@@ -128,17 +127,23 @@ export default async function AppearancePage({
   return (
     <AdminShell
       activeGroup="information"
-      title="Website Appearance"
-      description="Manage your website identity, branding and visual preferences."
+      title="Appearance & Theme"
+      description="Manage website identity, brand assets and appearance preferences."
     >
       <main className="appearance-page">
-        <section className="hero">
-          <span className="eyebrow">BRAND MANAGEMENT</span>
-          <h2>Website Appearance</h2>
+        <section className="appearance-hero">
+          <div className="hero-glow" />
+          <span className="eyebrow">DIMENSION NEXUS / BRAND SYSTEM</span>
+          <h1>Appearance <span>&</span> Theme</h1>
           <p>
-            আপনার Website-এর নাম, Logo, Favicon, Brand Color এবং Footer
-            Information এক জায়গা থেকে পরিচালনা করুন।
+            Website identity, brand assets এবং visual presentation
+            একটি জায়গা থেকে পরিচালনা করুন।
           </p>
+
+          <div className="hero-meta">
+            <span><i /> BRAND SYSTEM</span>
+            <span>DARK DEFAULT / LIGHT SUPPORTED</span>
+          </div>
         </section>
 
         {params.error && (
@@ -146,34 +151,30 @@ export default async function AppearancePage({
             {params.error === "url"
               ? "Logo অথবা Favicon-এর সঠিক HTTP/HTTPS URL দিন।"
               : params.error === "invalid"
-                ? "সব তথ্য সঠিকভাবে পূরণ করুন। Color অবশ্যই Hex Format হতে হবে।"
+                ? "সব তথ্য সঠিকভাবে পূরণ করুন।"
                 : "Settings সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।"}
           </div>
         )}
 
         {params.success === "saved" && (
           <div className="notice success" role="status">
-            Website Appearance Settings সফলভাবে সংরক্ষিত হয়েছে।
+            Appearance Settings সফলভাবে Database-এ সংরক্ষিত হয়েছে।
           </div>
         )}
 
         <section className="panel">
           <div className="section-heading">
             <div>
-              <span className="eyebrow">LIVE BRAND PREVIEW</span>
-              <h2>Brand Preview</h2>
+              <span className="eyebrow">BRAND PREVIEW</span>
+              <h2>Website Identity</h2>
+              <p>আপনার বর্তমান Brand Information-এর Preview।</p>
             </div>
-            <span className="preview-label">CURRENT SETTINGS</span>
+            <span className="status-label">BRAND IDENTITY</span>
           </div>
 
-          <div
-            className="brand-preview"
-            style={{
-              background: primaryColor,
-              borderColor: accentColor,
-            }}
-          >
-            <div className="preview-brand">
+          <div className="brand-preview">
+            <div className="preview-aurora" />
+            <div className="preview-content">
               {siteLogoUrl ? (
                 <img
                   src={siteLogoUrl}
@@ -181,12 +182,7 @@ export default async function AppearancePage({
                   className="preview-logo"
                 />
               ) : (
-                <div
-                  className="logo-placeholder"
-                  style={{ borderColor: accentColor, color: accentColor }}
-                >
-                  DN
-                </div>
+                <div className="logo-placeholder">DN</div>
               )}
 
               <div className="preview-brand-text">
@@ -195,10 +191,16 @@ export default async function AppearancePage({
               </div>
             </div>
 
-            <div
-              className="preview-accent"
-              style={{ background: accentColor }}
-            />
+            <div className="preview-divider" />
+
+            <div className="preview-colors">
+              <span className="swatch navy" />
+              <span className="swatch cyan" />
+              <span className="swatch blue" />
+              <span className="swatch green" />
+              <span className="swatch gold" />
+            </div>
+
             <p className="preview-footer">
               {footerText || "Your website footer text will appear here."}
             </p>
@@ -207,8 +209,13 @@ export default async function AppearancePage({
 
         <form action={saveAppearance}>
           <section className="panel">
-            <span className="eyebrow">WEBSITE IDENTITY</span>
-            <h2>Basic Information</h2>
+            <div className="section-heading">
+              <div>
+                <span className="eyebrow">WEBSITE IDENTITY</span>
+                <h2>Basic Information</h2>
+              </div>
+              <span className="section-number">01</span>
+            </div>
 
             <div className="field-grid">
               <label>
@@ -218,7 +225,7 @@ export default async function AppearancePage({
                   defaultValue={siteName}
                   maxLength={120}
                   required
-                  placeholder="Dimension Nexus"
+                  placeholder="DIMENSION NEXUS"
                 />
               </label>
 
@@ -228,22 +235,29 @@ export default async function AppearancePage({
                   name="siteTagline"
                   defaultValue={siteTagline}
                   maxLength={250}
-                  placeholder="Your digital dimension"
+                  placeholder="Innovating Beyond Dimensions."
                 />
               </label>
             </div>
           </section>
 
           <section className="panel">
-            <span className="eyebrow">LOGO & FAVICON</span>
-            <h2>Brand Assets</h2>
+            <div className="section-heading">
+              <div>
+                <span className="eyebrow">BRAND ASSETS</span>
+                <h2>Logo & Favicon</h2>
+              </div>
+              <span className="section-number">02</span>
+            </div>
+
             <p className="hint">
-              এখানে আগে থেকে Hosting বা Storage-এ থাকা Logo এবং Favicon-এর
-              URL যোগ করতে পারবেন।
+              Existing coded SVG Brand Logo অপরিবর্তিত থাকবে।
+              এখানে দেওয়া Logo URL শুধুমাত্র এই Settings-এর Brand Preview
+              এবং সংরক্ষিত Asset Information-এর জন্য।
             </p>
 
             <label>
-              Website Logo URL
+              Logo Image URL
               <input
                 name="siteLogoUrl"
                 type="url"
@@ -254,7 +268,7 @@ export default async function AppearancePage({
 
             {siteLogoUrl && (
               <div className="asset-preview">
-                <img src={siteLogoUrl} alt="Current website logo" />
+                <img src={siteLogoUrl} alt="Current logo preview" />
                 <span>Current Logo Preview</span>
               </div>
             )}
@@ -270,57 +284,91 @@ export default async function AppearancePage({
             </label>
 
             {faviconUrl && (
-              <div className="favicon-preview">
-                <img src={faviconUrl} alt="Current favicon" />
+              <div className="asset-preview favicon-preview">
+                <img src={faviconUrl} alt="Current favicon preview" />
                 <span>Current Favicon Preview</span>
               </div>
             )}
           </section>
 
           <section className="panel">
-            <span className="eyebrow">COLOR SYSTEM</span>
-            <h2>Brand Colors</h2>
-
-            <div className="color-grid">
-              <label>
-                Primary Brand Color
-                <div className="color-control">
-                  <input
-                    type="color"
-                    name="primaryColor"
-                    defaultValue={primaryColor}
-                    aria-label="Primary brand color"
-                  />
-                  <span>{primaryColor}</span>
-                </div>
-              </label>
-
-              <label>
-                Accent Color
-                <div className="color-control">
-                  <input
-                    type="color"
-                    name="accentColor"
-                    defaultValue={accentColor}
-                    aria-label="Accent color"
-                  />
-                  <span>{accentColor}</span>
-                </div>
-              </label>
+            <div className="section-heading">
+              <div>
+                <span className="eyebrow">VISUAL IDENTITY</span>
+                <h2>Brand Color System</h2>
+                <p>Dimension Nexus-এর নির্ধারিত Brand Palette।</p>
+              </div>
+              <span className="section-number">03</span>
             </div>
 
-            <p className="hint">
-              Primary Color Website-এর মূল Background বা Brand Area-এর জন্য।
-              Accent Color Highlight এবং গুরুত্বপূর্ণ UI Element-এর জন্য।
-            </p>
+            <div className="palette-grid">
+              <div className="palette-item">
+                <span className="palette-color navy" />
+                <div>
+                  <strong>Dark Navy</strong>
+                  <small>{BRAND.primary}</small>
+                </div>
+              </div>
+
+              <div className="palette-item">
+                <span className="palette-color cyan" />
+                <div>
+                  <strong>Electric Cyan</strong>
+                  <small>{BRAND.accent}</small>
+                </div>
+              </div>
+
+              <div className="palette-item">
+                <span className="palette-color blue" />
+                <div>
+                  <strong>Ocean Blue</strong>
+                  <small>{BRAND.blue}</small>
+                </div>
+              </div>
+
+              <div className="palette-item">
+                <span className="palette-color green" />
+                <div>
+                  <strong>Emerald Green</strong>
+                  <small>{BRAND.green}</small>
+                </div>
+              </div>
+
+              <div className="palette-item">
+                <span className="palette-color gold" />
+                <div>
+                  <strong>Golden Aurora</strong>
+                  <small>Soft Glow</small>
+                </div>
+              </div>
+            </div>
+
+            <div className="theme-note">
+              <span className="note-symbol">◐</span>
+              <div>
+                <strong>Dark & Light Theme</strong>
+                <p>
+                  Dark Theme ডিফল্ট থাকবে। Light Theme-ও সমর্থিত।
+                  উভয় Theme-এ Golden Aurora Glow থাকবে, তবে কোনো
+                  Solid Yellow Background ব্যবহার করা হবে না।
+                  Theme পরিবর্তনের জন্য Website-এর বিদ্যমান Theme Toggle
+                  ব্যবহার করা হবে।
+                </p>
+              </div>
+            </div>
           </section>
 
           <section className="panel">
-            <span className="eyebrow">FOOTER CONTENT</span>
-            <h2>Footer Text</h2>
+            <div className="section-heading">
+              <div>
+                <span className="eyebrow">FOOTER CONTENT</span>
+                <h2>Website Footer</h2>
+              </div>
+              <span className="section-number">04</span>
+            </div>
 
             <label>
-              Website Footer Text
+              Footer Text
               <textarea
                 name="footerText"
                 defaultValue={footerText}
@@ -334,8 +382,8 @@ export default async function AppearancePage({
           <div className="save-area">
             <button type="submit">Save Appearance Settings</button>
             <p>
-              Save করার পর Settings Database-এ সংরক্ষিত হবে।
-              Public Website-এ কার্যকর করতে Frontend Integration প্রয়োজন।
+              Settings Database-এ সংরক্ষিত হবে। Public Website-এ
+              প্রয়োগের জন্য সংশ্লিষ্ট Frontend Integration প্রয়োজন।
             </p>
           </div>
         </form>
@@ -343,87 +391,180 @@ export default async function AppearancePage({
 
       <style>{`
         .appearance-page {
-          max-width: 920px;
+          --ap-bg: var(--bg, #04131b);
+          --ap-panel: var(--panel, #0a2631);
+          --ap-text: var(--text, #f0fbfa);
+          --ap-muted: var(--muted, #9bb4b9);
+          --ap-line: var(--line, rgba(169,220,220,.14));
+          --ap-cyan: var(--cyan, #38dff5);
+          width: 100%;
+          max-width: 940px;
           margin: 0 auto;
-          padding-bottom: 25px;
-          color: #eaf4ff;
+          padding-bottom: 30px;
+          color: var(--ap-text);
         }
 
-        .hero, .panel {
-          padding: 21px;
-          margin-bottom: 17px;
-          border: 1px solid #243951;
+        .appearance-hero,
+        .panel,
+        .save-area {
+          position: relative;
+          overflow: hidden;
+          border: 1px solid var(--ap-line);
           border-radius: 17px;
-          background: #0d1c30;
+          background: var(--ap-panel);
+          padding: 21px;
+          margin-bottom: 16px;
         }
 
-        .hero {
-          background: linear-gradient(125deg,#102943,#0b182b);
+        .appearance-hero {
+          background:
+            radial-gradient(ellipse at 90% 5%, var(--aurora-one), transparent 38%),
+            radial-gradient(ellipse at 5% 100%, var(--aurora-two), transparent 42%),
+            var(--ap-panel);
+        }
+
+        .hero-glow {
+          position: absolute;
+          width: 180px;
+          height: 180px;
+          right: -50px;
+          top: -80px;
+          border-radius: 50%;
+          background: rgba(255, 210, 92, .12);
+          filter: blur(45px);
+          pointer-events: none;
         }
 
         .eyebrow {
-          color: #22d3ee;
-          font-size: 10px;
-          font-weight: 800;
+          color: var(--ap-cyan);
+          font-size: 9px;
+          font-weight: 850;
           letter-spacing: 1.5px;
         }
 
-        h2 {
-          margin: 9px 0 12px;
-          font-size: 19px;
+        .appearance-hero h1 {
+          position: relative;
+          margin: 12px 0 8px;
+          font-family: "Space Grotesk", sans-serif;
+          font-size: clamp(25px, 4vw, 35px);
+          letter-spacing: -.8px;
         }
 
-        .hero p, .hint {
-          color: #91a8c2;
-          font-size: 12px;
-          line-height: 1.7;
+        .appearance-hero h1 span {
+          color: var(--ap-cyan);
+        }
+
+        .appearance-hero > p,
+        .hint,
+        .section-heading p {
+          color: var(--ap-muted);
+          font-size: 11px;
+          line-height: 1.8;
+        }
+
+        .hero-meta {
+          display: flex;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          gap: 10px;
+          margin-top: 21px;
+          padding-top: 13px;
+          border-top: 1px solid var(--ap-line);
+          color: var(--ap-muted);
+          font-size: 8px;
+          font-weight: 800;
+          letter-spacing: 1px;
+        }
+
+        .hero-meta span:first-child {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+
+        .hero-meta i {
+          width: 7px;
+          height: 7px;
+          border-radius: 50%;
+          background: var(--green);
+          box-shadow: 0 0 10px var(--green);
         }
 
         .section-heading {
           display: flex;
           justify-content: space-between;
-          align-items: center;
+          align-items: flex-start;
           gap: 12px;
+          margin-bottom: 15px;
         }
 
-        .preview-label {
+        .section-heading h2 {
+          margin: 7px 0 4px;
+          font-size: 17px;
+        }
+
+        .section-heading p {
+          margin: 0;
+        }
+
+        .section-number,
+        .status-label {
           padding: 6px 9px;
+          border: 1px solid var(--ap-line);
           border-radius: 20px;
-          background: #123448;
-          color: #8be7f4;
-          font-size: 9px;
+          color: var(--ap-cyan);
+          font-size: 8px;
+          font-weight: 800;
           white-space: nowrap;
         }
 
         .brand-preview {
-          padding: 19px;
-          border: 1px solid;
-          border-radius: 13px;
-          margin-top: 12px;
+          position: relative;
+          overflow: hidden;
+          padding: 20px;
+          border: 1px solid rgba(56,223,245,.3);
+          border-radius: 14px;
+          background: #04131b;
+          color: #f0fbfa;
         }
 
-        .preview-brand {
+        .preview-aurora {
+          position: absolute;
+          width: 220px;
+          height: 180px;
+          right: -65px;
+          top: -100px;
+          border-radius: 50%;
+          background: rgba(255,210,92,.2);
+          filter: blur(42px);
+        }
+
+        .preview-content {
+          position: relative;
           display: flex;
           align-items: center;
-          gap: 12px;
+          gap: 13px;
+          min-width: 0;
         }
 
-        .preview-logo, .logo-placeholder {
-          width: 48px;
-          height: 48px;
+        .preview-logo,
+        .logo-placeholder {
+          width: 52px;
+          height: 52px;
           flex-shrink: 0;
           border-radius: 12px;
           object-fit: contain;
-          background: #ffffff;
+          background: #fff;
         }
 
         .logo-placeholder {
           display: grid;
           place-items: center;
-          border: 1px solid;
-          background: #10243e;
-          font-weight: 900;
+          border: 1px solid rgba(56,223,245,.6);
+          background: #0a2631;
+          color: #38dff5;
           font-size: 17px;
+          font-weight: 900;
         }
 
         .preview-brand-text {
@@ -433,35 +574,53 @@ export default async function AppearancePage({
         }
 
         .preview-brand-text strong {
-          font-size: 16px;
+          font-size: 15px;
           overflow-wrap: anywhere;
         }
 
         .preview-brand-text span {
-          color: #a8bdd3;
-          font-size: 11px;
+          color: #a9c2c7;
+          font-size: 10px;
           overflow-wrap: anywhere;
         }
 
-        .preview-accent {
-          height: 3px;
+        .preview-divider {
           width: 55px;
-          border-radius: 10px;
-          margin-top: 20px;
+          height: 3px;
+          margin: 20px 0 15px;
+          border-radius: 5px;
+          background: linear-gradient(90deg,#38dff5,#168fbd,#4ce3a0);
         }
+
+        .preview-colors {
+          display: flex;
+          gap: 8px;
+        }
+
+        .swatch {
+          width: 23px;
+          height: 23px;
+          border: 1px solid rgba(255,255,255,.25);
+          border-radius: 50%;
+        }
+
+        .swatch.navy,
+        .palette-color.navy { background: #04131b; }
+        .swatch.cyan,
+        .palette-color.cyan { background: #38dff5; }
+        .swatch.blue,
+        .palette-color.blue { background: #168fbd; }
+        .swatch.green,
+        .palette-color.green { background: #4ce3a0; }
+        .swatch.gold,
+        .palette-color.gold { background: #ffd25c; }
 
         .preview-footer {
-          color: #b5c7da;
-          font-size: 11px;
-          line-height: 1.6;
           margin: 15px 0 0;
+          color: #a9c2c7;
+          font-size: 10px;
+          line-height: 1.7;
           overflow-wrap: anywhere;
-        }
-
-        .field-grid, .color-grid {
-          display: grid;
-          grid-template-columns: repeat(2,minmax(0,1fr));
-          gap: 15px;
         }
 
         form {
@@ -469,77 +628,66 @@ export default async function AppearancePage({
           gap: 0;
         }
 
+        .field-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0,1fr));
+          gap: 14px;
+        }
+
         label {
           display: grid;
           gap: 8px;
-          color: #c2d1e1;
-          font-size: 12px;
-          font-weight: 600;
+          color: var(--ap-text);
+          font-size: 11px;
+          font-weight: 650;
         }
 
-        input:not([type="color"]), textarea {
+        input:not([type="checkbox"]),
+        textarea {
           width: 100%;
+          min-width: 0;
           box-sizing: border-box;
-          padding: 13px;
-          border: 1px solid #304761;
+          padding: 12px;
+          border: 1px solid var(--ap-line);
           border-radius: 10px;
           outline: none;
-          background: #081629;
-          color: #edf5ff;
+          background: var(--bg-soft, #071d27);
+          color: var(--ap-text);
           font: inherit;
-          font-size: 13px;
+          font-size: 12px;
         }
 
-        input:focus, textarea:focus {
-          border-color: #22d3ee;
+        input:focus,
+        textarea:focus {
+          border-color: var(--ap-cyan);
+          box-shadow: 0 0 0 3px rgba(56,223,245,.08);
         }
 
         textarea {
           resize: vertical;
-          line-height: 1.6;
+          line-height: 1.7;
         }
 
-        .color-control {
+        .hint {
+          margin: -3px 0 14px;
+        }
+
+        .asset-preview {
           display: flex;
           align-items: center;
           gap: 12px;
-          min-height: 48px;
-          padding: 7px 10px;
-          border: 1px solid #304761;
+          margin: 10px 0 17px;
+          padding: 10px;
+          border: 1px solid var(--ap-line);
           border-radius: 10px;
-          background: #081629;
-        }
-
-        .color-control input {
-          width: 38px;
-          height: 34px;
-          padding: 0;
-          border: 0;
-          background: transparent;
-        }
-
-        .color-control span {
-          color: #d9e8f8;
-          font-size: 12px;
-          font-family: monospace;
-        }
-
-        .asset-preview, .favicon-preview {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          margin: 10px 0 16px;
-          padding: 11px;
-          border: 1px solid #29445d;
-          border-radius: 10px;
-          background: #09182a;
-          color: #91a8c2;
-          font-size: 11px;
+          background: var(--bg-soft, #071d27);
+          color: var(--ap-muted);
+          font-size: 10px;
         }
 
         .asset-preview img {
-          width: 55px;
-          height: 55px;
+          width: 48px;
+          height: 48px;
           object-fit: contain;
           border-radius: 8px;
           background: #fff;
@@ -548,63 +696,133 @@ export default async function AppearancePage({
         .favicon-preview img {
           width: 32px;
           height: 32px;
-          object-fit: contain;
-          background: #fff;
-          border-radius: 6px;
+        }
+
+        .palette-grid {
+          display: grid;
+          grid-template-columns: repeat(2,minmax(0,1fr));
+          gap: 10px;
+        }
+
+        .palette-item {
+          display: flex;
+          align-items: center;
+          gap: 11px;
+          min-width: 0;
+          padding: 11px;
+          border: 1px solid var(--ap-line);
+          border-radius: 11px;
+          background: var(--bg-soft, #071d27);
+        }
+
+        .palette-color {
+          width: 31px;
+          height: 31px;
+          flex-shrink: 0;
+          border: 1px solid rgba(128,160,170,.35);
+          border-radius: 9px;
+        }
+
+        .palette-item div {
+          display: grid;
+          gap: 4px;
+          min-width: 0;
+        }
+
+        .palette-item strong {
+          font-size: 10px;
+        }
+
+        .palette-item small {
+          color: var(--ap-muted);
+          font-size: 9px;
+          font-family: monospace;
+        }
+
+        .theme-note {
+          display: flex;
+          gap: 12px;
+          margin-top: 15px;
+          padding: 14px;
+          border: 1px solid var(--ap-line);
+          border-radius: 11px;
+          background: var(--surface, rgba(7,28,39,.72));
+        }
+
+        .note-symbol {
+          color: var(--ap-cyan);
+          font-size: 21px;
+        }
+
+        .theme-note strong {
+          font-size: 11px;
+        }
+
+        .theme-note p {
+          margin: 5px 0 0;
+          color: var(--ap-muted);
+          font-size: 10px;
+          line-height: 1.75;
         }
 
         .save-area {
-          padding: 18px;
-          border: 1px solid #29445d;
-          border-radius: 15px;
-          background: #0d1c30;
+          margin-top: 0;
+          background: var(--ap-panel);
         }
 
         .save-area button {
           width: 100%;
-          min-height: 48px;
+          min-height: 47px;
           border: 0;
-          border-radius: 11px;
-          background: linear-gradient(110deg,#70e8dc,#75a8ff);
-          color: #061526;
-          font-size: 13px;
+          border-radius: 10px;
+          background: linear-gradient(110deg,#38dff5,#168fbd,#4ce3a0);
+          color: #04131b;
+          font-size: 12px;
           font-weight: 900;
           cursor: pointer;
         }
 
+        .save-area button:hover {
+          filter: brightness(1.06);
+        }
+
         .save-area p {
-          margin: 11px 0 0;
-          color: #91a8c2;
-          font-size: 10px;
-          line-height: 1.6;
+          margin: 10px 0 0;
+          color: var(--ap-muted);
+          font-size: 9px;
+          line-height: 1.7;
         }
 
         .notice {
-          padding: 13px;
+          padding: 12px;
           margin-bottom: 15px;
           border-radius: 10px;
-          font-size: 12px;
+          font-size: 11px;
           line-height: 1.6;
         }
 
         .error {
           color: #ffb3bd;
-          background: #4b1e2a;
-          border: 1px solid #8c4554;
+          background: rgba(150,35,55,.14);
+          border: 1px solid rgba(220,90,110,.35);
         }
 
         .success {
-          color: #8af0c9;
-          background: #10372f;
-          border: 1px solid #286b5b;
+          color: #4ce3a0;
+          background: rgba(30,150,105,.12);
+          border: 1px solid rgba(76,227,160,.3);
         }
 
-        @media(max-width:560px) {
-          .hero, .panel {
+        @media (max-width: 600px) {
+          .appearance-hero,
+          .panel,
+          .save-area {
             padding: 16px;
+            border-radius: 14px;
           }
 
-          .field-grid, .color-grid {
+          .field-grid,
+          .palette-grid {
             grid-template-columns: 1fr;
           }
 
