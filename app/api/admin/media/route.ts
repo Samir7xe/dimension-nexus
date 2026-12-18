@@ -1,9 +1,9 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
 import {
-  createR2PresignedPutUrl,
   createR2PresignedGetUrl,
   getR2ObjectInfo,
 } from "@/lib/r2-storage";
@@ -16,7 +16,6 @@ const MAX_FILE_SIZE = 6 * 1024 * 1024;
 const MAX_JSON_BODY_SIZE = 32 * 1024;
 const SIGNED_URL_EXPIRES_IN = 60 * 60;
 const MAX_PREVIEW_IDS = 100;
-const R2_MEDIA_PREFIX = "products/media/";
 
 const ALLOWED_TYPES: Record<
   string,
@@ -67,6 +66,15 @@ function getSupabaseConfig() {
     throw new Error("Invalid Supabase URL protocol.");
   }
 
+  if (
+    parsedUrl.username ||
+    parsedUrl.password ||
+    parsedUrl.search ||
+    parsedUrl.hash
+  ) {
+    throw new Error("Invalid Supabase URL configuration.");
+  }
+
   return {
     url: parsedUrl.origin,
     key,
@@ -114,7 +122,9 @@ function normalizeStorageUrl(
 
     if (
       candidate.origin !== origin ||
-      !["https:", "http:"].includes(candidate.protocol)
+      !["https:", "http:"].includes(candidate.protocol) ||
+      candidate.username ||
+      candidate.password
     ) {
       return null;
     }
@@ -302,8 +312,8 @@ function getTotalSize(
 }
 
 /**
- * New media uploads go directly from the browser to Cloudflare R2.
- * The Vercel API only creates the short-lived presigned URL.
+ * New image uploads use Supabase Storage.
+ * Existing R2 media remains supported for compatibility.
  */
 async function createUploadUrl(data: JsonRecord) {
   const fileName =
@@ -335,20 +345,80 @@ async function createUploadUrl(data: JsonRecord) {
     );
   }
 
+  const { url, key } = getSupabaseConfig();
   const dateFolder = new Date().toISOString().slice(0, 10);
 
   const storageKey =
-    `${R2_MEDIA_PREFIX}${dateFolder}/${randomUUID()}.${typeConfig.extension}`;
+    `image/${dateFolder}/${randomUUID()}.${typeConfig.extension}`;
 
-  const signedUrl = await createR2PresignedPutUrl(
-    storageKey,
-    mimeType
+  const endpoint =
+    `${url}/storage/v1/object/upload/sign/${BUCKET}/${encodeStoragePath(storageKey)}`;
+
+  const response = await supabaseRequest(
+    endpoint,
+    "POST",
+    key,
+    { upsert: false }
   );
+
+  const result = await response.json().catch(() => null);
+
+  if (
+    !response.ok ||
+    !result ||
+    typeof result !== "object"
+  ) {
+    console.error(
+      "Supabase signed upload URL failed:",
+      getErrorMessage(result)
+    );
+
+    return jsonError(
+      "Supabase Storage-এ Upload URL তৈরি করা যায়নি।",
+      502
+    );
+  }
+
+  const responseData = result as Record<string, unknown>;
+
+  const signedPath =
+    typeof responseData.signedURL === "string"
+      ? responseData.signedURL
+      : typeof responseData.signedUrl === "string"
+        ? responseData.signedUrl
+        : typeof responseData.url === "string"
+          ? responseData.url
+          : "";
+
+  const token =
+    typeof responseData.token === "string"
+      ? responseData.token
+      : "";
+
+  const signedUrl = signedPath
+    ? normalizeStorageUrl(
+        signedPath,
+        url,
+        `/object/upload/sign/${BUCKET}/`
+      )
+    : null;
+
+  if (!signedUrl || !token || token.length > 4096) {
+    console.error(
+      "Supabase returned an invalid signed upload response."
+    );
+
+    return jsonError(
+      "Supabase Storage একটি valid Upload URL দেয়নি।",
+      502
+    );
+  }
 
   return jsonSuccess({
     success: true,
-    storageProvider: "r2",
+    storageProvider: "supabase",
     signedUrl,
+    token,
     storageKey,
     mediaType: typeConfig.mediaType,
     mimeType,
@@ -359,6 +429,9 @@ async function createUploadUrl(data: JsonRecord) {
   });
 }
 
+/**
+ * Verify old R2 media objects before accepting their completion.
+ */
 async function verifyR2Image(
   storageKey: string,
   mimeType: string,
@@ -417,12 +490,10 @@ async function verifyR2Image(
 }
 
 /**
- * Completes the database registration only after storage verification.
- * Supports R2 and legacy Supabase objects.
+ * Register media only after the stored object has been verified.
+ * Supports existing R2 objects and Supabase Storage objects.
  */
-async function completeUpload(
-  data: JsonRecord
-) {
+async function completeUpload(data: JsonRecord) {
   const storageKey =
     typeof data.storageKey === "string"
       ? data.storageKey
@@ -859,7 +930,7 @@ export async function POST(request: NextRequest) {
     console.error("Admin media API failed:", error);
 
     return jsonError(
-      "Media প্রক্রিয়া সম্পন্ন করা যায়নি। R2/Supabase configuration ও server logs পরীক্ষা করুন।",
+      "Media প্রক্রিয়া সম্পন্ন করা যায়নি। Supabase/R2 configuration ও server logs পরীক্ষা করুন।",
       500
     );
   }
