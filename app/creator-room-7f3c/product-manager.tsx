@@ -108,7 +108,7 @@ const DEPARTMENT_DEFAULT_TYPES: Record<ProductDepartment, string> = {
   ANDROID_APK: "ANDROID_APK",
   PLAY_STORE_APP: "PLAY_STORE_APP",
   WEBSITE: "WEBSITE",
-  OTHER_TOOLS: "WEB_APP",
+  OTHER_TOOLS: "ONLINE_TOOL",
   DIGITAL_PRODUCTS: "DIGITAL_PRODUCT",
 };
 
@@ -355,37 +355,33 @@ export default function ProductManager({
   
   const departmentDefaultType = DEPARTMENT_DEFAULT_TYPES[department];
 
-  const departmentTypeOptions = useMemo(() => {
-    if (department === "OTHER_TOOLS") {
-      return PRODUCT_TYPES.filter(
-        ([value]) => value === "WEB_APP" || value === "ONLINE_TOOL"
-      );
-    }
-
-    if (department === "DIGITAL_PRODUCTS") {
-      return PRODUCT_TYPES.filter(
-        ([value]) => value === "DIGITAL_PRODUCT"
-      );
-    }
-
-    if (department === "ALL") {
-      return PRODUCT_TYPES;
-    }
-
+const departmentTypeOptions = useMemo(() => {
+  if (department === "OTHER_TOOLS") {
     return PRODUCT_TYPES.filter(
-      ([value]) => value === department
+      ([value]) => value === "ONLINE_TOOL"
     );
-  }, [department]);
+  }
 
-  const showTypeSelector =
-    department === "ALL" ||
-    department === "OTHER_TOOLS" ||
-    department === "DIGITAL_PRODUCTS";
+  if (department === "DIGITAL_PRODUCTS") {
+    return PRODUCT_TYPES.filter(
+      ([value]) => value === "DIGITAL_PRODUCT"
+    );
+  }
 
-  const showCustomType =
-    department === "ALL" ||
-    department === "OTHER_TOOLS" ||
-    department === "DIGITAL_PRODUCTS";
+  if (department === "ALL") {
+    return PRODUCT_TYPES;
+  }
+
+  return PRODUCT_TYPES.filter(
+    ([value]) => value === department
+  );
+}, [department]);
+
+const showTypeSelector = department === "ALL";
+
+const showCustomType =
+  department === "ALL" ||
+  department === "DIGITAL_PRODUCTS";
 
   const [descriptionVersions, setDescriptionVersions] = useState<
     DescriptionVersion[]
