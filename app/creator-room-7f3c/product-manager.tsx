@@ -41,7 +41,6 @@ type Product = {
   type: string;
   customType: string | null;
   websiteUrl: string | null;
-  websiteUrl: string | null;
   accessUrl: string | null;
   status: string;
   publishStatus: string;
@@ -434,10 +433,19 @@ export default function ProductManager({
     [products]
   );
 
+  
   const filteredProducts = useMemo(() => {
     const query = search.trim().toLowerCase();
 
     return products.filter((product) => {
+      const matchesDepartment =
+        department === "ALL" ||
+        product.type === department ||
+        (department === "OTHER_TOOLS" &&
+          ["WEB_APP", "ONLINE_TOOL"].includes(product.type)) ||
+        (department === "DIGITAL_PRODUCTS" &&
+          product.type === "DIGITAL_PRODUCT");
+
       const matchesSearch =
         !query ||
         [
@@ -445,6 +453,7 @@ export default function ProductManager({
           product.slug,
           product.description || "",
           product.shortDescription || "",
+          product.customType || "",
           product.category?.name || "",
           product.subcategory?.name || "",
         ]
@@ -453,14 +462,15 @@ export default function ProductManager({
           .includes(query);
 
       return (
+        matchesDepartment &&
         matchesSearch &&
         (statusFilter === "all" ||
           product.publishStatus === statusFilter) &&
         (typeFilter === "all" || product.type === typeFilter)
       );
     });
-  }, [products, search, statusFilter, typeFilter]);
-
+  }, [products, search, statusFilter, typeFilter, department]);
+  
   const descriptionErrors = useMemo(
     () => validateDescription(form.description),
     [form.description]
