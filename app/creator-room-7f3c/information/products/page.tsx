@@ -1,48 +1,90 @@
 
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getAdminSession } from "@/lib/admin-auth";
 import { AdminShell } from "../../admin-shell";
 import ProductManager from "../../product-manager";
 
-const PRODUCT_TYPES = [
+type ProductDepartment =
+  | "ALL"
+  | "ANDROID_APK"
+  | "PLAY_STORE_APP"
+  | "WEBSITE"
+  | "OTHER_TOOLS"
+  | "DIGITAL_PRODUCTS";
+
+const DEPARTMENTS: {
+  value: Exclude<ProductDepartment, "ALL">;
+  icon: string;
+  title: string;
+  description: string;
+}[] = [
   {
+    value: "ANDROID_APK",
     icon: "▣",
     title: "Android APK",
-    description: "Android application",
+    description: "Android application uploads",
   },
   {
+    value: "PLAY_STORE_APP",
     icon: "◉",
     title: "Play Store App",
     description: "Google Play applications",
   },
   {
+    value: "WEBSITE",
     icon: "◎",
     title: "Website",
     description: "Websites and platforms",
   },
   {
+    value: "OTHER_TOOLS",
     icon: "⌘",
-    title: "Web App",
-    description: "Interactive web applications",
+    title: "Other Tools",
+    description: "Web Apps and Online Tools",
   },
   {
-    icon: "⚡",
-    title: "Online Tool",
-    description: "Browser-based tools",
-  },
-  {
+    value: "DIGITAL_PRODUCTS",
     icon: "◇",
-    title: "Digital Product",
+    title: "Digital Products",
     description: "Other digital products",
   },
 ];
 
-export default async function ProductManagementPage() {
+const VALID_DEPARTMENTS: ProductDepartment[] = [
+  "ALL",
+  "ANDROID_APK",
+  "PLAY_STORE_APP",
+  "WEBSITE",
+  "OTHER_TOOLS",
+  "DIGITAL_PRODUCTS",
+];
+
+type ProductManagementPageProps = {
+  searchParams: Promise<{
+    department?: string | string[];
+  }>;
+};
+
+export default async function ProductManagementPage({
+  searchParams,
+}: ProductManagementPageProps) {
   const session = await getAdminSession();
 
   if (!session) {
     redirect("/creator-room-7f3c");
   }
+
+  const params = await searchParams;
+  const requestedDepartment = Array.isArray(params.department)
+    ? params.department[0]
+    : params.department;
+
+  const department: ProductDepartment = VALID_DEPARTMENTS.includes(
+    requestedDepartment as ProductDepartment
+  )
+    ? (requestedDepartment as ProductDepartment)
+    : "ALL";
 
   return (
     <AdminShell
@@ -56,9 +98,9 @@ export default async function ProductManagementPage() {
             <span className="eyebrow">INFORMATION CENTER / PRODUCTS</span>
             <h2>Product & Application Management</h2>
             <p>
-              Manage every digital product from one workspace. Create new
-              products, update existing information, control publishing
-              status and organize product visibility.
+              Manage every digital product from one workspace. Select a
+              department to create products, update information and control
+              publishing status.
             </p>
           </div>
 
@@ -67,7 +109,7 @@ export default async function ProductManagementPage() {
             <div>
               <strong>Centralized Product Workspace</strong>
               <span>
-                One place for product information and publishing controls.
+                Five dedicated departments with centralized management.
               </span>
             </div>
           </div>
@@ -76,42 +118,79 @@ export default async function ProductManagementPage() {
         <section className="supported-section">
           <div className="section-heading">
             <div>
-              <span className="eyebrow">SUPPORTED FORMATS</span>
-              <h3>Product Types</h3>
+              <span className="eyebrow">PRODUCT DEPARTMENTS</span>
+              <h3>Select a Department</h3>
             </div>
-            <span className="type-count">06 TYPES</span>
+            <span className="type-count">05 DEPARTMENTS</span>
           </div>
 
           <div className="type-grid">
-            {PRODUCT_TYPES.map((item) => (
-              <article className="type-card" key={item.title}>
-                <span className="type-icon">{item.icon}</span>
-                <div>
-                  <strong>{item.title}</strong>
-                  <small>{item.description}</small>
-                </div>
-              </article>
-            ))}
+            {DEPARTMENTS.map((item) => {
+              const active = department === item.value;
+
+              return (
+                <Link
+                  href={`/creator-room-7f3c/information/products?department=${item.value}`}
+                  className={`type-card${active ? " active" : ""}`}
+                  key={item.value}
+                  aria-current={active ? "page" : undefined}
+                >
+                  <span className="type-icon">{item.icon}</span>
+                  <div>
+                    <strong>{item.title}</strong>
+                    <small>{item.description}</small>
+                  </div>
+                  <span className="type-arrow">›</span>
+                </Link>
+              );
+            })}
+          </div>
+
+          <div className="all-products-row">
+            <Link
+              href="/creator-room-7f3c/information/products"
+              className={`all-products-link${department === "ALL" ? " active" : ""}`}
+              aria-current={department === "ALL" ? "page" : undefined}
+            >
+              <span>▦</span>
+              All Products
+              <span className="all-products-arrow">→</span>
+            </Link>
+            <span className="department-hint">
+              Select a department to manage its products.
+            </span>
           </div>
         </section>
 
         <section className="manager-section">
           <div className="manager-heading">
             <div>
-              <span className="eyebrow">PRODUCT DATABASE</span>
-              <h3>Manage Your Products</h3>
+              <span className="eyebrow">
+                {department === "ALL"
+                  ? "ALL DEPARTMENTS"
+                  : "SELECTED DEPARTMENT"}
+              </span>
+              <h3>
+                {department === "ALL"
+                  ? "Manage All Products"
+                  : DEPARTMENTS.find(
+                      (item) => item.value === department
+                    )?.title}
+              </h3>
               <p>
-                Add a new product or manage products already saved in the
-                database.
+                {department === "ALL"
+                  ? "View and manage products from every department."
+                  : "Create new products or manage existing products in this department."}
               </p>
             </div>
+
             <span className="manager-status">
               <span className="status-dot" />
               ADMIN WORKSPACE
             </span>
           </div>
 
-          <ProductManager />
+          <ProductManager department={department} />
         </section>
       </main>
 
@@ -235,6 +314,7 @@ export default async function ProductManagementPage() {
         }
 
         .type-card {
+          position: relative;
           min-width: 0;
           display: flex;
           align-items: center;
@@ -243,6 +323,18 @@ export default async function ProductManagementPage() {
           border: 1px solid #263e57;
           border-radius: 13px;
           background: linear-gradient(145deg, #102139, #0c192b);
+          text-decoration: none;
+          transition: border-color 160ms ease, background 160ms ease;
+        }
+
+        .type-card:hover,
+        .type-card.active {
+          border-color: #22d3ee;
+          background: linear-gradient(145deg, #123047, #0d2034);
+        }
+
+        .type-card.active {
+          box-shadow: inset 0 0 0 1px #22d3ee30;
         }
 
         .type-icon {
@@ -274,6 +366,54 @@ export default async function ProductManagementPage() {
           color: #8fa7bf;
           font-size: 9px;
           line-height: 1.5;
+        }
+
+        .type-arrow {
+          margin-left: auto;
+          color: #22d3ee;
+          font-size: 20px;
+        }
+
+        .all-products-row {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          gap: 10px;
+        }
+
+        .all-products-link {
+          display: inline-flex;
+          align-items: center;
+          gap: 9px;
+          padding: 9px 13px;
+          border: 1px solid #29445d;
+          border-radius: 9px;
+          color: #b8d8eb;
+          background: #102238;
+          text-decoration: none;
+          font-size: 10px;
+          font-weight: 750;
+          transition: border-color 160ms ease, color 160ms ease;
+        }
+
+        .all-products-link:hover,
+        .all-products-link.active {
+          border-color: #22d3ee;
+          color: #22d3ee;
+        }
+
+        .all-products-link > span:first-child {
+          font-size: 15px;
+        }
+
+        .all-products-arrow {
+          font-size: 14px;
+        }
+
+        .department-hint {
+          color: #8199b1;
+          font-size: 10px;
         }
 
         .manager-section {
