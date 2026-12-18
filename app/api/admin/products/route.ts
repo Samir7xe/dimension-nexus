@@ -1,4 +1,3 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import { Script } from "node:vm";
 import { Prisma } from "@/app/generated/prisma/client";
@@ -588,7 +587,62 @@ function parseProductInput(
     };
   }
 
-  if (downloadMode === "APK" && !apkUrl) {
+  // APK products are delivered through the separate APK version manager.
+  // Keep the legacy APK URL field readable for existing product records,
+  // but never allow Play Store configuration on an APK product.
+  if (
+    type === "ANDROID_APK" &&
+    (downloadMode === "PLAY_STORE" || Boolean(playStoreUrl))
+  ) {
+    return {
+      success: false,
+      message: "APK Application-এর জন্য Play Store configuration ব্যবহার করা যাবে না।",
+    };
+  }
+
+  // Play Store products must use a Play Store URL, never an APK upload/link.
+  if (type === "PLAY_STORE_APP") {
+    if (downloadMode === "APK" || Boolean(apkUrl)) {
+      return {
+        success: false,
+        message: "Play Store Application-এর জন্য APK file বা APK URL ব্যবহার করা যাবে না।",
+      };
+    }
+
+    if (
+      publishStatus === "published" &&
+      (downloadMode !== "PLAY_STORE" || !playStoreUrl)
+    ) {
+      return {
+        success: false,
+        message: "প্রকাশ করার আগে Google Play Store URL দিন এবং Play Store Download Mode নির্বাচন করুন।",
+      };
+    }
+
+    if (downloadMode === "PLAY_STORE" && !playStoreUrl) {
+      return {
+        success: false,
+        message: "Google Play Store URL দিন।",
+      };
+    }
+  }
+
+  // Website, Online Tools and Digital Products use their dedicated URL
+  // fields and do not use APK / Play Store download configuration.
+  if (
+    ["WEBSITE", "WEB_APP", "ONLINE_TOOL", "DIGITAL_PRODUCT"].includes(type) &&
+    (downloadMode === "APK" ||
+      downloadMode === "PLAY_STORE" ||
+      Boolean(apkUrl) ||
+      Boolean(playStoreUrl))
+  ) {
+    return {
+      success: false,
+      message: "এই Product Department-এর জন্য APK বা Play Store download configuration ব্যবহার করা যাবে না।",
+    };
+  }
+
+  if (downloadMode === "APK" && !apkUrl && type !== "ANDROID_APK") {
     return {
       success: false,
       message: "APK Download URL দিন।",
