@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import ProductWishlistButton from "@/components/ProductWishlistButton";
 
 type Review = {
   id: string;
@@ -27,13 +28,14 @@ const REPORT_REASONS = [
   { value: "OTHER", label: "Other" },
 ];
 
-function getVisitorId() {
+function getVisitorId(): string {
   try {
-    let id = localStorage.getItem("dimension_nexus_visitor");
+    const key = "dimension_nexus_visitor";
+    let id = localStorage.getItem(key);
 
-    if (!id) {
-      id = crypto.randomUUID();
-      localStorage.setItem("dimension_nexus_visitor", id);
+    if (!id || !/^[a-zA-Z0-9_-]{8,100}$/.test(id)) {
+      id = `dn_${crypto.randomUUID().replace(/-/g, "")}`;
+      localStorage.setItem(key, id);
     }
 
     return id;
@@ -50,6 +52,7 @@ export default function ProductEngagement({
   const [reviews, setReviews] = useState<Review[]>([]);
   const [averageRating, setAverageRating] = useState(0);
   const [totalReviews, setTotalReviews] = useState(0);
+
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
@@ -74,6 +77,7 @@ export default function ProductEngagement({
 
   const loadReviews = useCallback(async () => {
     setLoading(true);
+    setError("");
 
     try {
       const response = await fetch(
@@ -88,13 +92,11 @@ export default function ProductEngagement({
       }
 
       setReviews(data.reviews || []);
-      setAverageRating(data.summary?.averageRating || 0);
-      setTotalReviews(data.summary?.totalReviews || 0);
+      setAverageRating(Number(data.summary?.averageRating) || 0);
+      setTotalReviews(Number(data.summary?.totalReviews) || 0);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Could not load reviews."
+        err instanceof Error ? err.message : "Could not load reviews."
       );
     } finally {
       setLoading(false);
@@ -102,7 +104,7 @@ export default function ProductEngagement({
   }, [slug]);
 
   useEffect(() => {
-    loadReviews();
+    void loadReviews();
   }, [loadReviews]);
 
   async function submitReview(event: React.FormEvent<HTMLFormElement>) {
@@ -117,6 +119,11 @@ export default function ProductEngagement({
 
     if (!reviewTitle.trim() && !reviewComment.trim()) {
       setError("Please write a title or review.");
+      return;
+    }
+
+    if (!visitorId) {
+      setError("Browser storage is unavailable. Please enable site storage.");
       return;
     }
 
@@ -155,9 +162,7 @@ export default function ProductEngagement({
       setReviewComment("");
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Review submission failed."
+        err instanceof Error ? err.message : "Review submission failed."
       );
     } finally {
       setSubmitting(false);
@@ -168,6 +173,11 @@ export default function ProductEngagement({
     event.preventDefault();
     setReportFeedback("");
     setError("");
+
+    if (!visitorId) {
+      setReportFeedback("Browser storage is unavailable.");
+      return;
+    }
 
     setReportSubmitting(true);
 
@@ -202,9 +212,7 @@ export default function ProductEngagement({
       setReportMessage("");
     } catch (err) {
       setReportFeedback(
-        err instanceof Error
-          ? err.message
-          : "Report submission failed."
+        err instanceof Error ? err.message : "Report submission failed."
       );
     } finally {
       setReportSubmitting(false);
@@ -227,10 +235,7 @@ export default function ProductEngagement({
       await navigator.clipboard.writeText(url);
       setMessage("Product link copied successfully.");
     } catch (err) {
-      if (err instanceof Error && err.name === "AbortError") {
-        return;
-      }
-
+      if (err instanceof Error && err.name === "AbortError") return;
       setError("Could not share the product link.");
     }
   }
@@ -252,10 +257,14 @@ export default function ProductEngagement({
         </div>
 
         <div>
-          <div className="rating-stars" aria-label={`${averageRating} out of 5 stars`}>
+          <div
+            className="rating-stars"
+            aria-label={`${averageRating} out of 5 stars`}
+          >
             {"★".repeat(Math.round(averageRating))}
             {"☆".repeat(5 - Math.round(averageRating))}
           </div>
+
           <p>
             {totalReviews} approved{" "}
             {totalReviews === 1 ? "review" : "reviews"}
@@ -264,6 +273,11 @@ export default function ProductEngagement({
       </div>
 
       <div className="engagement-actions">
+        <ProductWishlistButton
+          slug={slug}
+          productName={productName}
+        />
+
         <button
           type="button"
           className="engagement-button share-button"
@@ -454,7 +468,6 @@ export default function ProductEngagement({
               </div>
 
               {review.title && <h4>{review.title}</h4>}
-
               {review.comment && <p>{review.comment}</p>}
 
               <time dateTime={review.createdAt}>
@@ -475,7 +488,7 @@ export default function ProductEngagement({
       <style jsx>{`
         .engagement-section {
           width: 100%;
-          margin-top: 36px;
+          margin: 36px auto 0;
           color: var(--text);
         }
 
@@ -532,6 +545,7 @@ export default function ProductEngagement({
 
         .engagement-actions {
           display: flex;
+          align-items: center;
           flex-wrap: wrap;
           gap: 10px;
           margin: 18px 0;
@@ -545,7 +559,8 @@ export default function ProductEngagement({
           font: inherit;
           font-weight: 700;
           cursor: pointer;
-          transition: opacity .2s ease, transform .2s ease, border-color .2s ease;
+          transition: opacity .2s ease, transform .2s ease,
+            border-color .2s ease;
         }
 
         .engagement-button:hover:not(:disabled) {
@@ -732,6 +747,7 @@ export default function ProductEngagement({
 
           .engagement-actions {
             flex-direction: column;
+            align-items: stretch;
           }
 
           .engagement-button {
