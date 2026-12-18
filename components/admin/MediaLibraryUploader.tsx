@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useRef, useState } from "react";
@@ -18,6 +17,16 @@ type UploadResult = {
   name: string;
   success: boolean;
   message: string;
+};
+
+type SignResponse = {
+  success?: boolean;
+  message?: string;
+  signedUrl?: string;
+  token?: string;
+  storageKey?: string;
+  storageProvider?: "supabase" | "r2";
+  uploadHeaders?: Record<string, string>;
 };
 
 async function readJson(response: Response) {
@@ -110,35 +119,47 @@ export function MediaLibraryUploader() {
       }),
     });
 
-    const signData = await readJson(signResponse);
+    const signData = (await readJson(signResponse)) as
+      | SignResponse
+      | null;
+
+    const provider = signData?.storageProvider ?? "supabase";
 
     if (
       !signResponse.ok ||
       !signData?.success ||
       typeof signData.signedUrl !== "string" ||
-      typeof signData.token !== "string" ||
-      typeof signData.storageKey !== "string"
+      typeof signData.storageKey !== "string" ||
+      (provider === "supabase" &&
+        typeof signData.token !== "string")
     ) {
       throw new Error(
         signData?.message || "Upload URL তৈরি করা যায়নি।"
       );
     }
 
-    const uploadUrl = new URL(signData.signedUrl);
+    let uploadUrl = signData.signedUrl;
 
-    uploadUrl.searchParams.set("token", signData.token);
+    // পুরোনো Supabase signed-upload পদ্ধতি অপরিবর্তিত।
+    // R2 presigned URL সরাসরি ব্যবহার হবে।
+    if (provider === "supabase") {
+      const url = new URL(uploadUrl);
+      url.searchParams.set("token", signData.token!);
+      uploadUrl = url.toString();
+    }
 
-    const storageResponse = await fetch(uploadUrl.toString(), {
+    const storageResponse = await fetch(uploadUrl, {
       method: "PUT",
       headers: {
         "Content-Type": file.type,
+        ...(signData.uploadHeaders ?? {}),
       },
       body: file,
     });
 
     if (!storageResponse.ok) {
       throw new Error(
-        `${file.name}: Supabase Storage Upload ব্যর্থ হয়েছে।`
+        `${file.name}: ${provider.toUpperCase()} Storage Upload ব্যর্থ হয়েছে।`
       );
     }
 
@@ -151,6 +172,7 @@ export function MediaLibraryUploader() {
       body: JSON.stringify({
         action: "complete",
         storageKey: signData.storageKey,
+        storageProvider: provider,
         fileName: file.name,
         mimeType: file.type,
         fileSize: file.size,
