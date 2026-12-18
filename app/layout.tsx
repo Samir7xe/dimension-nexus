@@ -1,14 +1,55 @@
-
 import type { Metadata } from "next";
 import ThemeProvider from "../components/ThemeProvider";
 import LanguageProvider from "../components/LanguageProvider";
 import "./globals.css";
 
+const siteName = "DIMENSION NEXUS";
+
+const siteTitle = "DIMENSION NEXUS — Innovating Beyond Dimensions";
+
+const siteDescription =
+  "Explore digital products, applications, AI platforms, fashion collections, and technology innovations from DIMENSION NEXUS.";
+
 export const metadata: Metadata = {
-  title: "DIMENSION NEXUS — Innovating Beyond Dimensions",
-  description:
-    "Explore digital products, applications, AI platforms, and technology innovations from DIMENSION NEXUS.",
-  applicationName: "DIMENSION NEXUS",
+  metadataBase: new URL("https://dimension-nexus.vercel.app"),
+
+  title: {
+    default: siteTitle,
+    template: "%s | DIMENSION NEXUS",
+  },
+
+  description: siteDescription,
+
+  applicationName: siteName,
+
+  keywords: [
+    "Dimension Nexus",
+    "Digital Products",
+    "Technology",
+    "Applications",
+    "AI Platforms",
+    "Fashion Marketplace",
+    "Digital Innovation",
+  ],
+
+  robots: {
+    index: true,
+    follow: true,
+  },
+
+  openGraph: {
+    type: "website",
+    siteName,
+    title: siteTitle,
+    description: siteDescription,
+    locale: "en_US",
+  },
+
+  twitter: {
+    card: "summary",
+    title: siteTitle,
+    description: siteDescription,
+  },
 };
 
 export default function RootLayout({
