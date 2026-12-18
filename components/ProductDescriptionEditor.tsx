@@ -68,7 +68,7 @@ function readDocument(value: string): DescriptionDocument {
 
 function tokenizeCode(code: string, tab: EditorTab): HighlightToken[] {
   const pattern =
-    /(<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|<\/?[A-Za-z][^>]*>|#[0-9a-fA-F]{3,8}\b|\b(?:const|let|var|function|return|if|else|for|while|new|class|extends|import|export|from|async|await|try|catch|throw|true|false|null|undefined|this|typeof|instanceof|document|window)\b|\b\d+(?:\.\d+)?\b)/g;
+    /(<!--[\\s\\S]*?-->|\\/\\*[\\s\\S]*?\\*\\/|\\/\\/[^\\n]*|\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|`(?:\\\\.|[^`\\\\])*`|<\\/?[A-Za-z][^>]*>|#[0-9a-fA-F]{3,8}\\b|\\b(?:const|let|var|function|return|if|else|for|while|new|class|extends|import|export|from|async|await|try|catch|throw|true|false|null|undefined|this|typeof|instanceof|document|window)\\b|\\b\\d+(?:\\.\\d+)?\\b)/g;
 
   const tokens: HighlightToken[] = [];
   let lastIndex = 0;
@@ -358,7 +358,7 @@ export default function ProductDescriptionEditor({
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy"
-content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'; media-src 'none';">
+content="default-src 'none'; img-src https: data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src https: data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'; media-src 'none';">
 <style>
 * { box-sizing: border-box; }
 body { margin: 0; padding: 16px; font-family: Arial, sans-serif; }
