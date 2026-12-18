@@ -2,6 +2,7 @@
 import { redirect } from "next/navigation";
 import BrandLogo from "@/components/BrandLogo";
 import {
+  getAdminSession,
   requestAdminOtp,
   verifyAdminOtp,
   resendAdminOtp,
@@ -16,16 +17,16 @@ async function login(form: FormData) {
 
   const password = String(form.get("password") || "");
 
-  let failed = false;
+  let requiresOtp: boolean;
 
   try {
-    await requestAdminOtp(email, password);
+    requiresOtp = await requestAdminOtp(email, password);
   } catch {
-    failed = true;
+    redirect("/creator-room-7f3c?error=credentials");
   }
 
-  if (failed) {
-    redirect("/creator-room-7f3c?error=credentials");
+  if (!requiresOtp) {
+    redirect("/creator-room-7f3c/dashboard");
   }
 
   redirect("/creator-room-7f3c?step=verify&sent=1");
@@ -36,15 +37,9 @@ async function verifyOtp(form: FormData) {
 
   const code = String(form.get("code") || "").trim();
 
-  let failed = false;
-
   try {
     await verifyAdminOtp(code);
   } catch {
-    failed = true;
-  }
-
-  if (failed) {
     redirect("/creator-room-7f3c?step=verify&error=otp");
   }
 
@@ -54,15 +49,9 @@ async function verifyOtp(form: FormData) {
 async function resendOtp() {
   "use server";
 
-  let failed = false;
-
   try {
     await resendAdminOtp();
   } catch {
-    failed = true;
-  }
-
-  if (failed) {
     redirect("/creator-room-7f3c?step=verify&error=resend");
   }
 
@@ -239,6 +228,12 @@ export default async function AdminPage({
     sent?: string;
   }>;
 }) {
+  const session = await getAdminSession();
+
+  if (session) {
+    redirect("/creator-room-7f3c/dashboard");
+  }
+
   const params = await searchParams;
 
   const password = process.env.ADMIN_PASSWORD || "";
@@ -312,7 +307,10 @@ export default async function AdminPage({
             </div>
 
             <form action={verifyOtp}>
-              <label style={styles.label} htmlFor="admin-otp">
+              <label
+                style={styles.label}
+                htmlFor="admin-otp"
+              >
                 VERIFICATION CODE
               </label>
 
@@ -355,7 +353,10 @@ export default async function AdminPage({
                 </p>
               )}
 
-              <button type="submit" style={styles.button}>
+              <button
+                type="submit"
+                style={styles.button}
+              >
                 Verify & Continue
               </button>
             </form>
@@ -391,7 +392,10 @@ export default async function AdminPage({
             </div>
 
             <form action={login}>
-              <label style={styles.label} htmlFor="admin-email">
+              <label
+                style={styles.label}
+                htmlFor="admin-email"
+              >
                 EMAIL ADDRESS
               </label>
 
@@ -405,7 +409,10 @@ export default async function AdminPage({
                 style={styles.input}
               />
 
-              <label style={styles.label} htmlFor="admin-password">
+              <label
+                style={styles.label}
+                htmlFor="admin-password"
+              >
                 PASSWORD
               </label>
 
@@ -427,10 +434,18 @@ export default async function AdminPage({
                 </p>
               )}
 
-              <button type="submit" style={styles.button}>
-                Continue to Email Verification
+              <button
+                type="submit"
+                style={styles.button}
+              >
+                Continue to Admin
               </button>
             </form>
+
+            <p style={styles.subtitle}>
+              Trusted Browser-এ OTP ছাড়াই প্রবেশ করা যাবে।
+              নতুন Browser হলে Email Verification লাগবে।
+            </p>
           </>
         )}
 
