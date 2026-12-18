@@ -1,4 +1,3 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
@@ -8,6 +7,10 @@ import {
   createSignedStorageUrl,
   deleteStorageFile,
 } from "@/lib/supabase-storage";
+import {
+  createR2PresignedGetUrl,
+  deleteR2Object,
+} from "@/lib/r2-storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -92,6 +95,10 @@ function isVersionStatus(
     value === "published" ||
     value === "archived"
   );
+}
+
+function isR2StorageKey(storageKey: string) {
+  return storageKey.startsWith("apk/r2/");
 }
 
 function serializeVersion<
@@ -203,11 +210,18 @@ export async function GET(
         let downloadUrl: string | null = null;
 
         try {
-          downloadUrl = await createSignedStorageUrl(
-            BUCKET,
-            version.storageKey,
-            SIGNED_URL_EXPIRY
-          );
+          if (isR2StorageKey(version.storageKey)) {
+            downloadUrl = await createR2PresignedGetUrl(
+              version.storageKey,
+              SIGNED_URL_EXPIRY
+            );
+          } else {
+            downloadUrl = await createSignedStorageUrl(
+              BUCKET,
+              version.storageKey,
+              SIGNED_URL_EXPIRY
+            );
+          }
         } catch (error) {
           console.error(
             "APK signed URL creation failed:",
@@ -239,7 +253,8 @@ export async function GET(
 
 /**
  * POST
- * Upload a new APK version.
+ * Legacy Supabase upload.
+ * Kept for compatibility with existing uploads.
  */
 export async function POST(
   request: NextRequest,
@@ -806,10 +821,14 @@ export async function DELETE(
     });
 
     try {
-      await deleteStorageFile(
-        BUCKET,
-        existing.storageKey
-      );
+      if (isR2StorageKey(existing.storageKey)) {
+        await deleteR2Object(existing.storageKey);
+      } else {
+        await deleteStorageFile(
+          BUCKET,
+          existing.storageKey
+        );
+      }
     } catch (storageError) {
       console.error(
         "APK storage cleanup failed:",
