@@ -82,6 +82,7 @@ const styles: Record<string, React.CSSProperties> = {
     opacity: 0.2,
     top: "10%",
     left: "-100px",
+    pointerEvents: "none",
   },
   glowTwo: {
     position: "absolute",
@@ -93,6 +94,7 @@ const styles: Record<string, React.CSSProperties> = {
     opacity: 0.2,
     bottom: "5%",
     right: "-90px",
+    pointerEvents: "none",
   },
   card: {
     position: "relative",
@@ -220,6 +222,52 @@ const styles: Record<string, React.CSSProperties> = {
   },
 };
 
+function VerificationLock() {
+  return (
+    <div
+      className="verification-lock"
+      role="img"
+      aria-label="Secure verification in progress"
+    >
+      <svg
+        width="58"
+        height="58"
+        viewBox="0 0 64 64"
+        fill="none"
+        aria-hidden="true"
+      >
+        <rect
+          x="12"
+          y="27"
+          width="40"
+          height="30"
+          rx="8"
+          fill="#70e8dc"
+          fillOpacity=".13"
+          stroke="#70e8dc"
+          strokeWidth="2"
+        />
+        <path
+          className="admin-lock-shackle"
+          d="M21 28V20C21 13.925 25.925 9 32 9C38.075 9 43 13.925 43 20V28"
+          stroke="#70e8dc"
+          strokeWidth="4"
+          strokeLinecap="round"
+          transform="rotate(0 32 28)"
+        />
+        <circle cx="32" cy="39" r="4" fill="#70e8dc" />
+        <path
+          d="M32 43V48"
+          stroke="#70e8dc"
+          strokeWidth="3"
+          strokeLinecap="round"
+        />
+      </svg>
+      <span>SECURE VERIFICATION</span>
+    </div>
+  );
+}
+
 export default async function AdminPage({
   searchParams,
 }: {
@@ -286,9 +334,7 @@ export default async function AdminPage({
           <BrandLogo size={46} />
         </div>
 
-        <p style={styles.eyebrow}>
-          DIMENSION NEXUS
-        </p>
+        <p style={styles.eyebrow}>DIMENSION NEXUS</p>
 
         {verifying ? (
           <>
@@ -313,6 +359,8 @@ export default async function AdminPage({
               pendingLabel="Verifying..."
               buttonStyle={styles.button}
             >
+              <VerificationLock />
+
               <label
                 style={styles.label}
                 htmlFor="admin-otp"
@@ -463,18 +511,61 @@ export default async function AdminPage({
       </p>
 
       <style>{`
-        input::placeholder { color: #64758f; }
+        input::placeholder {
+          color: #64758f;
+        }
+
         input:focus {
           border-color: #70e8dc !important;
           box-shadow: 0 0 0 3px #70e8dc18;
         }
-        button { transition: .2s ease; }
+
+        button {
+          transition: .2s ease;
+        }
+
         button:hover:not(:disabled) {
           transform: translateY(-2px);
           filter: brightness(1.08);
         }
+
         button:disabled {
           transform: none;
+        }
+
+        .verification-lock {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          flex-direction: column;
+          gap: 8px;
+          width: 100%;
+          padding: 12px 0 18px;
+          color: #80cfcf;
+          font-size: 9px;
+          font-weight: 700;
+          letter-spacing: 2px;
+        }
+
+        .admin-lock-shackle {
+          transform-box: view-box;
+          transform-origin: 32px 28px;
+          transition: transform .65s cubic-bezier(.2,.8,.2,1);
+        }
+
+        form:has(button:disabled) .admin-lock-shackle {
+          transform: rotate(-38deg) translateY(-3px);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          *,
+          *::before,
+          *::after {
+            scroll-behavior: auto !important;
+            animation-duration: .01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: .01ms !important;
+          }
         }
       `}</style>
     </main>
