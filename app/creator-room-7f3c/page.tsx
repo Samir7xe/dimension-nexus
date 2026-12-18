@@ -1,6 +1,7 @@
 
 import { redirect } from "next/navigation";
 import BrandLogo from "@/components/BrandLogo";
+import AdminActionForm from "@/components/admin/AdminLoginForm";
 import {
   getAdminSession,
   requestAdminOtp,
@@ -306,7 +307,12 @@ export default async function AdminPage({
               EMAIL OTP VERIFICATION
             </div>
 
-            <form action={verifyOtp}>
+            <AdminActionForm
+              action={verifyOtp}
+              submitLabel="Verify & Continue"
+              pendingLabel="Verifying..."
+              buttonStyle={styles.button}
+            >
               <label
                 style={styles.label}
                 htmlFor="admin-otp"
@@ -352,23 +358,14 @@ export default async function AdminPage({
                   Verification code পাঠানো হয়েছে।
                 </p>
               )}
+            </AdminActionForm>
 
-              <button
-                type="submit"
-                style={styles.button}
-              >
-                Verify & Continue
-              </button>
-            </form>
-
-            <form action={resendOtp}>
-              <button
-                type="submit"
-                style={styles.secondaryButton}
-              >
-                Resend Verification Code
-              </button>
-            </form>
+            <AdminActionForm
+              action={resendOtp}
+              submitLabel="Resend Verification Code"
+              pendingLabel="Sending..."
+              buttonStyle={styles.secondaryButton}
+            />
 
             <p style={styles.subtitle}>
               OTP-এর মেয়াদ ১০ মিনিট। নতুন OTP পাঠানোর
@@ -391,7 +388,12 @@ export default async function AdminPage({
               ENCRYPTED ADMIN ACCESS
             </div>
 
-            <form action={login}>
+            <AdminActionForm
+              action={login}
+              submitLabel="Continue to Admin"
+              pendingLabel="Signing in..."
+              buttonStyle={styles.button}
+            >
               <label
                 style={styles.label}
                 htmlFor="admin-email"
@@ -433,14 +435,7 @@ export default async function AdminPage({
                   আবার চেষ্টা করুন।
                 </p>
               )}
-
-              <button
-                type="submit"
-                style={styles.button}
-              >
-                Continue to Admin
-              </button>
-            </form>
+            </AdminActionForm>
 
             <p style={styles.subtitle}>
               Trusted Browser-এ OTP ছাড়াই প্রবেশ করা যাবে।
@@ -474,9 +469,12 @@ export default async function AdminPage({
           box-shadow: 0 0 0 3px #70e8dc18;
         }
         button { transition: .2s ease; }
-        button:hover {
+        button:hover:not(:disabled) {
           transform: translateY(-2px);
           filter: brightness(1.08);
+        }
+        button:disabled {
+          transform: none;
         }
       `}</style>
     </main>
