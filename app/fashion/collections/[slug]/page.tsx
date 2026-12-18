@@ -181,22 +181,6 @@ function formatPrice(
   }
 }
 
-function trackFashionShopClick(slug: string) {
-  void fetch(
-    `/api/fashion/products/${encodeURIComponent(slug)}/go`,
-    {
-      method: "POST",
-      credentials: "same-origin",
-      keepalive: true,
-      headers: {
-        "Content-Type": "application/json",
-      },
-    }
-  ).catch(() => {
-    // Analytics failure must not block the affiliate link.
-  });
-}
-
 export default function FashionCollectionListingPage() {
   const { language } = useLanguage();
   const t = COLLECTION_TRANSLATIONS[language];
@@ -377,13 +361,11 @@ export default function FashionCollectionListingPage() {
 
                   {product.shopUrl ? (
                     <a
-                      href={product.shopUrl}
-                      target="_blank"
-                      rel="noopener noreferrer sponsored"
+                      href={`/api/fashion/products/${encodeURIComponent(
+                        product.slug
+                      )}/go`}
                       className="shop-button"
-                      onClick={() => {
-                        trackFashionShopClick(product.slug);
-                      }}
+                      aria-label={`${t.shop}: ${product.name}`}
                     >
                       {t.shop} <span>↗</span>
                     </a>
@@ -503,6 +485,8 @@ export default function FashionCollectionListingPage() {
         }
 
         .product-card-link {
+          position: relative;
+          z-index: 1;
           display: block;
           color: inherit;
           text-decoration: none;
@@ -573,10 +557,11 @@ export default function FashionCollectionListingPage() {
 
         .shop-button {
           position: absolute;
+          top: calc((100% - 90px) / 2);
           left: 12px;
           right: 12px;
-          bottom: 65px;
-          z-index: 2;
+          z-index: 3;
+          transform: translateY(-50%);
           min-height: 40px;
           display: flex;
           align-items: center;
@@ -680,7 +665,6 @@ export default function FashionCollectionListingPage() {
           .shop-button {
             left: 8px;
             right: 8px;
-            bottom: 59px;
             min-height: 36px;
             font-size: 11px;
           }
