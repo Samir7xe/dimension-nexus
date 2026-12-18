@@ -67,6 +67,17 @@ export async function GET(
     return jsonError("Invalid product slug.", 400);
   }
 
+  const requestedVersionId =
+    request.nextUrl.searchParams.get("versionId")?.trim() || null;
+
+  if (
+    requestedVersionId &&
+    (requestedVersionId.length > 100 ||
+      !/^[a-zA-Z0-9_-]+$/.test(requestedVersionId))
+  ) {
+    return jsonError("Invalid APK version identifier.", 400);
+  }
+
   try {
     const product = await prisma.product.findFirst({
       where: {
@@ -104,38 +115,67 @@ export async function GET(
     let versionId: string | null = null;
 
     if (product.type === "ANDROID_APK") {
-      const latestVersion = await prisma.productApkVersion.findFirst({
-        where: {
-          productId: product.id,
-          status: "published",
-        },
-        orderBy: [
-          { isLatest: "desc" },
-          { versionCode: "desc" },
-          { publishedAt: "desc" },
-        ],
-        select: {
-          id: true,
-          storageKey: true,
-        },
-      });
+      let selectedVersion = null;
 
-      if (latestVersion) {
-        if (isR2StorageKey(latestVersion.storageKey)) {
+      if (requestedVersionId) {
+        selectedVersion = await prisma.productApkVersion.findFirst({
+          where: {
+            id: requestedVersionId,
+            productId: product.id,
+            status: "published",
+            publishedAt: {
+              not: null,
+            },
+          },
+          select: {
+            id: true,
+            storageKey: true,
+          },
+        });
+
+        if (!selectedVersion) {
+          return jsonError(
+            "The requested APK version is not available.",
+            404
+          );
+        }
+      } else {
+        selectedVersion = await prisma.productApkVersion.findFirst({
+          where: {
+            productId: product.id,
+            status: "published",
+            publishedAt: {
+              not: null,
+            },
+          },
+          orderBy: [
+            { isLatest: "desc" },
+            { versionCode: "desc" },
+            { publishedAt: "desc" },
+          ],
+          select: {
+            id: true,
+            storageKey: true,
+          },
+        });
+      }
+
+      if (selectedVersion) {
+        if (isR2StorageKey(selectedVersion.storageKey)) {
           destinationUrl = await createR2PresignedGetUrl(
-            latestVersion.storageKey,
+            selectedVersion.storageKey,
             SIGNED_URL_EXPIRY
           );
         } else {
           destinationUrl = await createSignedStorageUrl(
             APK_BUCKET,
-            latestVersion.storageKey,
+            selectedVersion.storageKey,
             SIGNED_URL_EXPIRY
           );
         }
 
-        versionId = latestVersion.id;
-      } else if (config?.mode === "APK") {
+        versionId = selectedVersion.id;
+      } else if (!requestedVersionId && config?.mode === "APK") {
         destinationUrl = safeExternalUrl(config.apkUrl);
       }
 
@@ -144,6 +184,13 @@ export async function GET(
       product.type === "PLAY_STORE_APP" ||
       config?.mode === "PLAY_STORE"
     ) {
+      if (requestedVersionId) {
+        return jsonError(
+          "Version selection is available only for APK products.",
+          409
+        );
+      }
+
       if (config?.mode !== "PLAY_STORE") {
         return jsonError("Play Store download is not configured.", 409);
       }
@@ -158,26 +205,29 @@ export async function GET(
     }
 
     if (!destinationUrl) {
-      return jsonError("Download is not currently available.", 404);
+      return jsonError(
+        "Download is not currently available.",
+        404
+      );
     }
 
     const forwardedFor = request.headers.get("x-forwarded-for");
+
     const clientIp = forwardedFor
       ? forwardedFor.split(",")[0].trim()
       : null;
 
-    const visitorId = request.nextUrl.searchParams
-      .get("visitorId")
-      ?.trim()
-      .slice(0, 100) || null;
+    const visitorId =
+      request.nextUrl.searchParams
+        .get("visitorId")
+        ?.trim()
+        .slice(0, 100) || null;
 
-    const userAgent = request.headers
-      .get("user-agent")
-      ?.slice(0, 500) || null;
+    const userAgent =
+      request.headers.get("user-agent")?.slice(0, 500) || null;
 
-    const referrer = request.headers
-      .get("referer")
-      ?.slice(0, 1000) || null;
+    const referrer =
+      request.headers.get("referer")?.slice(0, 1000) || null;
 
     if (eventType) {
       await prisma.$transaction(async (tx) => {
