@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useRef, useState } from "react";
@@ -13,6 +14,20 @@ const ALLOWED_TYPES = [
   "image/avif",
 ];
 
+type UploadResult = {
+  name: string;
+  success: boolean;
+  message: string;
+};
+
+async function readJson(response: Response) {
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
 export function MediaLibraryUploader() {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -25,9 +40,10 @@ export function MediaLibraryUploader() {
   const [messageType, setMessageType] = useState<
     "success" | "error" | ""
   >("");
+  const [results, setResults] = useState<UploadResult[]>([]);
 
   function chooseFiles(selected: FileList | null) {
-    if (!selected) return;
+    if (!selected || uploading) return;
 
     const selectedFiles = Array.from(selected);
 
@@ -68,129 +84,174 @@ export function MediaLibraryUploader() {
 
     setMessage("");
     setMessageType("");
+    setResults([]);
   }
 
   function removeFile(index: number) {
+    if (uploading) return;
+
     setFiles((current) =>
       current.filter((_, itemIndex) => itemIndex !== index)
     );
   }
 
+  async function uploadSingleFile(file: File): Promise<void> {
+    const signResponse = await fetch("/api/admin/media", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        action: "sign",
+        fileName: file.name,
+        mimeType: file.type,
+        fileSize: file.size,
+      }),
+    });
+
+    const signData = await readJson(signResponse);
+
+    if (
+      !signResponse.ok ||
+      !signData?.success ||
+      typeof signData.signedUrl !== "string" ||
+      typeof signData.token !== "string" ||
+      typeof signData.storageKey !== "string"
+    ) {
+      throw new Error(
+        signData?.message || "Upload URL তৈরি করা যায়নি।"
+      );
+    }
+
+    const uploadUrl = new URL(signData.signedUrl);
+
+    uploadUrl.searchParams.set("token", signData.token);
+
+    const storageResponse = await fetch(uploadUrl.toString(), {
+      method: "PUT",
+      headers: {
+        "Content-Type": file.type,
+      },
+      body: file,
+    });
+
+    if (!storageResponse.ok) {
+      throw new Error(
+        `${file.name}: Supabase Storage Upload ব্যর্থ হয়েছে।`
+      );
+    }
+
+    const completeResponse = await fetch("/api/admin/media", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        action: "complete",
+        storageKey: signData.storageKey,
+        fileName: file.name,
+        mimeType: file.type,
+        fileSize: file.size,
+        altText: altText.trim(),
+      }),
+    });
+
+    const completeData = await readJson(completeResponse);
+
+    if (
+      !completeResponse.ok ||
+      !completeData?.success ||
+      !completeData.media?.id
+    ) {
+      throw new Error(
+        completeData?.message ||
+          `${file.name}: Media Library-তে সংরক্ষণ করা যায়নি।`
+      );
+    }
+  }
+
   async function uploadFiles() {
     if (uploading || files.length === 0) return;
+
+    const batch = [...files];
 
     setUploading(true);
     setMessage("");
     setMessageType("");
+    setResults([]);
 
-    let uploadedCount = 0;
-    let failedFiles: string[] = [];
+    const successfulFiles = new Set<string>();
+    const uploadResults: UploadResult[] = [];
 
     try {
-      for (let index = 0; index < files.length; index++) {
-        const file = files[index];
+      for (let index = 0; index < batch.length; index++) {
+        const file = batch[index];
 
         setProgress(
-          `Uploading ${index + 1}/${files.length}: ${file.name}`
+          `Uploading ${index + 1}/${batch.length}: ${file.name}`
         );
 
-        const signResponse = await fetch("/api/admin/media", {
-          method: "POST",
-          credentials: "same-origin",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            action: "sign",
-            fileName: file.name,
-            mimeType: file.type,
-            fileSize: file.size,
-          }),
-        });
+        try {
+          await uploadSingleFile(file);
 
-        const signData = await signResponse.json();
-
-        if (!signResponse.ok || !signData.success) {
-          throw new Error(
-            signData.message || "Upload URL তৈরি করা যায়নি।"
+          successfulFiles.add(
+            `${file.name}-${file.size}-${file.lastModified}`
           );
+
+          uploadResults.push({
+            name: file.name,
+            success: true,
+            message: "Upload সফল হয়েছে।",
+          });
+        } catch (error) {
+          uploadResults.push({
+            name: file.name,
+            success: false,
+            message:
+              error instanceof Error
+                ? error.message
+                : "Upload সম্পন্ন হয়নি।",
+          });
         }
 
-        const uploadUrl = new URL(signData.signedUrl);
-        uploadUrl.searchParams.set("token", signData.token);
-
-        const storageResponse = await fetch(
-          uploadUrl.toString(),
-          {
-            method: "PUT",
-            headers: {
-              "Content-Type": file.type,
-            },
-            body: file,
-          }
-        );
-
-        if (!storageResponse.ok) {
-          throw new Error(
-            `${file.name}: Storage Upload ব্যর্থ হয়েছে।`
-          );
-        }
-
-        const completeResponse = await fetch(
-          "/api/admin/media",
-          {
-            method: "POST",
-            credentials: "same-origin",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              action: "complete",
-              storageKey: signData.storageKey,
-              fileName: file.name,
-              mimeType: file.type,
-              fileSize: file.size,
-              altText: altText.trim(),
-            }),
-          }
-        );
-
-        const completeData = await completeResponse.json();
-
-        if (
-          !completeResponse.ok ||
-          !completeData.success ||
-          !completeData.media
-        ) {
-          throw new Error(
-            completeData.message ||
-              `${file.name}: Media Library-তে সংরক্ষণ করা যায়নি।`
-          );
-        }
-
-        uploadedCount++;
+        setResults([...uploadResults]);
       }
 
-      setFiles([]);
-      setAltText("");
+      const remainingFiles = batch.filter(
+        (file) =>
+          !successfulFiles.has(
+            `${file.name}-${file.size}-${file.lastModified}`
+          )
+      );
 
-      if (inputRef.current) {
+      setFiles(remainingFiles);
+
+      if (remainingFiles.length === 0 && inputRef.current) {
         inputRef.current.value = "";
+        setAltText("");
       }
 
-      setMessage(
-        `${uploadedCount}টি Image সফলভাবে Upload করে Media Library-তে যোগ করা হয়েছে।`
-      );
-      setMessageType("success");
+      const successCount = successfulFiles.size;
+      const failedCount = remainingFiles.length;
 
-      router.refresh();
-    } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Image Upload সম্পন্ন হয়নি।"
-      );
-      setMessageType("error");
+      if (successCount > 0) {
+        setMessage(
+          `${successCount}টি Image সফলভাবে Media Library-তে যোগ হয়েছে।` +
+            (failedCount > 0
+              ? ` ${failedCount}টি Image ব্যর্থ হয়েছে; সেগুলো আবার চেষ্টা করতে পারবেন।`
+              : "")
+        );
+
+        setMessageType("success");
+        router.refresh();
+      } else {
+        setMessage(
+          "কোনো Image Upload হয়নি। নিচের error দেখে আবার চেষ্টা করুন।"
+        );
+        setMessageType("error");
+      }
     } finally {
       setUploading(false);
       setProgress("");
@@ -199,6 +260,7 @@ export function MediaLibraryUploader() {
 
   function formatSize(bytes: number) {
     if (bytes < 1024) return `${bytes} B`;
+
     if (bytes < 1024 * 1024) {
       return `${(bytes / 1024).toFixed(1)} KB`;
     }
@@ -274,7 +336,10 @@ export function MediaLibraryUploader() {
           </div>
 
           {files.map((file, index) => (
-            <div className="ml-file-row" key={`${file.name}-${file.lastModified}-${index}`}>
+            <div
+              className="ml-file-row"
+              key={`${file.name}-${file.lastModified}-${index}`}
+            >
               <div className="ml-file-icon">▧</div>
 
               <div className="ml-file-info">
@@ -296,9 +361,30 @@ export function MediaLibraryUploader() {
       )}
 
       {uploading && (
-        <div className="ml-progress" role="status">
+        <div className="ml-progress" role="status" aria-live="polite">
           <span className="ml-spinner" />
           <span>{progress}</span>
+        </div>
+      )}
+
+      {results.length > 0 && (
+        <div className="ml-results" aria-live="polite">
+          <strong>Upload Results</strong>
+
+          {results.map((result, index) => (
+            <div
+              className={`ml-result ${
+                result.success ? "success" : "error"
+              }`}
+              key={`${result.name}-${index}`}
+            >
+              <span>{result.success ? "✓" : "!"}</span>
+              <div>
+                <strong>{result.name}</strong>
+                <small>{result.message}</small>
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
@@ -319,7 +405,9 @@ export function MediaLibraryUploader() {
       >
         {uploading
           ? "Uploading..."
-          : `Upload ${files.length || ""} Image${files.length === 1 ? "" : "s"}`}
+          : `Upload ${files.length || ""} Image${
+              files.length === 1 ? "" : "s"
+            }`}
       </button>
 
       <style jsx>{`
@@ -568,6 +656,57 @@ export function MediaLibraryUploader() {
           animation: ml-spin .8s linear infinite;
         }
 
+        .ml-results {
+          display: grid;
+          gap: 8px;
+        }
+
+        .ml-results > strong {
+          color: #c8dbea;
+          font-size: 11px;
+        }
+
+        .ml-result {
+          display: flex;
+          align-items: flex-start;
+          gap: 9px;
+          padding: 9px;
+          border: 1px solid #29445d;
+          border-radius: 8px;
+          background: #0d2035;
+        }
+
+        .ml-result > span {
+          font-weight: 900;
+        }
+
+        .ml-result.success > span {
+          color: #8af0c9;
+        }
+
+        .ml-result.error > span {
+          color: #ffabb8;
+        }
+
+        .ml-result div {
+          display: grid;
+          gap: 4px;
+          min-width: 0;
+        }
+
+        .ml-result strong {
+          color: #dcecff;
+          font-size: 10px;
+          overflow-wrap: anywhere;
+        }
+
+        .ml-result small {
+          color: #91a8c2;
+          font-size: 9px;
+          line-height: 1.6;
+          overflow-wrap: anywhere;
+        }
+
         .ml-message {
           padding: 11px;
           border-radius: 9px;
@@ -605,10 +744,11 @@ export function MediaLibraryUploader() {
         }
 
         @keyframes ml-spin {
-          to { transform: rotate(360deg); }
+          to {
+            transform: rotate(360deg);
+          }
         }
       `}</style>
     </section>
   );
-            }
-                                                 
+}
