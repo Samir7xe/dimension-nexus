@@ -8,82 +8,58 @@ const modules = [
   {
     number: "01",
     title: "Product Management",
-    description: "Create, edit, preview and publish digital products.",
+    description: "Manage digital products, product details, pricing and publishing.",
     category: "PRODUCTS",
     icon: "▣",
     href: "/creator-room-7f3c/information/products",
   },
   {
     number: "02",
-    title: "Categories",
-    description: "Organize product categories and subcategories.",
-    category: "ORGANIZATION",
-    icon: "▤",
-    href: "/creator-room-7f3c/information/categories",
-  },
-  {
-    number: "03",
-    title: "APK & Version Manager",
-    description: "Manage APK releases and version information.",
-    category: "APPLICATIONS",
-    icon: "↓",
-    href: "/creator-room-7f3c/information/apk-manager",
-  },
-  {
-    number: "04",
-    title: "Product Relations",
-    description: "Manage related products and alternatives.",
-    category: "DISCOVERY",
-    icon: "⇄",
-    href: "/creator-room-7f3c/information/product-relations",
-  },
-  {
-    number: "05",
     title: "Fashion Collections",
-    description: "Create collections and organize fashion products.",
+    description: "Create and organize fashion collections and products.",
     category: "FASHION",
     icon: "◇",
     href: "/creator-room-7f3c/information/fashion",
   },
   {
-    number: "06",
-    title: "Moderation Center",
-    description: "Review user reports and moderate product reviews.",
-    category: "MODERATION",
-    icon: "⚑",
-    href: "/creator-room-7f3c/moderation",
-  },
-  {
-    number: "07",
-    title: "Page Builder",
-    description: "Create and manage website pages and layouts.",
-    category: "WEBSITE",
-    icon: "▧",
-    href: "/creator-room-7f3c/information/page-builder",
-  },
-  {
-    number: "08",
+    number: "03",
     title: "Image Library",
-    description: "Manage website logos and uploaded images.",
+    description: "Manage uploaded website and product images.",
     category: "MEDIA",
-    icon: "▦",
+    icon: "▧",
     href: "/creator-room-7f3c/information/media",
   },
   {
-    number: "09",
+    number: "04",
+    title: "Categories",
+    description: "Organize product types, categories and subcategories.",
+    category: "ORGANIZATION",
+    icon: "▤",
+    href: "/creator-room-7f3c/information/categories",
+  },
+  {
+    number: "05",
+    title: "Website Content",
+    description: "Manage website content and existing content modules.",
+    category: "CONTENT",
+    icon: "▩",
+    href: "/creator-room-7f3c/information/content",
+  },
+  {
+    number: "06",
     title: "User Management",
-    description: "Review user accounts and permitted operations.",
+    description: "Review registered user accounts and available user information.",
     category: "USERS",
     icon: "♙",
     href: "/creator-room-7f3c/information/users",
   },
   {
-    number: "10",
-    title: "Messages & Support",
-    description: "Review support messages and user requests.",
-    category: "COMMUNICATION",
-    icon: "✉",
-    href: "/creator-room-7f3c/information/support",
+    number: "07",
+    title: "Activity Logs",
+    description: "Review recorded administrative activities and system actions.",
+    category: "ACTIVITY",
+    icon: "◷",
+    href: "/creator-room-7f3c/settings/activity-logs",
   },
 ];
 
@@ -92,25 +68,29 @@ export default function InformationPage() {
     <AdminShell
       activeGroup="information"
       title="Information"
-      description="Website management and content control"
+      description="Website content and management modules."
     >
       <main className="information-page">
         <section className="information-hero">
           <div className="hero-content">
-            <span className="eyebrow">DIMENSION NEXUS / INFORMATION</span>
+            <span className="eyebrow">
+              DIMENSION NEXUS / INFORMATION
+            </span>
 
             <h2>
-              Website <span>Management</span>
+              Manage Your
+              <span> Website.</span>
             </h2>
 
             <p>
-              Manage products, fashion collections, application releases,
-              website content and other operations from one workspace.
+              Access your products, fashion collections, media,
+              categories, website content and administration records
+              from one workspace.
             </p>
 
             <div className="hero-stat">
-              <strong>{String(modules.length).padStart(2, "0")}</strong>
-              <span>AVAILABLE MODULES</span>
+              <strong>07</strong>
+              <span>MANAGEMENT MODULES</span>
             </div>
           </div>
 
@@ -126,11 +106,13 @@ export default function InformationPage() {
             <div>
               <span className="eyebrow">YOUR WORKSPACE</span>
               <h2>Information Modules</h2>
-              <p>Select a module to manage that area.</p>
+              <p>
+                Select a module to manage that area.
+              </p>
             </div>
 
             <div className="module-count">
-              <strong>{String(modules.length).padStart(2, "0")}</strong>
+              <strong>07</strong>
               <span>MODULES</span>
             </div>
           </div>
@@ -143,13 +125,22 @@ export default function InformationPage() {
                 key={module.number}
               >
                 <div className="card-top">
-                  <div className="module-icon">{module.icon}</div>
-                  <span className="module-number">{module.number}</span>
+                  <div className="module-icon">
+                    {module.icon}
+                  </div>
+
+                  <span className="module-number">
+                    {module.number}
+                  </span>
                 </div>
 
                 <div className="card-content">
-                  <span className="module-category">{module.category}</span>
+                  <span className="module-category">
+                    {module.category}
+                  </span>
+
                   <h3>{module.title}</h3>
+
                   <p>{module.description}</p>
                 </div>
 
@@ -164,12 +155,17 @@ export default function InformationPage() {
 
         <section className="information-note">
           <div className="note-icon">i</div>
+
           <div>
             <strong>Information Center</strong>
+
             <p>
-              This section contains website content and product management
-              tools. Appearance, navigation and system configuration belong
-              under Settings. Seller management is not part of this workspace.
+              Website content, product publishing, fashion,
+              media and user information are managed here.
+              Appearance, navigation, analytics, security
+              and other system configurations remain under
+              Settings. Public Seller System is not part
+              of this workspace.
             </p>
           </div>
         </section>
@@ -195,7 +191,16 @@ export default function InformationPage() {
           border: 1px solid rgba(60, 202, 211, 0.22);
           border-radius: 21px;
           background:
-            radial-gradient(circle at 85% 45%, rgba(34, 190, 199, 0.15), transparent 30%),
+            radial-gradient(
+              circle at 85% 45%,
+              rgba(34, 190, 199, 0.15),
+              transparent 30%
+            ),
+            radial-gradient(
+              circle at 90% 5%,
+              rgba(232, 195, 91, 0.09),
+              transparent 32%
+            ),
             linear-gradient(125deg, #112c47, #0b192d 75%);
         }
 
@@ -355,7 +360,9 @@ export default function InformationPage() {
           background: linear-gradient(145deg, #102239, #0b192b);
           color: #edf5ff;
           text-decoration: none;
-          transition: border-color 0.2s ease, transform 0.2s ease;
+          transition:
+            border-color 0.2s ease,
+            transform 0.2s ease;
         }
 
         .module-card:hover {
@@ -465,6 +472,131 @@ export default function InformationPage() {
           color: #8fa6bd;
           font-size: 10px;
           line-height: 1.8;
+        }
+
+        /* LIGHT THEME */
+
+        html[data-theme="light"] .information-page {
+          color: #173647;
+        }
+
+        html[data-theme="light"] .information-hero {
+          border-color: #b9d4dc;
+          background:
+            radial-gradient(
+              circle at 85% 45%,
+              rgba(34, 190, 199, 0.13),
+              transparent 30%
+            ),
+            radial-gradient(
+              circle at 90% 5%,
+              rgba(232, 195, 91, 0.17),
+              transparent 32%
+            ),
+            linear-gradient(125deg, #e5f1f3, #f3f7f8);
+        }
+
+        html[data-theme="light"] .hero-content h2 {
+          color: #173647;
+        }
+
+        html[data-theme="light"] .hero-content > p {
+          color: #526e7b;
+        }
+
+        html[data-theme="light"] .hero-stat span {
+          color: #617b87;
+        }
+
+        html[data-theme="light"] .decoration-ring {
+          border-color: rgba(8, 143, 157, 0.25);
+        }
+
+        html[data-theme="light"] .ring-two {
+          border-color: rgba(8, 143, 157, 0.4);
+        }
+
+        html[data-theme="light"] .decoration-core {
+          border-color: #9acbd0;
+          background: linear-gradient(145deg, #d6edf0, #eaf4f5);
+          color: #078c9c;
+        }
+
+        html[data-theme="light"] .section-heading h2 {
+          color: #173647;
+        }
+
+        html[data-theme="light"] .section-heading p {
+          color: #607985;
+        }
+
+        html[data-theme="light"] .module-count {
+          border-color: #c8dce1;
+          background: #ffffff;
+        }
+
+        html[data-theme="light"] .module-count span {
+          color: #607985;
+        }
+
+        html[data-theme="light"] .module-card {
+          border-color: #c8dce1;
+          background: linear-gradient(145deg, #ffffff, #f1f7f8);
+          color: #173647;
+        }
+
+        html[data-theme="light"] .module-card:hover {
+          border-color: #079db8;
+        }
+
+        html[data-theme="light"] .module-icon {
+          border-color: #c1e1e3;
+          background: #e8f5f5;
+          color: #087f91;
+        }
+
+        html[data-theme="light"] .module-number {
+          color: #8199a3;
+        }
+
+        html[data-theme="light"] .module-category {
+          color: #287e86;
+        }
+
+        html[data-theme="light"] .card-content h3 {
+          color: #173647;
+        }
+
+        html[data-theme="light"] .card-content p {
+          color: #526d79;
+        }
+
+        html[data-theme="light"] .card-bottom {
+          border-top-color: #d9e6e9;
+          color: #087f91;
+        }
+
+        html[data-theme="light"] .information-note {
+          border-color: #c8dce1;
+          background: #f0f7f8;
+        }
+
+        html[data-theme="light"] .note-icon {
+          border-color: #acd6d8;
+          color: #087f91;
+        }
+
+        html[data-theme="light"] .information-note strong {
+          color: #173647;
+        }
+
+        html[data-theme="light"] .information-note p {
+          color: #526d79;
+        }
+
+        .module-card:focus-visible {
+          outline: 2px solid #55ded7;
+          outline-offset: 3px;
         }
 
         @media (max-width: 850px) {
