@@ -1,8 +1,12 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
+import {
+  createR2PresignedPutUrl,
+  createR2PresignedGetUrl,
+  getR2ObjectInfo,
+} from "@/lib/r2-storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,6 +16,7 @@ const MAX_FILE_SIZE = 6 * 1024 * 1024;
 const MAX_JSON_BODY_SIZE = 32 * 1024;
 const SIGNED_URL_EXPIRES_IN = 60 * 60;
 const MAX_PREVIEW_IDS = 100;
+const R2_MEDIA_PREFIX = "products/media/";
 
 const ALLOWED_TYPES: Record<
   string,
@@ -86,8 +91,14 @@ function encodeStoragePath(path: string) {
     .join("/");
 }
 
-function isValidStorageKey(value: string) {
+function isValidSupabaseStorageKey(value: string) {
   return /^image\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp|gif|avif)$/i.test(
+    value
+  );
+}
+
+function isValidR2MediaKey(value: string) {
+  return /^products\/media\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp|gif|avif)$/i.test(
     value
   );
 }
@@ -99,10 +110,7 @@ function normalizeStorageUrl(
 ): string | null {
   try {
     const origin = new URL(baseUrl).origin;
-    const candidate = new URL(
-      value,
-      `${origin}/storage/v1`
-    );
+    const candidate = new URL(value, `${origin}/storage/v1`);
 
     if (
       candidate.origin !== origin ||
@@ -122,7 +130,6 @@ function normalizeStorageUrl(
     }
 
     candidate.pathname = `/storage/v1${storagePath}`;
-
     return candidate.toString();
   } catch {
     return null;
@@ -294,11 +301,11 @@ function getTotalSize(
   return null;
 }
 
-async function createUploadUrl(
-  url: string,
-  key: string,
-  data: JsonRecord
-) {
+/**
+ * New media uploads go directly from the browser to Cloudflare R2.
+ * The Vercel API only creates the short-lived presigned URL.
+ */
+async function createUploadUrl(data: JsonRecord) {
   const fileName =
     typeof data.fileName === "string"
       ? safeFileName(data.fileName)
@@ -331,79 +338,89 @@ async function createUploadUrl(
   const dateFolder = new Date().toISOString().slice(0, 10);
 
   const storageKey =
-    `image/${dateFolder}/${randomUUID()}.${typeConfig.extension}`;
+    `${R2_MEDIA_PREFIX}${dateFolder}/${randomUUID()}.${typeConfig.extension}`;
 
-  const endpoint =
-    `${url}/storage/v1/object/upload/sign/${BUCKET}/${encodeStoragePath(storageKey)}`;
-
-  const response = await supabaseRequest(
-    endpoint,
-    "POST",
-    key
+  const signedUrl = await createR2PresignedPutUrl(
+    storageKey,
+    mimeType
   );
-
-  const result = await response.json().catch(() => null);
-
-  if (
-    !response.ok ||
-    !result ||
-    typeof result !== "object"
-  ) {
-    console.error(
-      "Supabase signed upload error:",
-      getErrorMessage(result)
-    );
-
-    return jsonError(
-      "Upload URL তৈরি করা যায়নি। Supabase Bucket ও Storage configuration পরীক্ষা করুন।",
-      502
-    );
-  }
-
-  const responseData = result as Record<string, unknown>;
-
-  const returnedUrl =
-    typeof responseData.url === "string"
-      ? responseData.url
-      : typeof responseData.signedURL === "string"
-        ? responseData.signedURL
-        : "";
-
-  const token =
-    typeof responseData.token === "string"
-      ? responseData.token
-      : "";
-
-  const signedUrl = returnedUrl
-    ? normalizeStorageUrl(
-        returnedUrl,
-        url,
-        `/object/upload/sign/${BUCKET}/`
-      )
-    : null;
-
-  if (!signedUrl || !token) {
-    return jsonError(
-      "Supabase থেকে সঠিক Signed Upload URL পাওয়া যায়নি।",
-      502
-    );
-  }
 
   return jsonSuccess({
     success: true,
+    storageProvider: "r2",
     signedUrl,
-    token,
     storageKey,
-    bucket: BUCKET,
     mediaType: typeConfig.mediaType,
     mimeType,
     maxFileSize: MAX_FILE_SIZE,
+    uploadHeaders: {
+      "Content-Type": mimeType,
+    },
   });
 }
 
+async function verifyR2Image(
+  storageKey: string,
+  mimeType: string,
+  fileSize: number
+) {
+  if (!isValidR2MediaKey(storageKey)) {
+    throw new Error("Invalid R2 media storage key.");
+  }
+
+  const objectInfo = await getR2ObjectInfo(storageKey);
+
+  if (!objectInfo) {
+    throw new Error("R2-তে Uploaded Image পাওয়া যায়নি।");
+  }
+
+  if (
+    objectInfo.size !== fileSize ||
+    objectInfo.size <= 0 ||
+    objectInfo.size > MAX_FILE_SIZE
+  ) {
+    throw new Error("Uploaded Image-এর প্রকৃত Size মেলেনি।");
+  }
+
+  const storedContentType = objectInfo.contentType
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+
+  if (storedContentType !== mimeType) {
+    throw new Error("Uploaded Image-এর MIME type মেলেনি।");
+  }
+
+  const previewUrl = await createR2PresignedGetUrl(
+    storageKey,
+    300
+  );
+
+  const response = await fetch(previewUrl, {
+    method: "GET",
+    headers: {
+      Range: "bytes=0-63",
+    },
+    cache: "no-store",
+    redirect: "error",
+  });
+
+  if (!response.ok && response.status !== 206) {
+    throw new Error("Uploaded Image-এর File verification করা যায়নি।");
+  }
+
+  const bytes = await readFirstBytes(response);
+
+  if (!hasValidImageSignature(bytes, mimeType)) {
+    throw new Error("Uploaded File-টি অনুমোদিত Image Format নয়।");
+  }
+}
+
+/**
+ * Completes the database registration only after storage verification.
+ * Supports R2 and legacy Supabase objects.
+ */
 async function completeUpload(
-  url: string,
-  key: string,
   data: JsonRecord
 ) {
   const storageKey =
@@ -431,7 +448,6 @@ async function completeUpload(
   const typeConfig = ALLOWED_TYPES[mimeType];
 
   if (
-    !isValidStorageKey(storageKey) ||
     !fileName ||
     !typeConfig ||
     !Number.isSafeInteger(fileSize) ||
@@ -441,110 +457,114 @@ async function completeUpload(
     return jsonError("Image information সঠিক নয়।");
   }
 
-  const objectEndpoint =
-    `${url}/storage/v1/object/${BUCKET}/${encodeStoragePath(storageKey)}`;
+  const isR2 = isValidR2MediaKey(storageKey);
+  const isSupabase = isValidSupabaseStorageKey(storageKey);
 
-  const objectResponse = await supabaseRequest(
-    objectEndpoint,
-    "HEAD",
-    key
-  );
-
-  if (!objectResponse.ok) {
-    console.error(
-      "Supabase object verification failed:",
-      objectResponse.status
-    );
-
-    return jsonError(
-      "Storage-এ Upload পাওয়া যায়নি। Upload সম্পন্ন হয়েছে কি না পরীক্ষা করুন।",
-      400
-    );
+  if (!isR2 && !isSupabase) {
+    return jsonError("Invalid media storage key.");
   }
 
-  const storedContentType =
-    objectResponse.headers
+  if (isR2) {
+    await verifyR2Image(storageKey, mimeType, fileSize);
+  } else {
+    const { url, key } = getSupabaseConfig();
+
+    const objectEndpoint =
+      `${url}/storage/v1/object/${BUCKET}/${encodeStoragePath(storageKey)}`;
+
+    const objectResponse = await supabaseRequest(
+      objectEndpoint,
+      "HEAD",
+      key
+    );
+
+    if (!objectResponse.ok) {
+      return jsonError(
+        "Storage-এ Upload পাওয়া যায়নি। Upload সম্পন্ন হয়েছে কি না পরীক্ষা করুন。",
+        400
+      );
+    }
+
+    const storedContentType = objectResponse.headers
       .get("content-type")
       ?.split(";")[0]
       .trim()
       .toLowerCase();
 
-  const storedSize = Number(
-    objectResponse.headers.get("content-length")
-  );
-
-  if (
-    storedContentType &&
-    storedContentType !== mimeType
-  ) {
-    return jsonError(
-      "Uploaded Image-এর MIME type মেলেনি।",
-      400
+    const storedSize = Number(
+      objectResponse.headers.get("content-length")
     );
-  }
 
-  if (
-    Number.isSafeInteger(storedSize) &&
-    storedSize > 0 &&
-    storedSize !== fileSize
-  ) {
-    return jsonError(
-      "Uploaded Image-এর Size মেলেনি।",
-      400
+    if (storedContentType && storedContentType !== mimeType) {
+      return jsonError(
+        "Uploaded Image-এর MIME type মেলেনি。",
+        400
+      );
+    }
+
+    if (
+      Number.isSafeInteger(storedSize) &&
+      storedSize > 0 &&
+      storedSize !== fileSize
+    ) {
+      return jsonError(
+        "Uploaded Image-এর Size মেলেনি。",
+        400
+      );
+    }
+
+    if (
+      Number.isSafeInteger(storedSize) &&
+      storedSize > MAX_FILE_SIZE
+    ) {
+      return jsonError(
+        "Uploaded Image-এর Size 6 MB-এর বেশি。",
+        400
+      );
+    }
+
+    const verificationResponse = await supabaseRequest(
+      objectEndpoint,
+      "GET",
+      key,
+      undefined,
+      { Range: "bytes=0-63" }
     );
-  }
 
-  if (
-    Number.isSafeInteger(storedSize) &&
-    storedSize > MAX_FILE_SIZE
-  ) {
-    return jsonError(
-      "Uploaded Image-এর Size 6 MB-এর বেশি।",
-      400
+    if (
+      !verificationResponse.ok ||
+      ![200, 206].includes(verificationResponse.status)
+    ) {
+      return jsonError(
+        "Uploaded Image-এর File verification করা যায়নি。",
+        400
+      );
+    }
+
+    const imageBytes = await readFirstBytes(verificationResponse);
+
+    const actualSize = getTotalSize(
+      objectResponse.headers.get("content-length"),
+      verificationResponse.headers.get("content-range"),
+      verificationResponse.headers.get("content-length")
     );
-  }
 
-  const verificationResponse = await supabaseRequest(
-    objectEndpoint,
-    "GET",
-    key,
-    undefined,
-    { Range: "bytes=0-63" }
-  );
+    if (
+      actualSize !== null &&
+      (actualSize !== fileSize || actualSize > MAX_FILE_SIZE)
+    ) {
+      return jsonError(
+        "Uploaded Image-এর প্রকৃত Size মেলেনি。",
+        400
+      );
+    }
 
-  if (
-    !verificationResponse.ok ||
-    ![200, 206].includes(verificationResponse.status)
-  ) {
-    return jsonError(
-      "Uploaded Image-এর File verification করা যায়নি।",
-      400
-    );
-  }
-
-  const imageBytes = await readFirstBytes(verificationResponse);
-
-  const actualSize = getTotalSize(
-    objectResponse.headers.get("content-length"),
-    verificationResponse.headers.get("content-range"),
-    verificationResponse.headers.get("content-length")
-  );
-
-  if (
-    actualSize !== null &&
-    (actualSize !== fileSize || actualSize > MAX_FILE_SIZE)
-  ) {
-    return jsonError(
-      "Uploaded Image-এর প্রকৃত Size মেলেনি।",
-      400
-    );
-  }
-
-  if (!hasValidImageSignature(imageBytes, mimeType)) {
-    return jsonError(
-      "Uploaded File-টি অনুমোদিত Image Format নয়।",
-      400
-    );
+    if (!hasValidImageSignature(imageBytes, mimeType)) {
+      return jsonError(
+        "Uploaded File-টি অনুমোদিত Image Format নয়。",
+        400
+      );
+    }
   }
 
   const existing = await prisma.mediaAsset.findFirst({
@@ -554,7 +574,7 @@ async function completeUpload(
 
   if (existing) {
     return jsonError(
-      "এই Image ইতিমধ্যে Library-তে যোগ করা হয়েছে।",
+      "এই Image ইতিমধ্যে Library-তে যোগ করা হয়েছে。",
       409
     );
   }
@@ -601,7 +621,7 @@ async function completeUpload(
       error.code === "P2002"
     ) {
       return jsonError(
-        "এই Image ইতিমধ্যে Library-তে যোগ করা হয়েছে।",
+        "এই Image ইতিমধ্যে Library-তে যোগ করা হয়েছে。",
         409
       );
     }
@@ -610,11 +630,7 @@ async function completeUpload(
   }
 }
 
-async function createPreviewUrls(
-  url: string,
-  key: string,
-  data: JsonRecord
-) {
+async function createPreviewUrls(data: JsonRecord) {
   const rawIds = Array.isArray(data.mediaIds)
     ? data.mediaIds
     : typeof data.mediaId === "string"
@@ -657,66 +673,87 @@ async function createPreviewUrls(
   const previewUrls: Record<string, string> = {};
   const failedIds = new Set<string>();
 
+  let supabaseConfig:
+    | { url: string; key: string }
+    | null = null;
+
   for (const media of mediaItems) {
     const storageKey = media.storageKey;
 
-    if (
-      !storageKey ||
-      !isValidStorageKey(storageKey)
-    ) {
+    if (!storageKey) {
       failedIds.add(media.id);
       continue;
     }
 
-    const endpoint =
-      `${url}/storage/v1/object/sign/${BUCKET}/${encodeStoragePath(storageKey)}`;
+    try {
+      if (isValidR2MediaKey(storageKey)) {
+        previewUrls[media.id] = await createR2PresignedGetUrl(
+          storageKey,
+          SIGNED_URL_EXPIRES_IN
+        );
+        continue;
+      }
 
-    const response = await supabaseRequest(
-      endpoint,
-      "POST",
-      key,
-      { expiresIn: SIGNED_URL_EXPIRES_IN }
-    );
+      if (!isValidSupabaseStorageKey(storageKey)) {
+        failedIds.add(media.id);
+        continue;
+      }
 
-    const result = await response.json().catch(() => null);
+      supabaseConfig ??= getSupabaseConfig();
 
-    if (
-      !response.ok ||
-      !result ||
-      typeof result !== "object"
-    ) {
-      console.error(
-        "Supabase signed preview error:",
-        getErrorMessage(result)
+      const endpoint =
+        `${supabaseConfig.url}/storage/v1/object/sign/${BUCKET}/${encodeStoragePath(storageKey)}`;
+
+      const response = await supabaseRequest(
+        endpoint,
+        "POST",
+        supabaseConfig.key,
+        { expiresIn: SIGNED_URL_EXPIRES_IN }
       );
 
+      const result = await response.json().catch(() => null);
+
+      if (
+        !response.ok ||
+        !result ||
+        typeof result !== "object"
+      ) {
+        console.error(
+          "Supabase signed preview error:",
+          getErrorMessage(result)
+        );
+
+        failedIds.add(media.id);
+        continue;
+      }
+
+      const responseData = result as Record<string, unknown>;
+
+      const signedPath =
+        typeof responseData.signedURL === "string"
+          ? responseData.signedURL
+          : typeof responseData.signedUrl === "string"
+            ? responseData.signedUrl
+            : "";
+
+      const signedUrl = signedPath
+        ? normalizeStorageUrl(
+            signedPath,
+            supabaseConfig.url,
+            `/object/sign/${BUCKET}/`
+          )
+        : null;
+
+      if (!signedUrl) {
+        failedIds.add(media.id);
+        continue;
+      }
+
+      previewUrls[media.id] = signedUrl;
+    } catch (error) {
+      console.error("Media preview URL failed:", error);
       failedIds.add(media.id);
-      continue;
     }
-
-    const responseData = result as Record<string, unknown>;
-
-    const signedPath =
-      typeof responseData.signedURL === "string"
-        ? responseData.signedURL
-        : typeof responseData.signedUrl === "string"
-          ? responseData.signedUrl
-          : "";
-
-    const signedUrl = signedPath
-      ? normalizeStorageUrl(
-          signedPath,
-          url,
-          `/object/sign/${BUCKET}/`
-        )
-      : null;
-
-    if (!signedUrl) {
-      failedIds.add(media.id);
-      continue;
-    }
-
-    previewUrls[media.id] = signedUrl;
   }
 
   const foundIds = new Set(
@@ -805,17 +842,15 @@ export async function POST(request: NextRequest) {
       : "";
 
   try {
-    const { url, key } = getSupabaseConfig();
-
     switch (action) {
       case "sign":
-        return await createUploadUrl(url, key, data);
+        return await createUploadUrl(data);
 
       case "complete":
-        return await completeUpload(url, key, data);
+        return await completeUpload(data);
 
       case "preview":
-        return await createPreviewUrls(url, key, data);
+        return await createPreviewUrls(data);
 
       default:
         return jsonError("Unknown media action.");
@@ -824,7 +859,7 @@ export async function POST(request: NextRequest) {
     console.error("Admin media API failed:", error);
 
     return jsonError(
-      "Media প্রক্রিয়া সম্পন্ন করা যায়নি। Supabase configuration ও server logs পরীক্ষা করুন।",
+      "Media প্রক্রিয়া সম্পন্ন করা যায়নি। R2/Supabase configuration ও server logs পরীক্ষা করুন।",
       500
     );
   }
