@@ -1,11 +1,15 @@
 
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { AdminShell } from "../../admin-shell";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
 
+export const dynamic = "force-dynamic";
+
 const PAGE_PATH = "/creator-room-7f3c/information/content";
+const ANNOUNCEMENT_PATH = "/creator-room-7f3c/settings/announcements";
 
 type PageStatus = "draft" | "published" | "archived";
 
@@ -90,6 +94,7 @@ async function createPage(formData: FormData) {
   "use server";
 
   await requireAdmin();
+
   const data = readPageData(formData);
 
   if (!validatePage(data)) {
@@ -135,7 +140,10 @@ async function updatePage(formData: FormData) {
 
   const existing = await prisma.contentPage.findUnique({
     where: { id },
-    select: { id: true, publishedAt: true },
+    select: {
+      id: true,
+      publishedAt: true,
+    },
   });
 
   if (!existing) {
@@ -176,16 +184,23 @@ async function deletePage(formData: FormData) {
   await requireAdmin();
 
   const id = readText(formData, "id");
-  if (!id) redirect(`${PAGE_PATH}?error=missing`);
+
+  if (!id) {
+    redirect(`${PAGE_PATH}?error=missing`);
+  }
 
   const existing = await prisma.contentPage.findUnique({
     where: { id },
     select: { id: true },
   });
 
-  if (!existing) redirect(`${PAGE_PATH}?error=missing`);
+  if (!existing) {
+    redirect(`${PAGE_PATH}?error=missing`);
+  }
 
-  await prisma.contentPage.delete({ where: { id } });
+  await prisma.contentPage.delete({
+    where: { id },
+  });
 
   revalidatePath(PAGE_PATH);
   revalidatePath("/");
@@ -210,7 +225,9 @@ function statusLabel(status: string) {
   return "Draft";
 }
 
-function toDate(date: Date) {
+function toDate(date: Date | null) {
+  if (!date) return "Not published";
+
   return date.toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "short",
@@ -218,24 +235,77 @@ function toDate(date: Date) {
   });
 }
 
+function dateTimeLabel(date: Date | null) {
+  if (!date) return "Not scheduled";
+
+  return new Intl.DateTimeFormat("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Kolkata",
+  }).format(date);
+}
+
 export default async function ContentManagement({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; success?: string }>;
+  searchParams: Promise<{
+    error?: string;
+    success?: string;
+  }>;
 }) {
   await requireAdmin();
 
   const params = await searchParams;
-  const pages = await prisma.contentPage.findMany({
-    orderBy: { updatedAt: "desc" },
-  });
+  const now = new Date();
+
+  const [
+    pages,
+    announcementCount,
+    activeAnnouncementCount,
+    visibleAnnouncementCount,
+    scheduledAnnouncementCount,
+    recentAnnouncements,
+  ] = await Promise.all([
+    prisma.contentPage.findMany({
+      orderBy: { updatedAt: "desc" },
+    }),
+
+    prisma.announcement.count(),
+
+    prisma.announcement.count({
+      where: { isActive: true },
+    }),
+
+    prisma.announcement.count({
+      where: { isVisible: true },
+    }),
+
+    prisma.announcement.count({
+      where: {
+        isActive: true,
+        startsAt: { gt: now },
+      },
+    }),
+
+    prisma.announcement.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 5,
+      include: {
+        product: {
+          select: { name: true },
+        },
+      },
+    }),
+  ]);
 
   const publishedCount = pages.filter(
     (page) => page.status === "published"
   ).length;
+
   const draftCount = pages.filter(
     (page) => page.status === "draft"
   ).length;
+
   const archivedCount = pages.filter(
     (page) => page.status === "archived"
   ).length;
@@ -244,22 +314,38 @@ export default async function ContentManagement({
     <AdminShell
       activeGroup="information"
       title="Content Management"
-      description="Create, edit, publish and organize website content pages."
+      description="Manage website pages, SEO content and announcements."
     >
       <main className="cm-page">
         <section className="cm-hero">
-          <span className="cm-eyebrow">WEBSITE CONTENT WORKSPACE</span>
+          <span className="cm-eyebrow">
+            DIMENSION NEXUS / WEBSITE CONTENT
+          </span>
+
           <h2>Content Management</h2>
+
           <p>
-            Website-এর Information Page, Legal Page, Custom Content
-            এবং SEO Information এক জায়গা থেকে পরিচালনা করুন।
+            Website Information Pages, Legal Content, SEO Information
+            এবং Platform Announcements পরিচালনা করুন।
           </p>
 
           <div className="cm-stats">
-            <div><strong>{pages.length}</strong><span>Total Pages</span></div>
-            <div><strong>{publishedCount}</strong><span>Published</span></div>
-            <div><strong>{draftCount}</strong><span>Drafts</span></div>
-            <div><strong>{archivedCount}</strong><span>Archived</span></div>
+            <div>
+              <strong>{pages.length}</strong>
+              <span>Total Pages</span>
+            </div>
+            <div>
+              <strong>{publishedCount}</strong>
+              <span>Published</span>
+            </div>
+            <div>
+              <strong>{draftCount}</strong>
+              <span>Drafts</span>
+            </div>
+            <div>
+              <strong>{archivedCount}</strong>
+              <span>Archived</span>
+            </div>
           </div>
         </section>
 
@@ -275,19 +361,133 @@ export default async function ContentManagement({
           </div>
         )}
 
+        <section className="cm-panel cm-announcement-panel">
+          <div className="cm-section-heading">
+            <div>
+              <span className="cm-eyebrow">
+                PLATFORM COMMUNICATION
+              </span>
+              <h2>Announcement Management</h2>
+              <p>
+                Global এবং Product-specific Announcement-এর অবস্থা
+                এখানে দেখুন। বিস্তারিত পরিচালনার জন্য বিদ্যমান
+                Announcement Center ব্যবহার করুন।
+              </p>
+            </div>
+
+            <span className="cm-section-number">ANN</span>
+          </div>
+
+          <div className="cm-announcement-stats">
+            <div>
+              <strong>{announcementCount}</strong>
+              <span>Total</span>
+            </div>
+            <div>
+              <strong>{activeAnnouncementCount}</strong>
+              <span>Active</span>
+            </div>
+            <div>
+              <strong>{visibleAnnouncementCount}</strong>
+              <span>Visible</span>
+            </div>
+            <div>
+              <strong>{scheduledAnnouncementCount}</strong>
+              <span>Scheduled</span>
+            </div>
+          </div>
+
+          {recentAnnouncements.length > 0 ? (
+            <div className="cm-announcement-list">
+              {recentAnnouncements.map((item) => {
+                const expired = Boolean(
+                  item.endsAt && item.endsAt < now
+                );
+
+                const scheduled = Boolean(
+                  item.startsAt && item.startsAt > now
+                );
+
+                const state = expired
+                  ? "EXPIRED"
+                  : scheduled
+                    ? "SCHEDULED"
+                    : item.isActive
+                      ? "ACTIVE"
+                      : "INACTIVE";
+
+                return (
+                  <article
+                    className="cm-announcement-item"
+                    key={item.id}
+                  >
+                    <div className="cm-announcement-main">
+                      <strong>{item.title}</strong>
+                      <p>{item.description}</p>
+                      <span>
+                        {item.isGlobal
+                          ? "Global Announcement"
+                          : `Product: ${item.product?.name || "Not assigned"}`}
+                      </span>
+                    </div>
+
+                    <div className="cm-announcement-meta">
+                      <span className={`cm-ann-status ${state.toLowerCase()}`}>
+                        {state}
+                      </span>
+
+                      <small>
+                        {dateTimeLabel(item.startsAt || item.createdAt)}
+                      </small>
+
+                      <small>
+                        {item.isVisible ? "Visible" : "Hidden"}
+                      </small>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="cm-empty compact">
+              <strong>No Announcements Yet</strong>
+              <p>
+                নতুন Announcement তৈরি করলে সেগুলো এখানে দেখা যাবে।
+              </p>
+            </div>
+          )}
+
+          <Link
+            href={ANNOUNCEMENT_PATH}
+            className="cm-announcement-link"
+          >
+            Open Announcement Center <span>→</span>
+          </Link>
+        </section>
+
         <section className="cm-panel">
           <div className="cm-section-heading">
             <div>
               <span className="cm-eyebrow">CREATE NEW CONTENT</span>
               <h2>Create Website Page</h2>
+              <p>
+                About, Contact, Privacy Policy, Terms এবং অন্যান্য
+                Website Content Page তৈরি করুন।
+              </p>
             </div>
+
             <span className="cm-section-number">01</span>
           </div>
 
           <form action={createPage} className="cm-form">
             <label>
               Page Title
-              <input name="title" required maxLength={180} placeholder="Example: About Us" />
+              <input
+                name="title"
+                required
+                maxLength={180}
+                placeholder="Example: About Us"
+              />
             </label>
 
             <label>
@@ -299,12 +499,19 @@ export default async function ContentManagement({
                 pattern="[a-z0-9]+(-[a-z0-9]+)*"
                 placeholder="about-us"
               />
-              <small>শুধু ছোট হাতের English Letter, Number এবং Hyphen ব্যবহার করুন।</small>
+              <small>
+                শুধু ছোট হাতের English Letter, Number এবং Hyphen ব্যবহার করুন।
+              </small>
             </label>
 
             <label>
               Short Description
-              <textarea name="excerpt" rows={3} maxLength={2000} placeholder="Write a short introduction..." />
+              <textarea
+                name="excerpt"
+                rows={3}
+                maxLength={2000}
+                placeholder="Write a short introduction..."
+              />
             </label>
 
             <label>
@@ -317,8 +524,8 @@ export default async function ContentManagement({
                 placeholder="Write your website page content here..."
               />
               <small>
-                এখানে Plain Text Content সংরক্ষিত হবে। এটি নিজে থেকে HTML
-                বা JavaScript হিসেবে চালানো হবে না।
+                Content Plain Text হিসেবে সংরক্ষিত হবে। HTML বা
+                JavaScript হিসেবে চালানো হবে না।
               </small>
             </label>
 
@@ -326,29 +533,48 @@ export default async function ContentManagement({
 
             <div className="cm-section-heading">
               <div>
-                <span className="cm-eyebrow">SEARCH ENGINE OPTIMIZATION</span>
+                <span className="cm-eyebrow">
+                  SEARCH ENGINE OPTIMIZATION
+                </span>
                 <h3>SEO Information</h3>
               </div>
             </div>
 
             <label>
               SEO Title
-              <input name="seoTitle" maxLength={180} placeholder="Search engine title" />
+              <input
+                name="seoTitle"
+                maxLength={180}
+                placeholder="Search engine title"
+              />
             </label>
 
             <label>
               SEO Description
-              <textarea name="seoDescription" rows={3} maxLength={1000} placeholder="Describe this page..." />
+              <textarea
+                name="seoDescription"
+                rows={3}
+                maxLength={1000}
+                placeholder="Describe this page..."
+              />
             </label>
 
             <label>
               SEO Keywords
-              <input name="seoKeywords" maxLength={1000} placeholder="website, information, dimension nexus" />
+              <input
+                name="seoKeywords"
+                maxLength={1000}
+                placeholder="website, information, dimension nexus"
+              />
             </label>
 
             <label>
               Canonical URL
-              <input name="canonicalUrl" type="url" placeholder="https://example.com/about-us" />
+              <input
+                name="canonicalUrl"
+                type="url"
+                placeholder="https://example.com/about-us"
+              />
             </label>
 
             <div className="cm-divider" />
@@ -373,8 +599,11 @@ export default async function ContentManagement({
             <div>
               <span className="cm-eyebrow">CONTENT LIBRARY</span>
               <h2>Existing Website Pages</h2>
-              <p className="cm-muted">প্রতিটি পেজ আলাদাভাবে সম্পাদনা ও পরিচালনা করুন।</p>
+              <p>
+                প্রতিটি পেজ আলাদাভাবে সম্পাদনা ও পরিচালনা করুন।
+              </p>
             </div>
+
             <span className="cm-count">{pages.length} Pages</span>
           </div>
 
@@ -382,7 +611,9 @@ export default async function ContentManagement({
             <div className="cm-empty">
               <div className="cm-empty-icon">▤</div>
               <h3>No Content Pages Yet</h3>
-              <p>প্রথম Website Content Page তৈরি করলে সেটি এখানে দেখা যাবে।</p>
+              <p>
+                প্রথম Website Content Page তৈরি করলে সেটি এখানে দেখা যাবে।
+              </p>
             </div>
           ) : (
             <div className="cm-list">
@@ -393,6 +624,7 @@ export default async function ContentManagement({
                       <span className={`cm-status ${page.status}`}>
                         {statusLabel(page.status)}
                       </span>
+
                       <h3>{page.title}</h3>
                       <span className="cm-slug">/{page.slug}</span>
                     </div>
@@ -410,9 +642,7 @@ export default async function ContentManagement({
                   <div className="cm-card-meta">
                     <span>Created: {toDate(page.createdAt)}</span>
                     <span>
-                      {page.publishedAt
-                        ? `Published: ${toDate(page.publishedAt)}`
-                        : "Not published"}
+                      Published: {toDate(page.publishedAt)}
                     </span>
                   </div>
 
@@ -420,11 +650,20 @@ export default async function ContentManagement({
                     <summary>Edit Content Page</summary>
 
                     <form action={updatePage} className="cm-form cm-edit-form">
-                      <input type="hidden" name="id" value={page.id} />
+                      <input
+                        type="hidden"
+                        name="id"
+                        value={page.id}
+                      />
 
                       <label>
                         Page Title
-                        <input name="title" required maxLength={180} defaultValue={page.title} />
+                        <input
+                          name="title"
+                          required
+                          maxLength={180}
+                          defaultValue={page.title}
+                        />
                       </label>
 
                       <label>
@@ -440,12 +679,23 @@ export default async function ContentManagement({
 
                       <label>
                         Short Description
-                        <textarea name="excerpt" rows={3} maxLength={2000} defaultValue={page.excerpt || ""} />
+                        <textarea
+                          name="excerpt"
+                          rows={3}
+                          maxLength={2000}
+                          defaultValue={page.excerpt || ""}
+                        />
                       </label>
 
                       <label>
                         Page Content
-                        <textarea name="content" rows={10} required maxLength={100000} defaultValue={page.content} />
+                        <textarea
+                          name="content"
+                          rows={10}
+                          required
+                          maxLength={100000}
+                          defaultValue={page.content}
+                        />
                       </label>
 
                       <div className="cm-divider" />
@@ -453,22 +703,39 @@ export default async function ContentManagement({
 
                       <label>
                         SEO Title
-                        <input name="seoTitle" maxLength={180} defaultValue={page.seoTitle || ""} />
+                        <input
+                          name="seoTitle"
+                          maxLength={180}
+                          defaultValue={page.seoTitle || ""}
+                        />
                       </label>
 
                       <label>
                         SEO Description
-                        <textarea name="seoDescription" rows={3} maxLength={1000} defaultValue={page.seoDescription || ""} />
+                        <textarea
+                          name="seoDescription"
+                          rows={3}
+                          maxLength={1000}
+                          defaultValue={page.seoDescription || ""}
+                        />
                       </label>
 
                       <label>
                         SEO Keywords
-                        <input name="seoKeywords" maxLength={1000} defaultValue={page.seoKeywords || ""} />
+                        <input
+                          name="seoKeywords"
+                          maxLength={1000}
+                          defaultValue={page.seoKeywords || ""}
+                        />
                       </label>
 
                       <label>
                         Canonical URL
-                        <input name="canonicalUrl" type="url" defaultValue={page.canonicalUrl || ""} />
+                        <input
+                          name="canonicalUrl"
+                          type="url"
+                          defaultValue={page.canonicalUrl || ""}
+                        />
                       </label>
 
                       <label>
@@ -488,9 +755,19 @@ export default async function ContentManagement({
 
                   <details className="cm-delete">
                     <summary>Delete Content Page</summary>
-                    <p>এই পেজটি স্থায়ীভাবে মুছে যাবে। এই কাজ ফিরিয়ে আনা যাবে না।</p>
+
+                    <p>
+                      এই পেজটি স্থায়ীভাবে মুছে যাবে।
+                      এই কাজ ফিরিয়ে আনা যাবে না।
+                    </p>
+
                     <form action={deletePage}>
-                      <input type="hidden" name="id" value={page.id} />
+                      <input
+                        type="hidden"
+                        name="id"
+                        value={page.id}
+                      />
+
                       <button className="cm-danger-button" type="submit">
                         Confirm Delete
                       </button>
@@ -503,72 +780,523 @@ export default async function ContentManagement({
         </section>
 
         <p className="cm-footnote">
-          Content Database-এ সংরক্ষিত হচ্ছে। Public Website-এ পেজ দেখানোর
-          জন্য সংশ্লিষ্ট Public Page Rendering Integration প্রয়োজন।
+          Content Database-এ সংরক্ষিত হচ্ছে। Public Website-এ
+          Content Page দেখানোর জন্য সংশ্লিষ্ট Public Page Rendering
+          Integration প্রয়োজন।
         </p>
       </main>
 
       <style>{`
-        .cm-page{max-width:1000px;margin:0 auto;padding-bottom:25px;color:#eaf4ff}
-        .cm-hero,.cm-panel{padding:21px;margin-bottom:18px;border:1px solid #243951;border-radius:17px;background:#0d1c30}
-        .cm-hero{background:linear-gradient(125deg,#102943,#0b182b)}
-        .cm-eyebrow{color:#22d3ee;font-size:10px;font-weight:800;letter-spacing:1.4px}
-        .cm-hero h2,.cm-panel h2{margin:9px 0 12px;font-size:20px}
-        .cm-hero p,.cm-muted{color:#91a8c2;font-size:12px;line-height:1.7}
-        .cm-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:20px}
-        .cm-stats div{display:grid;gap:5px;padding:13px;border:1px solid #29445d;border-radius:12px;background:#09182a}
-        .cm-stats strong{color:#70e4e1;font-size:22px}
-        .cm-stats span{color:#91a8c2;font-size:10px}
-        .cm-section-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:17px}
-        .cm-section-heading h2{margin-bottom:5px}
-        .cm-section-heading h3{margin:8px 0;font-size:17px}
-        .cm-section-number,.cm-count{padding:7px 11px;border:1px solid #28516a;border-radius:10px;background:#102b40;color:#8be7f4;font-size:10px;font-weight:800}
-        .cm-form{display:grid;gap:15px}
-        .cm-form label{display:grid;gap:8px;color:#c2d1e1;font-size:12px;font-weight:700}
-        .cm-form input,.cm-form textarea,.cm-form select{width:100%;box-sizing:border-box;padding:13px;border:1px solid #304761;border-radius:10px;outline:none;background:#081629;color:#edf5ff;font:inherit;font-size:13px}
-        .cm-form input:focus,.cm-form textarea:focus,.cm-form select:focus{border-color:#22d3ee}
-        .cm-form textarea{resize:vertical;line-height:1.7}
-        .cm-form small{color:#7f9ab5;font-size:10px;line-height:1.6;font-weight:400}
-        .cm-divider{height:1px;margin:7px 0;background:#263d54}
-        .cm-primary-button{min-height:47px;padding:12px 17px;border:0;border-radius:11px;background:linear-gradient(110deg,#70e8dc,#75a8ff);color:#061526;font-size:12px;font-weight:900;cursor:pointer}
-        .cm-primary-button:hover{filter:brightness(1.07)}
-        .cm-message{padding:13px 15px;margin-bottom:16px;border-radius:10px;font-size:12px;line-height:1.6}
-        .cm-error{color:#ffb3bd;background:#4b1e2a;border:1px solid #8c4554}
-        .cm-success{color:#8af0c9;background:#10372f;border:1px solid #286b5b}
-        .cm-empty{padding:40px 15px;text-align:center;border:1px dashed #34516b;border-radius:13px;background:#09182a}
-        .cm-empty-icon{display:grid;place-items:center;width:48px;height:48px;margin:0 auto 12px;border-radius:14px;background:#123448;color:#69e3e2;font-size:23px}
-        .cm-empty h3{margin:0 0 8px;font-size:15px}
-        .cm-empty p{color:#91a8c2;font-size:11px;line-height:1.6}
-        .cm-list{display:grid;gap:14px}
-        .cm-card{min-width:0;padding:17px;border:1px solid #29445d;border-radius:14px;background:#09182a}
-        .cm-card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
-        .cm-card-title{min-width:0}
-        .cm-card-title h3{margin:10px 0 6px;font-size:16px;overflow-wrap:anywhere}
-        .cm-status{display:inline-block;padding:5px 9px;border-radius:20px;font-size:9px;font-weight:800}
-        .cm-status.published{color:#8af0c9;background:#10372f}
-        .cm-status.draft{color:#f8d78a;background:#40351c}
-        .cm-status.archived{color:#bdc9d8;background:#263447}
-        .cm-slug{color:#71cbd5;font-size:11px;overflow-wrap:anywhere}
-        .cm-updated{display:grid;flex-shrink:0;gap:5px;text-align:right}
-        .cm-updated small,.cm-card-meta{color:#829bb5;font-size:10px}
-        .cm-updated strong{color:#d6e6f5;font-size:10px}
-        .cm-excerpt{margin:14px 0;color:#a8bdd3;font-size:12px;line-height:1.7;overflow-wrap:anywhere}
-        .cm-card-meta{display:flex;flex-wrap:wrap;gap:8px 17px;padding-top:12px;border-top:1px solid #20364c}
-        .cm-edit,.cm-delete{margin-top:14px;border:1px solid #29445d;border-radius:10px;overflow:hidden}
-        .cm-edit summary,.cm-delete summary{padding:13px;color:#83e0e2;background:#10243a;font-size:11px;font-weight:800;cursor:pointer}
-        .cm-edit[open] summary,.cm-delete[open] summary{border-bottom:1px solid #29445d}
-        .cm-edit-form{padding:15px}
-        .cm-delete{border-color:#68404b}
-        .cm-delete summary{color:#ff9ba9;background:#291d2b}
-        .cm-delete p{padding:0 13px;color:#d4a8b1;font-size:11px;line-height:1.6}
-        .cm-danger-button{min-height:40px;margin:0 13px 13px;padding:9px 14px;border:1px solid #a34b5e;border-radius:9px;background:#552331;color:#ffd9df;font-size:11px;font-weight:800;cursor:pointer}
-        .cm-footnote{padding:12px 14px;border:1px solid #263d54;border-radius:10px;color:#829bb5;background:#09182a;font-size:10px;line-height:1.7}
-        @media(max-width:600px){
-          .cm-hero,.cm-panel{padding:16px}
-          .cm-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
-          .cm-card{padding:13px}
-          .cm-card-top{flex-direction:column}
-          .cm-updated{text-align:left}
+        .cm-page {
+          --cm-text: var(--text);
+          --cm-muted: var(--muted);
+          --cm-panel: var(--panel);
+          --cm-bg: var(--bg-soft);
+          --cm-line: var(--line);
+          --cm-cyan: var(--cyan);
+          width: 100%;
+          max-width: 1000px;
+          margin: 0 auto;
+          padding-bottom: 25px;
+          color: var(--cm-text);
+        }
+
+        .cm-hero,
+        .cm-panel {
+          padding: 21px;
+          margin-bottom: 18px;
+          border: 1px solid var(--cm-line);
+          border-radius: 17px;
+          background: var(--cm-panel);
+        }
+
+        .cm-hero {
+          background:
+            radial-gradient(ellipse at 90% 5%, var(--aurora-one), transparent 38%),
+            linear-gradient(125deg, var(--cm-panel), var(--cm-bg));
+        }
+
+        .cm-eyebrow {
+          color: var(--cm-cyan);
+          font-size: 10px;
+          font-weight: 800;
+          letter-spacing: 1.4px;
+        }
+
+        .cm-hero h2,
+        .cm-panel h2 {
+          margin: 9px 0 12px;
+          font-size: 20px;
+        }
+
+        .cm-hero p,
+        .cm-muted,
+        .cm-section-heading p {
+          color: var(--cm-muted);
+          font-size: 12px;
+          line-height: 1.7;
+        }
+
+        .cm-stats,
+        .cm-announcement-stats {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 10px;
+          margin-top: 20px;
+        }
+
+        .cm-stats div,
+        .cm-announcement-stats div {
+          display: grid;
+          gap: 5px;
+          padding: 13px;
+          border: 1px solid var(--cm-line);
+          border-radius: 12px;
+          background: var(--cm-bg);
+        }
+
+        .cm-stats strong,
+        .cm-announcement-stats strong {
+          color: var(--cm-cyan);
+          font-size: 22px;
+        }
+
+        .cm-stats span,
+        .cm-announcement-stats span {
+          color: var(--cm-muted);
+          font-size: 10px;
+        }
+
+        .cm-section-heading {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 12px;
+          margin-bottom: 17px;
+        }
+
+        .cm-section-heading h2 {
+          margin-bottom: 5px;
+        }
+
+        .cm-section-heading h3 {
+          margin: 8px 0;
+          font-size: 17px;
+        }
+
+        .cm-section-number,
+        .cm-count {
+          padding: 7px 11px;
+          border: 1px solid var(--cm-line);
+          border-radius: 10px;
+          color: var(--cm-cyan);
+          font-size: 10px;
+          font-weight: 800;
+          white-space: nowrap;
+        }
+
+        .cm-form {
+          display: grid;
+          gap: 15px;
+        }
+
+        .cm-form label {
+          display: grid;
+          gap: 8px;
+          color: var(--cm-text);
+          font-size: 12px;
+          font-weight: 700;
+        }
+
+        .cm-form input,
+        .cm-form textarea,
+        .cm-form select {
+          width: 100%;
+          box-sizing: border-box;
+          padding: 13px;
+          border: 1px solid var(--cm-line);
+          border-radius: 10px;
+          outline: none;
+          background: var(--cm-bg);
+          color: var(--cm-text);
+          font: inherit;
+          font-size: 13px;
+        }
+
+        .cm-form input:focus,
+        .cm-form textarea:focus,
+        .cm-form select:focus {
+          border-color: var(--cm-cyan);
+          box-shadow: 0 0 0 2px rgba(56,223,245,.10);
+        }
+
+        .cm-form textarea {
+          resize: vertical;
+          line-height: 1.7;
+        }
+
+        .cm-form small {
+          color: var(--cm-muted);
+          font-size: 10px;
+          line-height: 1.6;
+          font-weight: 400;
+        }
+
+        .cm-divider {
+          height: 1px;
+          margin: 7px 0;
+          background: var(--cm-line);
+        }
+
+        .cm-primary-button {
+          min-height: 47px;
+          padding: 12px 17px;
+          border: 0;
+          border-radius: 11px;
+          background: var(--gradient);
+          color: #04131b;
+          font-size: 12px;
+          font-weight: 900;
+          cursor: pointer;
+        }
+
+        .cm-primary-button:hover {
+          filter: brightness(1.07);
+        }
+
+        .cm-message {
+          padding: 13px 15px;
+          margin-bottom: 16px;
+          border-radius: 10px;
+          font-size: 12px;
+          line-height: 1.6;
+        }
+
+        .cm-error {
+          color: #ffb3bd;
+          background: rgba(150,35,55,.14);
+          border: 1px solid rgba(220,90,110,.35);
+        }
+
+        .cm-success {
+          color: #4ce3a0;
+          background: rgba(30,150,105,.12);
+          border: 1px solid rgba(76,227,160,.3);
+        }
+
+        .cm-empty {
+          padding: 40px 15px;
+          text-align: center;
+          border: 1px dashed var(--cm-line);
+          border-radius: 13px;
+          background: var(--cm-bg);
+        }
+
+        .cm-empty.compact {
+          padding: 22px 15px;
+        }
+
+        .cm-empty-icon {
+          display: grid;
+          place-items: center;
+          width: 48px;
+          height: 48px;
+          margin: 0 auto 12px;
+          border-radius: 14px;
+          background: var(--cm-panel);
+          color: var(--cm-cyan);
+          font-size: 23px;
+        }
+
+        .cm-empty h3 {
+          margin: 0 0 8px;
+          font-size: 15px;
+        }
+
+        .cm-empty p {
+          color: var(--cm-muted);
+          font-size: 11px;
+          line-height: 1.6;
+        }
+
+        .cm-announcement-list,
+        .cm-list {
+          display: grid;
+          gap: 14px;
+          margin-top: 15px;
+        }
+
+        .cm-announcement-item {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          gap: 15px;
+          padding: 14px;
+          border: 1px solid var(--cm-line);
+          border-radius: 12px;
+          background: var(--cm-bg);
+        }
+
+        .cm-announcement-main {
+          min-width: 0;
+        }
+
+        .cm-announcement-main strong {
+          font-size: 12px;
+          overflow-wrap: anywhere;
+        }
+
+        .cm-announcement-main p {
+          margin: 7px 0;
+          color: var(--cm-muted);
+          font-size: 11px;
+          line-height: 1.6;
+          overflow-wrap: anywhere;
+        }
+
+        .cm-announcement-main > span {
+          color: var(--cm-cyan);
+          font-size: 9px;
+        }
+
+        .cm-announcement-meta {
+          display: grid;
+          flex-shrink: 0;
+          justify-items: end;
+          gap: 6px;
+        }
+
+        .cm-announcement-meta small {
+          color: var(--cm-muted);
+          font-size: 9px;
+        }
+
+        .cm-ann-status {
+          padding: 5px 8px;
+          border-radius: 7px;
+          font-size: 8px;
+          font-weight: 850;
+        }
+
+        .cm-ann-status.active {
+          color: #4ce3a0;
+          background: rgba(30,150,105,.15);
+        }
+
+        .cm-ann-status.inactive,
+        .cm-ann-status.expired {
+          color: #e6a1a8;
+          background: rgba(150,35,55,.14);
+        }
+
+        .cm-ann-status.scheduled {
+          color: #e9ca7c;
+          background: rgba(180,140,40,.13);
+        }
+
+        .cm-announcement-link {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 10px;
+          min-height: 46px;
+          margin-top: 15px;
+          padding: 0 15px;
+          border: 1px solid var(--cm-line);
+          border-radius: 10px;
+          color: var(--cm-cyan);
+          background: var(--cm-bg);
+          font-size: 11px;
+          font-weight: 800;
+        }
+
+        .cm-announcement-link:hover {
+          border-color: var(--cm-cyan);
+        }
+
+        .cm-announcement-link span {
+          font-size: 18px;
+        }
+
+        .cm-card {
+          min-width: 0;
+          padding: 17px;
+          border: 1px solid var(--cm-line);
+          border-radius: 14px;
+          background: var(--cm-bg);
+        }
+
+        .cm-card-top {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          gap: 12px;
+        }
+
+        .cm-card-title {
+          min-width: 0;
+        }
+
+        .cm-card-title h3 {
+          margin: 10px 0 6px;
+          font-size: 16px;
+          overflow-wrap: anywhere;
+        }
+
+        .cm-status {
+          display: inline-block;
+          padding: 5px 9px;
+          border-radius: 20px;
+          font-size: 9px;
+          font-weight: 800;
+        }
+
+        .cm-status.published {
+          color: #4ce3a0;
+          background: rgba(30,150,105,.15);
+        }
+
+        .cm-status.draft {
+          color: #e9ca7c;
+          background: rgba(180,140,40,.13);
+        }
+
+        .cm-status.archived {
+          color: var(--cm-muted);
+          background: var(--cm-panel);
+        }
+
+        .cm-slug {
+          color: var(--cm-cyan);
+          font-size: 11px;
+          overflow-wrap: anywhere;
+        }
+
+        .cm-updated {
+          display: grid;
+          flex-shrink: 0;
+          gap: 5px;
+          text-align: right;
+        }
+
+        .cm-updated small,
+        .cm-card-meta {
+          color: var(--cm-muted);
+          font-size: 10px;
+        }
+
+        .cm-updated strong {
+          font-size: 10px;
+        }
+
+        .cm-excerpt {
+          margin: 14px 0;
+          color: var(--cm-muted);
+          font-size: 12px;
+          line-height: 1.7;
+          overflow-wrap: anywhere;
+        }
+
+        .cm-card-meta {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 8px 17px;
+          padding-top: 12px;
+          border-top: 1px solid var(--cm-line);
+        }
+
+        .cm-edit,
+        .cm-delete {
+          margin-top: 14px;
+          border: 1px solid var(--cm-line);
+          border-radius: 10px;
+          overflow: hidden;
+        }
+
+        .cm-edit summary,
+        .cm-delete summary {
+          padding: 13px;
+          color: var(--cm-cyan);
+          background: var(--cm-panel);
+          font-size: 11px;
+          font-weight: 800;
+          cursor: pointer;
+        }
+
+        .cm-edit[open] summary,
+        .cm-delete[open] summary {
+          border-bottom: 1px solid var(--cm-line);
+        }
+
+        .cm-edit-form {
+          padding: 15px;
+        }
+
+        .cm-delete {
+          border-color: rgba(220,90,110,.35);
+        }
+
+        .cm-delete summary {
+          color: #e6a1a8;
+        }
+
+        .cm-delete p {
+          padding: 0 13px;
+          color: var(--cm-muted);
+          font-size: 11px;
+          line-height: 1.6;
+        }
+
+        .cm-danger-button {
+          min-height: 40px;
+          margin: 0 13px 13px;
+          padding: 9px 14px;
+          border: 1px solid rgba(220,90,110,.5);
+          border-radius: 9px;
+          background: rgba(150,35,55,.15);
+          color: #e6a1a8;
+          font-size: 11px;
+          font-weight: 800;
+          cursor: pointer;
+        }
+
+        .cm-footnote {
+          padding: 12px 14px;
+          border: 1px solid var(--cm-line);
+          border-radius: 10px;
+          color: var(--cm-muted);
+          background: var(--cm-panel);
+          font-size: 10px;
+          line-height: 1.7;
+        }
+
+        @media (max-width: 600px) {
+          .cm-hero,
+          .cm-panel {
+            padding: 16px;
+          }
+
+          .cm-stats,
+          .cm-announcement-stats {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+
+          .cm-card {
+            padding: 13px;
+          }
+
+          .cm-card-top,
+          .cm-announcement-item {
+            flex-direction: column;
+          }
+
+          .cm-updated {
+            text-align: left;
+          }
+
+          .cm-announcement-meta {
+            justify-items: start;
+          }
         }
       `}</style>
     </AdminShell>
