@@ -973,16 +973,27 @@ export default function ProductManager({
         }
 
         const uploadUrl = new URL(signData.signedUrl);
-        uploadUrl.searchParams.set("token", signData.token);
 
-        const uploadResponse = await fetch(uploadUrl.toString(), {
-          method: "PUT",
-          headers: {
-            "Content-Type": file.type,
-          },
-          body: file,
-        });
+const isR2 = signData.storageProvider === "r2";
 
+// R2 Presigned URL-এর query পরিবর্তন করলে Signature Invalid হতে পারে।
+if (!isR2 && signData.token) {
+  uploadUrl.searchParams.set("token", signData.token);
+}
+
+const uploadHeaders: Record<string, string> =
+  signData.uploadHeaders &&
+  typeof signData.uploadHeaders === "object"
+    ? signData.uploadHeaders
+    : {
+        "Content-Type": file.type,
+      };
+
+const uploadResponse = await fetch(uploadUrl.toString(), {
+  method: "PUT",
+  headers: uploadHeaders,
+  body: file,
+});
         if (!uploadResponse.ok) {
           throw new Error(
             `${file.name}: Storage-এ Upload ব্যর্থ হয়েছে।`
