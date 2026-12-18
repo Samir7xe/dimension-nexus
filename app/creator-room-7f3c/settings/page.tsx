@@ -1,574 +1,511 @@
 
-import { redirect } from "next/navigation";
 import Link from "next/link";
-import { getAdminSession } from "@/lib/admin-auth";
-import { AdminShell } from "@/app/creator-room-7f3c/admin-shell";
+import { AdminShell } from "../admin-shell";
 
-export const dynamic = "force-dynamic";
-
-const settingsModules = [
+const settingsGroups = [
   {
-    number: "01",
-    title: "Security Center",
-    description: "Manage admin security, session protection and security events.",
-    category: "SECURITY",
-    icon: "⌑",
-    href: "/creator-room-7f3c/settings/security",
+    title: "WEBSITE",
+    description: "প্ল্যাটফর্মের সাধারণ তথ্য ও মূল কনফিগারেশন।",
+    items: [
+      {
+        title: "Website Settings",
+        description: "Platform name, support email, timezone ও maintenance notice পরিচালনা করুন।",
+        href: "/creator-room-7f3c/settings/global",
+        icon: "◎",
+        label: "GENERAL",
+      },
+    ],
   },
   {
-    number: "02",
-    title: "Website Appearance",
-    description: "Manage website identity, logo, favicon and brand colors.",
-    category: "DESIGN & THEME",
-    icon: "◈",
-    href: "/creator-room-7f3c/information/appearance",
+    title: "APPEARANCE & EXPERIENCE",
+    description: "ওয়েবসাইটের চেহারা এবং ব্যবহারকারীর অভিজ্ঞতা নিয়ন্ত্রণ করুন।",
+    items: [
+      {
+        title: "Appearance & Theme",
+        description: "Website appearance এবং উপলব্ধ theme settings পরিচালনা করুন।",
+        href: "/creator-room-7f3c/information/appearance",
+        icon: "◐",
+        label: "DESIGN",
+      },
+      {
+        title: "Language & Regional",
+        description: "Default language এবং regional preferences পরিচালনা করুন।",
+        href: "/creator-room-7f3c/settings/global",
+        icon: "文",
+        label: "LANGUAGE",
+      },
+      {
+        title: "Navigation",
+        description: "Website navigation menu এবং navigation links পরিচালনা করুন।",
+        href: "/creator-room-7f3c/information/navigation",
+        icon: "☷",
+        label: "MENU",
+      },
+    ],
   },
   {
-    number: "03",
-    title: "Navigation Management",
-    description: "Organize website menus, navigation links and ordering.",
-    category: "WEBSITE NAVIGATION",
-    icon: "☷",
-    href: "/creator-room-7f3c/information/navigation",
+    title: "DISCOVERY & SECURITY",
+    description: "সার্চ ইঞ্জিন এবং Admin নিরাপত্তা সংক্রান্ত সেটিংস।",
+    items: [
+      {
+        title: "SEO Settings",
+        description: "Search appearance এবং website SEO configuration পরিচালনা করুন।",
+        href: "/creator-room-7f3c/settings/seo",
+        icon: "⌕",
+        label: "SEO",
+      },
+      {
+        title: "Security",
+        description: "Admin security এবং account protection settings দেখুন।",
+        href: "/creator-room-7f3c/settings/security",
+        icon: "◇",
+        label: "PROTECTION",
+      },
+    ],
   },
   {
-    number: "04",
-    title: "Global & Language Settings",
-    description: "Configure default language, timezone and platform preferences.",
-    category: "CONFIGURATION",
-    icon: "⚙",
-    href: "/creator-room-7f3c/settings/global",
-  },
-  {
-    number: "05",
-    title: "SEO Management",
-    description: "Configure search engine information and page visibility.",
-    category: "SEARCH OPTIMIZATION",
-    icon: "⌕",
-    href: "/creator-room-7f3c/settings/seo",
-  },
-  {
-    number: "06",
-    title: "Analytics & Statistics",
-    description: "Review recorded website traffic, downloads and activity.",
-    category: "ANALYTICS",
-    icon: "▥",
-    href: "/creator-room-7f3c/settings/analytics",
-  },
-  {
-    number: "07",
-    title: "Announcements",
-    description: "Configure global announcements and product announcements.",
-    category: "COMMUNICATION",
-    icon: "◉",
-    href: "/creator-room-7f3c/settings/announcements",
-  },
-  {
-    number: "08",
-    title: "Notifications",
-    description: "Manage administration notifications and preferences.",
-    category: "ALERTS",
-    icon: "♧",
-    href: "/creator-room-7f3c/settings/notifications",
-  },
-  {
-    number: "09",
-    title: "Activity Logs",
-    description: "Review administrator actions and audit history.",
-    category: "AUDIT & HISTORY",
-    icon: "▤",
-    href: "/creator-room-7f3c/settings/activity-logs",
-  },
-  {
-    number: "10",
-    title: "Backup & Restore",
-    description: "Review backup records and available recovery options.",
-    category: "DATA PROTECTION",
-    icon: "▣",
-    href: "/creator-room-7f3c/settings/backup",
+    title: "SYSTEM MANAGEMENT",
+    description: "Website-এর operational settings এবং data management।",
+    items: [
+      {
+        title: "Notifications",
+        description: "Admin notifications এবং notification preferences পরিচালনা করুন।",
+        href: "/creator-room-7f3c/settings/notifications",
+        icon: "♧",
+        label: "ALERTS",
+      },
+      {
+        title: "Backup & Restore",
+        description: "উপলব্ধ backup এবং restore management tools ব্যবহার করুন।",
+        href: "/creator-room-7f3c/settings/backup",
+        icon: "⟳",
+        label: "DATA",
+      },
+      {
+        title: "Analytics",
+        description: "Website performance এবং activity statistics দেখুন।",
+        href: "/creator-room-7f3c/settings/analytics",
+        icon: "▥",
+        label: "INSIGHTS",
+      },
+      {
+        title: "Activity Logs",
+        description: "Admin activity এবং system operation history দেখুন।",
+        href: "/creator-room-7f3c/settings/activity-logs",
+        icon: "≡",
+        label: "HISTORY",
+      },
+    ],
   },
 ];
 
-export default async function SettingsPage() {
-  const session = await getAdminSession();
-
-  if (!session) {
-    redirect("/creator-room-7f3c");
-  }
-
+export default function SettingsPage() {
   return (
     <AdminShell
       activeGroup="settings"
       title="Settings"
-      description="Platform configuration, security and administration."
+      description="Manage your website configuration, appearance and system preferences."
     >
-      <main className="settings-page">
-        <section className="settings-hero">
-          <div className="hero-content">
-            <span className="eyebrow">DIMENSION NEXUS / SETTINGS</span>
-
-            <h2>
-              Platform <span>Configuration</span>
-            </h2>
-
+      <main className="settings-home">
+        <section className="settings-intro">
+          <div className="intro-copy">
+            <span className="intro-eyebrow">CONTROL CENTER / SETTINGS</span>
+            <h2>Settings</h2>
             <p>
-              Manage platform security, appearance, language,
-              navigation, analytics and administrative preferences
-              from one centralized settings workspace.
+              Dimension Nexus-এর Website Configuration, Appearance,
+              Security এবং System Preferences একটি জায়গা থেকে পরিচালনা করুন।
             </p>
-
-            <div className="hero-stat">
-              <strong>{String(settingsModules.length).padStart(2, "0")}</strong>
-              <span>SETTINGS MODULES</span>
-            </div>
           </div>
 
-          <div className="hero-art" aria-hidden="true">
-            <div className="art-ring ring-one" />
-            <div className="art-ring ring-two" />
-            <div className="art-core">⚙</div>
-          </div>
-        </section>
-
-        <section className="settings-section">
-          <div className="section-heading">
-            <div>
-              <span className="eyebrow">SYSTEM MANAGEMENT</span>
-              <h2>Settings Modules</h2>
-              <p>Select a section to manage its dedicated settings.</p>
-            </div>
-
-            <div className="module-count">
-              <strong>{String(settingsModules.length).padStart(2, "0")}</strong>
-              <span>MODULES</span>
-            </div>
+          <div className="intro-symbol" aria-hidden="true">
+            <span>⚙</span>
           </div>
 
-          <div className="settings-grid">
-            {settingsModules.map((item) => (
-              <Link
-                key={item.number}
-                href={item.href}
-                className="settings-card"
-              >
-                <div className="card-top">
-                  <div className="settings-icon">{item.icon}</div>
-                  <span className="module-number">{item.number}</span>
-                </div>
-
-                <div className="card-content">
-                  <span className="module-category">{item.category}</span>
-                  <h3>{item.title}</h3>
-                  <p>{item.description}</p>
-                </div>
-
-                <div className="card-bottom">
-                  <span>OPEN SETTINGS</span>
-                  <span className="open-arrow">↗</span>
-                </div>
-              </Link>
-            ))}
+          <div className="intro-bottom">
+            <span>
+              <i />
+              CENTRAL CONFIGURATION
+            </span>
+            <span>{settingsGroups.reduce((total, group) => total + group.items.length, 0)} MODULES</span>
           </div>
         </section>
 
-        <section className="settings-note">
-          <div className="note-icon">i</div>
+        <div className="settings-groups">
+          {settingsGroups.map((group, index) => (
+            <section className="settings-group" key={group.title}>
+              <div className="group-heading">
+                <div className="group-number">
+                  {String(index + 1).padStart(2, "0")}
+                </div>
+                <div>
+                  <h3>{group.title}</h3>
+                  <p>{group.description}</p>
+                </div>
+              </div>
+
+              <div className="settings-grid">
+                {group.items.map((item) => (
+                  <Link
+                    href={item.href}
+                    className="settings-card"
+                    key={item.title}
+                  >
+                    <div className="card-top">
+                      <span className="card-icon" aria-hidden="true">
+                        {item.icon}
+                      </span>
+                      <span className="card-label">{item.label}</span>
+                    </div>
+
+                    <div className="card-copy">
+                      <h4>{item.title}</h4>
+                      <p>{item.description}</p>
+                    </div>
+
+                    <div className="card-footer">
+                      <span>Open settings</span>
+                      <span className="card-arrow" aria-hidden="true">
+                        →
+                      </span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+
+        <section className="settings-footer-note">
+          <span className="note-icon" aria-hidden="true">ⓘ</span>
           <div>
-            <strong>Platform Settings</strong>
+            <strong>Configuration information</strong>
             <p>
-              এই বিভাগে Security, Website Appearance, Navigation,
-              Language এবং System Configuration থাকবে। Products,
-              Media এবং Website Content আলাদাভাবে Information
-              বিভাগে থাকবে।
+              প্রতিটি Settings module তার নিজস্ব বিদ্যমান পেজে পরিচালিত হয়।
+              এখানে কোনো configuration পরিবর্তন করা হয় না।
             </p>
           </div>
         </section>
       </main>
 
       <style>{`
-        .settings-page {
+        .settings-home {
+          --settings-bg: var(--bg, #04131b);
+          --settings-panel: var(--panel, #0a2631);
+          --settings-text: var(--text, #f0fbfa);
+          --settings-muted: var(--muted, #9bb4b9);
+          --settings-line: var(--line, rgba(169,220,220,.14));
+          --settings-cyan: var(--cyan, #38dff5);
+          --settings-gradient: var(--gradient, linear-gradient(110deg,#38dff5,#168fbd,#4ce3a0));
           width: 100%;
           max-width: 1120px;
           margin: 0 auto;
-          color: #edf5ff;
+          padding: 0 0 32px;
+          color: var(--settings-text);
         }
 
-        .settings-hero {
+        .settings-intro {
           position: relative;
+          overflow: hidden;
+          padding: 27px;
+          border: 1px solid var(--settings-line);
+          border-radius: 19px;
+          background:
+            radial-gradient(ellipse at 90% 8%, rgba(56,223,245,.13), transparent 38%),
+            radial-gradient(ellipse at 8% 100%, rgba(255,210,92,.08), transparent 42%),
+            var(--settings-panel);
+        }
+
+        .intro-copy {
+          position: relative;
+          z-index: 1;
+          max-width: 680px;
+          padding-right: 65px;
+        }
+
+        .intro-eyebrow {
+          color: var(--settings-cyan);
+          font-size: 9px;
+          font-weight: 800;
+          letter-spacing: 1.6px;
+        }
+
+        .intro-copy h2 {
+          margin: 12px 0 8px;
+          color: var(--settings-text);
+          font-family: "Space Grotesk", sans-serif;
+          font-size: clamp(25px, 4vw, 34px);
+          letter-spacing: -.8px;
+        }
+
+        .intro-copy p {
+          max-width: 590px;
+          margin: 0;
+          color: var(--settings-muted);
+          font-size: 12px;
+          line-height: 1.85;
+        }
+
+        .intro-symbol {
+          position: absolute;
+          top: 25px;
+          right: 25px;
+          display: grid;
+          place-items: center;
+          width: 57px;
+          height: 57px;
+          border: 1px solid var(--settings-line);
+          border-radius: 16px;
+          background: var(--settings-bg);
+          color: var(--settings-cyan);
+          font-size: 28px;
+        }
+
+        .intro-bottom {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 18px;
-          min-height: 205px;
-          padding: 27px;
-          overflow: hidden;
-          border: 1px solid rgba(60, 202, 211, 0.22);
-          border-radius: 21px;
-          background:
-            radial-gradient(circle at 85% 45%, rgba(34, 190, 199, 0.15), transparent 30%),
-            linear-gradient(125deg, #112c47, #0b192d 75%);
-        }
-
-        .hero-content {
-          position: relative;
-          z-index: 2;
-          max-width: 650px;
-        }
-
-        .eyebrow {
-          color: #65dcd9;
-          font-size: 9px;
-          font-weight: 850;
-          letter-spacing: 1.5px;
-        }
-
-        .hero-content h2 {
-          margin: 12px 0 9px;
-          font-size: clamp(24px, 5vw, 34px);
-          font-weight: 850;
-          letter-spacing: -1px;
-          line-height: 1.2;
-        }
-
-        .hero-content h2 span {
-          color: #69dfd9;
-        }
-
-        .hero-content > p {
-          max-width: 540px;
-          margin: 0;
-          color: #9bb1c8;
-          font-size: 11px;
-          line-height: 1.8;
-        }
-
-        .hero-stat {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-          margin-top: 20px;
-        }
-
-        .hero-stat strong {
-          color: #72e2dc;
-          font-size: 21px;
-          font-weight: 850;
-        }
-
-        .hero-stat span {
-          color: #91a9c1;
+          flex-wrap: wrap;
+          gap: 12px;
+          margin-top: 23px;
+          padding-top: 15px;
+          border-top: 1px solid var(--settings-line);
+          color: var(--settings-muted);
           font-size: 8px;
           font-weight: 800;
-          letter-spacing: 1px;
+          letter-spacing: 1.1px;
         }
 
-        .hero-art {
-          position: relative;
-          display: grid;
-          place-items: center;
-          width: 145px;
-          height: 145px;
-          flex-shrink: 0;
-        }
-
-        .art-ring {
-          position: absolute;
-          border: 1px solid rgba(92, 218, 215, 0.3);
-          border-radius: 50%;
-        }
-
-        .ring-one {
-          width: 140px;
-          height: 140px;
-        }
-
-        .ring-two {
-          width: 105px;
-          height: 105px;
-          border-color: rgba(92, 218, 215, 0.45);
-        }
-
-        .art-core {
-          display: grid;
-          place-items: center;
-          width: 67px;
-          height: 67px;
-          border: 1px solid rgba(101, 222, 218, 0.55);
-          border-radius: 19px;
-          background: linear-gradient(145deg, #16445a, #0b263f);
-          color: #76e6df;
-          font-size: 32px;
-          box-shadow: 0 0 35px rgba(44, 195, 199, 0.17);
-        }
-
-        .settings-section {
-          margin-top: 30px;
-        }
-
-        .section-heading {
+        .intro-bottom span:first-child {
           display: flex;
           align-items: center;
-          justify-content: space-between;
-          gap: 14px;
-          margin-bottom: 17px;
+          gap: 8px;
         }
 
-        .section-heading h2 {
-          margin: 7px 0 5px;
-          color: #f0f6ff;
-          font-size: 20px;
-          font-weight: 850;
+        .intro-bottom i {
+          width: 7px;
+          height: 7px;
+          border-radius: 50%;
+          background: var(--green, #4ce3a0);
+          box-shadow: 0 0 10px var(--green, #4ce3a0);
         }
 
-        .section-heading p {
-          margin: 0;
-          color: #8fa6bf;
-          font-size: 11px;
-        }
-
-        .module-count {
+        .settings-groups {
           display: grid;
-          justify-items: center;
-          gap: 3px;
-          min-width: 56px;
-          padding: 8px 10px;
-          border: 1px solid #29485d;
-          border-radius: 11px;
-          background: #0d2034;
+          gap: 27px;
+          margin-top: 27px;
         }
 
-        .module-count strong {
-          color: #70dfda;
-          font-size: 18px;
+        .settings-group {
+          min-width: 0;
         }
 
-        .module-count span {
-          color: #8fa6bf;
-          font-size: 7px;
+        .group-heading {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          margin-bottom: 13px;
+        }
+
+        .group-number {
+          display: grid;
+          place-items: center;
+          width: 35px;
+          height: 35px;
+          flex-shrink: 0;
+          border: 1px solid var(--settings-line);
+          border-radius: 10px;
+          background: var(--settings-panel);
+          color: var(--settings-cyan);
+          font-size: 10px;
           font-weight: 800;
-          letter-spacing: 1px;
+        }
+
+        .group-heading h3 {
+          margin: 0 0 4px;
+          color: var(--settings-text);
+          font-size: 12px;
+          font-weight: 800;
+          letter-spacing: .8px;
+        }
+
+        .group-heading p {
+          margin: 0;
+          color: var(--settings-muted);
+          font-size: 10px;
+          line-height: 1.6;
         }
 
         .settings-grid {
           display: grid;
-          grid-template-columns: repeat(3, minmax(0, 1fr));
+          grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 12px;
         }
 
         .settings-card {
           display: flex;
-          flex-direction: column;
           min-width: 0;
-          min-height: 185px;
-          padding: 16px;
-          border: 1px solid #263e56;
-          border-radius: 16px;
-          background: linear-gradient(145deg, #102239, #0b192b);
-          color: #edf5ff;
-          text-decoration: none;
-          transition: border-color 0.2s ease, transform 0.2s ease;
+          min-height: 160px;
+          flex-direction: column;
+          padding: 17px;
+          border: 1px solid var(--settings-line);
+          border-radius: 14px;
+          background: var(--surface-card, var(--settings-panel));
+          transition: border-color .2s ease, transform .2s ease, box-shadow .2s ease;
         }
 
         .settings-card:hover {
+          border-color: var(--settings-cyan);
           transform: translateY(-2px);
-          border-color: rgba(91, 218, 215, 0.65);
+          box-shadow: 0 10px 28px rgba(0,0,0,.08);
+        }
+
+        .settings-card:focus-visible {
+          outline: 2px solid var(--settings-cyan);
+          outline-offset: 3px;
         }
 
         .card-top {
           display: flex;
           align-items: center;
           justify-content: space-between;
+          gap: 10px;
         }
 
-        .settings-icon {
+        .card-icon {
           display: grid;
           place-items: center;
-          width: 39px;
-          height: 39px;
-          border: 1px solid rgba(79, 207, 210, 0.2);
-          border-radius: 12px;
-          background: rgba(36, 174, 184, 0.11);
-          color: #70e1dc;
-          font-size: 21px;
+          width: 38px;
+          height: 38px;
+          border: 1px solid var(--settings-line);
+          border-radius: 11px;
+          background: var(--settings-bg);
+          color: var(--settings-cyan);
+          font-size: 19px;
         }
 
-        .module-number {
-          color: #58738d;
-          font-size: 11px;
-          font-weight: 850;
-        }
-
-        .card-content {
-          flex: 1;
-          margin-top: 14px;
-        }
-
-        .module-category {
-          color: #65d9d5;
+        .card-label {
+          color: var(--settings-muted);
           font-size: 8px;
-          font-weight: 850;
-          letter-spacing: 1.1px;
-        }
-
-        .card-content h3 {
-          margin: 7px 0 6px;
-          color: #edf5ff;
-          font-size: 12px;
           font-weight: 800;
-          line-height: 1.5;
+          letter-spacing: 1px;
         }
 
-        .card-content p {
+        .card-copy {
+          flex: 1;
+          padding: 15px 0 13px;
+        }
+
+        .card-copy h4 {
+          margin: 0 0 6px;
+          color: var(--settings-text);
+          font-size: 13px;
+          font-weight: 800;
+        }
+
+        .card-copy p {
+          max-width: 420px;
           margin: 0;
-          color: #91a6bd;
+          color: var(--settings-muted);
+          font-size: 10px;
+          line-height: 1.75;
+        }
+
+        .card-footer {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          padding-top: 11px;
+          border-top: 1px solid var(--settings-line);
+          color: var(--settings-cyan);
+          font-size: 9px;
+          font-weight: 800;
+        }
+
+        .card-arrow {
+          font-size: 17px;
+          transition: transform .2s ease;
+        }
+
+        .settings-card:hover .card-arrow {
+          transform: translateX(4px);
+        }
+
+        .settings-footer-note {
+          display: flex;
+          align-items: flex-start;
+          gap: 11px;
+          margin-top: 25px;
+          padding: 15px;
+          border: 1px solid var(--settings-line);
+          border-radius: 12px;
+          background: var(--settings-panel);
+        }
+
+        .note-icon {
+          color: var(--settings-cyan);
+          font-size: 17px;
+        }
+
+        .settings-footer-note strong {
+          color: var(--settings-text);
+          font-size: 10px;
+        }
+
+        .settings-footer-note p {
+          margin: 5px 0 0;
+          color: var(--settings-muted);
           font-size: 10px;
           line-height: 1.7;
         }
 
-        .card-bottom {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          margin-top: 14px;
-          padding-top: 10px;
-          border-top: 1px solid rgba(79, 111, 139, 0.22);
-          color: #71deda;
-          font-size: 8px;
-          font-weight: 850;
-          letter-spacing: 0.8px;
-        }
-
-        .open-arrow {
-          font-size: 15px;
-        }
-
-        .settings-note {
-          display: flex;
-          align-items: flex-start;
-          gap: 12px;
-          margin-top: 22px;
-          padding: 15px;
-          border: 1px solid rgba(73, 164, 190, 0.2);
-          border-radius: 14px;
-          background: rgba(13, 31, 49, 0.85);
-        }
-
-        .note-icon {
-          display: grid;
-          place-items: center;
-          width: 27px;
-          height: 27px;
-          flex-shrink: 0;
-          border: 1px solid rgba(94, 212, 212, 0.35);
-          border-radius: 50%;
-          color: #70dfda;
-          font-size: 12px;
-          font-weight: 850;
-        }
-
-        .settings-note strong {
-          color: #e7f2ff;
-          font-size: 11px;
-        }
-
-        .settings-note p {
-          margin: 5px 0 0;
-          color: #8fa6bd;
-          font-size: 10px;
-          line-height: 1.8;
-        }
-
-        @media (max-width: 850px) {
-          .settings-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-          }
-        }
-
-        @media (max-width: 560px) {
-          .settings-hero {
-            min-height: 185px;
-            padding: 20px 15px;
+        @media (max-width: 600px) {
+          .settings-intro {
+            padding: 19px;
+            border-radius: 15px;
           }
 
-          .hero-art {
-            width: 85px;
-            height: 100px;
-            margin-right: -10px;
+          .intro-symbol {
+            top: 17px;
+            right: 17px;
+            width: 43px;
+            height: 43px;
+            border-radius: 12px;
+            font-size: 21px;
           }
 
-          .ring-one {
-            width: 90px;
-            height: 90px;
+          .intro-copy {
+            padding-right: 43px;
           }
 
-          .ring-two {
-            width: 68px;
-            height: 68px;
+          .intro-copy p {
+            font-size: 11px;
           }
 
-          .art-core {
-            width: 49px;
-            height: 49px;
-            border-radius: 14px;
-            font-size: 24px;
-          }
-
-          .hero-content h2 {
-            font-size: 23px;
-          }
-
-          .hero-content > p {
-            font-size: 10px;
-          }
-
-          .settings-section {
-            margin-top: 25px;
-          }
-
-          .section-heading h2 {
-            font-size: 17px;
+          .settings-groups {
+            gap: 23px;
+            margin-top: 22px;
           }
 
           .settings-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+            grid-template-columns: 1fr;
             gap: 9px;
           }
 
           .settings-card {
-            min-height: 165px;
-            padding: 12px;
-          }
-
-          .settings-icon {
-            width: 34px;
-            height: 34px;
-            font-size: 18px;
-          }
-
-          .card-content {
-            margin-top: 11px;
-          }
-
-          .card-content h3 {
-            font-size: 11px;
-          }
-
-          .card-content p {
-            font-size: 9px;
-          }
-
-          .card-bottom {
-            margin-top: 11px;
-          }
-
-          .settings-note {
-            padding: 13px;
+            min-height: 145px;
+            padding: 15px;
           }
         }
 
         @media (prefers-reduced-motion: reduce) {
-          .settings-card {
+          .settings-card,
+          .card-arrow {
             transition: none;
+          }
+
+          .settings-card:hover {
+            transform: none;
           }
         }
       `}</style>
