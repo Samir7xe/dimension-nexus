@@ -51,6 +51,7 @@ type UploadedPart = {
 };
 
 type ActiveUpload = {
+  productId: string;
   xhr: XMLHttpRequest | null;
   key: string | null;
   uploadId: string | null;
@@ -58,7 +59,6 @@ type ActiveUpload = {
 };
 
 const MAX_APK_SIZE = 300 * 1024 * 1024;
-const DEFAULT_PART_SIZE = 10 * 1024 * 1024;
 const APK_CONTENT_TYPE =
   "application/vnd.android.package-archive";
 
@@ -89,11 +89,29 @@ function getErrorMessage(error: unknown) {
     : "একটি অপ্রত্যাশিত সমস্যা হয়েছে।";
 }
 
-async function readApiResponse(response: Response): Promise<ApiResult> {
+function isPositiveInteger(value: string) {
+  if (!/^\d+$/.test(value.trim())) return false;
+
+  const number = Number(value);
+
+  return Number.isSafeInteger(number) && number > 0;
+}
+
+function isValidPackageName(value: string) {
+  return /^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)+$/.test(
+    value.trim()
+  );
+}
+
+async function readApiResponse(
+  response: Response
+): Promise<ApiResult> {
   try {
     return (await response.json()) as ApiResult;
   } catch {
-    throw new Error("Server থেকে সঠিক Response পাওয়া যায়নি।");
+    throw new Error(
+      "Server থেকে সঠিক Response পাওয়া যায়নি।"
+    );
   }
 }
 
@@ -116,7 +134,9 @@ async function postUploadAction(
   const data = await readApiResponse(response);
 
   if (!response.ok || !data.success) {
-    throw new Error(data.message || "Upload API request failed.");
+    throw new Error(
+      data.message || "APK Upload API request failed."
+    );
   }
 
   return data;
@@ -134,7 +154,10 @@ function uploadPart(
     setActiveXhr(xhr);
 
     xhr.open("PUT", url);
-    xhr.setRequestHeader("Content-Type", APK_CONTENT_TYPE);
+    xhr.setRequestHeader(
+      "Content-Type",
+      APK_CONTENT_TYPE
+    );
 
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) {
@@ -170,6 +193,7 @@ function uploadPart(
 
     xhr.onerror = () => {
       setActiveXhr(null);
+
       reject(
         new Error(
           "R2-এর সঙ্গে সংযোগ করা যায়নি। Network অথবা CORS পরীক্ষা করুন।"
@@ -184,7 +208,9 @@ function uploadPart(
 
     xhr.ontimeout = () => {
       setActiveXhr(null);
-      reject(new Error("Upload connection timed out."));
+      reject(
+        new Error("Upload connection timed out.")
+      );
     };
 
     xhr.timeout = 0;
@@ -198,6 +224,9 @@ export default function AdminApkManager() {
   const [versions, setVersions] = useState<ApkVersion[]>([]);
 
   const [loading, setLoading] = useState(true);
+  const [versionsLoading, setVersionsLoading] =
+    useState(false);
+
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
 
@@ -216,25 +245,28 @@ export default function AdminApkManager() {
   const [status, setStatus] = useState("draft");
   const [file, setFile] = useState<File | null>(null);
 
-  const activeUploadRef = useRef<ActiveUpload>({
-    xhr: null,
-    key: null,
-    uploadId: null,
-    cancelled: false,
-  });
+  const activeUploadRef = useRef<ActiveUpload | null>(
+    null
+  );
 
   const selectedProduct =
-    products.find((item) => item.id === productId) ?? null;
+    products.find((item) => item.id === productId) ??
+    null;
 
   const loadProducts = useCallback(async () => {
-    const response = await fetch("/api/admin/products", {
-      cache: "no-store",
-    });
+    const response = await fetch(
+      "/api/admin/products",
+      {
+        cache: "no-store",
+      }
+    );
 
     const data = await readApiResponse(response);
 
     if (!response.ok || !data.success) {
-      throw new Error(data.message || "Products load করা যায়নি।");
+      throw new Error(
+        data.message || "Products load করা যায়নি।"
+      );
     }
 
     const apkProducts = (data.products ?? []).filter(
@@ -243,47 +275,57 @@ export default function AdminApkManager() {
 
     setProducts(apkProducts);
 
-    if (apkProducts.length > 0) {
-      setProductId((current) =>
+    setProductId((current) => {
+      if (
+        current &&
         apkProducts.some((item) => item.id === current)
-          ? current
-          : apkProducts[0].id
-      );
-    } else {
-      setProductId("");
-    }
+      ) {
+        return current;
+      }
+
+      return apkProducts[0]?.id || "";
+    });
   }, []);
 
-  const loadVersions = useCallback(async (id: string) => {
-    if (!id) {
-      setVersions([]);
-      return;
-    }
+  const loadVersions = useCallback(
+    async (id: string) => {
+      if (!id) {
+        setVersions([]);
+        return;
+      }
 
-    const response = await fetch(
-      `/api/admin/products/${encodeURIComponent(id)}/versions`,
-      { cache: "no-store" }
-    );
-
-    const data = await readApiResponse(response);
-
-    if (!response.ok || !data.success) {
-      throw new Error(
-        data.message || "Version History load করা যায়নি।"
+      const response = await fetch(
+        `/api/admin/products/${encodeURIComponent(id)}/versions`,
+        {
+          cache: "no-store",
+        }
       );
-    }
 
-    setVersions(data.versions ?? []);
-  }, []);
+      const data = await readApiResponse(response);
+
+      if (!response.ok || !data.success) {
+        throw new Error(
+          data.message ||
+            "Version History load করা যায়নি।"
+        );
+      }
+
+      setVersions(data.versions ?? []);
+    },
+    []
+  );
 
   useEffect(() => {
     let active = true;
 
     async function initialize() {
       try {
-        const response = await fetch("/api/admin/products", {
-          cache: "no-store",
-        });
+        const response = await fetch(
+          "/api/admin/products",
+          {
+            cache: "no-store",
+          }
+        );
 
         const data = await readApiResponse(response);
 
@@ -300,12 +342,11 @@ export default function AdminApkManager() {
         );
 
         setProducts(apkProducts);
-
-        if (apkProducts.length > 0) {
-          setProductId(apkProducts[0].id);
-        }
+        setProductId(apkProducts[0]?.id || "");
       } catch (err) {
-        if (active) setError(getErrorMessage(err));
+        if (active) {
+          setError(getErrorMessage(err));
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -319,31 +360,55 @@ export default function AdminApkManager() {
   }, []);
 
   useEffect(() => {
+    if (!selectedProduct) {
+      setPackageName("");
+      return;
+    }
+
+    setPackageName(selectedProduct.packageName || "");
+  }, [selectedProduct]);
+
+  useEffect(() => {
     if (!productId) {
       setVersions([]);
+      setVersionsLoading(false);
       return;
     }
 
     let active = true;
 
     async function load() {
+      setVersionsLoading(true);
+      setError("");
+
       try {
         const response = await fetch(
           `/api/admin/products/${encodeURIComponent(productId)}/versions`,
-          { cache: "no-store" }
+          {
+            cache: "no-store",
+          }
         );
 
         const data = await readApiResponse(response);
 
         if (!response.ok || !data.success) {
           throw new Error(
-            data.message || "Version History load failed."
+            data.message ||
+              "Version History load করা যায়নি।"
           );
         }
 
-        if (active) setVersions(data.versions ?? []);
+        if (active) {
+          setVersions(data.versions ?? []);
+        }
       } catch (err) {
-        if (active) setError(getErrorMessage(err));
+        if (active) {
+          setError(getErrorMessage(err));
+        }
+      } finally {
+        if (active) {
+          setVersionsLoading(false);
+        }
       }
     }
 
@@ -355,45 +420,55 @@ export default function AdminApkManager() {
   }, [productId]);
 
   useEffect(() => {
-    if (selectedProduct?.packageName) {
-      setPackageName(selectedProduct.packageName);
-    }
-  }, [selectedProduct]);
-
-  useEffect(() => {
     return () => {
       const active = activeUploadRef.current;
-      active.cancelled = true;
-      active.xhr?.abort();
+
+      if (active) {
+        active.cancelled = true;
+        active.xhr?.abort();
+      }
     };
   }, []);
 
   async function refresh() {
-    await loadVersions(productId);
-  }
+    if (!productId) return;
 
-  async function abortRemoteUpload() {
-    const active = activeUploadRef.current;
-
-    if (!active.key || !active.uploadId || !productId) {
-      return;
-    }
+    setVersionsLoading(true);
 
     try {
-      await postUploadAction(productId, {
+      await loadVersions(productId);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setVersionsLoading(false);
+    }
+  }
+
+  async function abortRemoteUpload(
+    active: ActiveUpload
+  ) {
+    if (!active.key || !active.uploadId) return;
+
+    try {
+      await postUploadAction(active.productId, {
         action: "abort",
         key: active.key,
         uploadId: active.uploadId,
       });
     } catch (err) {
-      console.error("Could not abort R2 multipart upload:", err);
+      console.error(
+        "Could not abort R2 multipart upload:",
+        err
+      );
     }
   }
 
   function cancelUpload() {
     const active = activeUploadRef.current;
 
-    if (!uploading || active.cancelled) return;
+    if (!active || !uploading || active.cancelled) {
+      return;
+    }
 
     active.cancelled = true;
     setUploadStatus("Upload বাতিল করা হচ্ছে...");
@@ -404,6 +479,8 @@ export default function AdminApkManager() {
     event: React.FormEvent<HTMLFormElement>
   ) {
     event.preventDefault();
+
+    if (busy || uploading) return;
 
     setError("");
     setMessage("");
@@ -421,11 +498,61 @@ export default function AdminApkManager() {
     }
 
     if (file.size <= 0 || file.size > MAX_APK_SIZE) {
-      setError("APK File-এর Size ৩০০ MB-এর মধ্যে হতে হবে।");
+      setError(
+        "APK File-এর Size ৩০০ MB-এর মধ্যে হতে হবে।"
+      );
+      return;
+    }
+
+    const normalizedVersionName = versionName.trim();
+    const normalizedPackageName = packageName.trim();
+
+    if (!normalizedVersionName) {
+      setError("Version Name লিখুন।");
+      return;
+    }
+
+    if (!isPositiveInteger(versionCode)) {
+      setError(
+        "Version Code অবশ্যই শূন্যের চেয়ে বড় পূর্ণসংখ্যা হতে হবে।"
+      );
+      return;
+    }
+
+    if (!isValidPackageName(normalizedPackageName)) {
+      setError(
+        "সঠিক Android Package Name লিখুন। উদাহরণ: com.example.app"
+      );
+      return;
+    }
+
+    if (
+      minimumVersion.trim() &&
+      !isPositiveInteger(minimumVersion)
+    ) {
+      setError(
+        "Minimum Supported Version Code সঠিক পূর্ণসংখ্যা হতে হবে।"
+      );
+      return;
+    }
+
+    if (
+      minimumVersion.trim() &&
+      Number(minimumVersion) > Number(versionCode)
+    ) {
+      setError(
+        "Minimum Supported Version Code বর্তমান Version Code-এর চেয়ে বেশি হতে পারবে না।"
+      );
+      return;
+    }
+
+    if (status !== "draft" && status !== "published") {
+      setError("সঠিক Publishing Status নির্বাচন করুন।");
       return;
     }
 
     const currentUpload: ActiveUpload = {
+      productId,
       xhr: null,
       key: null,
       uploadId: null,
@@ -442,12 +569,12 @@ export default function AdminApkManager() {
 
     try {
       const metadata = {
-        versionName,
+        versionName: normalizedVersionName,
         versionCode: Number(versionCode),
-        packageName,
+        packageName: normalizedPackageName,
         fileName: file.name,
         fileSize: file.size,
-        releaseNotes,
+        releaseNotes: releaseNotes.trim(),
         minSupportedVersionCode: minimumVersion
           ? Number(minimumVersion)
           : null,
@@ -455,10 +582,17 @@ export default function AdminApkManager() {
         status,
       };
 
-      const initiated = await postUploadAction(productId, {
-        action: "initiate",
-        ...metadata,
-      });
+      const initiated = await postUploadAction(
+        currentUpload.productId,
+        {
+          action: "initiate",
+          ...metadata,
+        }
+      );
+
+      if (currentUpload.cancelled) {
+        throw new Error("UPLOAD_CANCELLED");
+      }
 
       if (
         !initiated.key ||
@@ -474,14 +608,20 @@ export default function AdminApkManager() {
       currentUpload.key = initiated.key;
       currentUpload.uploadId = initiated.uploadId;
 
-      const partSize = initiated.partSize || DEFAULT_PART_SIZE;
+      const partSize = initiated.partSize;
       const partCount = initiated.partCount;
 
       if (
+        !Number.isSafeInteger(partSize) ||
+        partSize <= 0 ||
+        !Number.isSafeInteger(partCount) ||
         partCount !== Math.ceil(file.size / partSize) ||
-        partCount < 1
+        partCount < 1 ||
+        partCount > 10000
       ) {
-        throw new Error("Server-এর Part Configuration সঠিক নয়।");
+        throw new Error(
+          "Server-এর Multipart Upload Configuration সঠিক নয়।"
+        );
       }
 
       const uploadedParts: UploadedPart[] = [];
@@ -504,22 +644,25 @@ export default function AdminApkManager() {
           `Part ${partNumber}/${partCount} Upload হচ্ছে...`
         );
 
-        const signed = await postUploadAction(productId, {
-          action: "sign-part",
-          key: currentUpload.key,
-          uploadId: currentUpload.uploadId,
-          partNumber,
-          fileSize: file.size,
-        });
+        const signed = await postUploadAction(
+          currentUpload.productId,
+          {
+            action: "sign-part",
+            key: currentUpload.key,
+            uploadId: currentUpload.uploadId,
+            partNumber,
+            fileSize: file.size,
+          }
+        );
+
+        if (currentUpload.cancelled) {
+          throw new Error("UPLOAD_CANCELLED");
+        }
 
         if (!signed.url) {
           throw new Error(
             `Part ${partNumber}-এর Upload URL পাওয়া যায়নি।`
           );
-        }
-
-        if (currentUpload.cancelled) {
-          throw new Error("UPLOAD_CANCELLED");
         }
 
         const etag = await uploadPart(
@@ -534,7 +677,9 @@ export default function AdminApkManager() {
             setUploadProgress(
               Math.min(
                 99,
-                Math.floor((totalLoaded / file.size) * 100)
+                Math.floor(
+                  (totalLoaded / file.size) * 100
+                )
               )
             );
           },
@@ -544,6 +689,10 @@ export default function AdminApkManager() {
         );
 
         currentUpload.xhr = null;
+
+        if (currentUpload.cancelled) {
+          throw new Error("UPLOAD_CANCELLED");
+        }
 
         uploadedParts.push({
           partNumber,
@@ -555,7 +704,9 @@ export default function AdminApkManager() {
         setUploadProgress(
           Math.min(
             99,
-            Math.floor((completedBytes / file.size) * 100)
+            Math.floor(
+              (completedBytes / file.size) * 100
+            )
           )
         );
       }
@@ -564,22 +715,29 @@ export default function AdminApkManager() {
         throw new Error("UPLOAD_CANCELLED");
       }
 
-      setUploadStatus("R2 Upload যাচাই ও সম্পন্ন করা হচ্ছে...");
+      setUploadStatus(
+        "R2 Upload যাচাই ও সম্পন্ন করা হচ্ছে..."
+      );
 
-      const completed = await postUploadAction(productId, {
-        action: "complete",
-        key: currentUpload.key,
-        uploadId: currentUpload.uploadId,
-        parts: uploadedParts,
-        ...metadata,
-      });
+      const completed = await postUploadAction(
+        currentUpload.productId,
+        {
+          action: "complete",
+          key: currentUpload.key,
+          uploadId: currentUpload.uploadId,
+          parts: uploadedParts,
+          ...metadata,
+        }
+      );
 
       completedOnServer = true;
 
       setUploadProgress(100);
       setUploadStatus("Upload সফল হয়েছে।");
+
       setMessage(
-        completed.message || "APK Version successfully uploaded."
+        completed.message ||
+          "APK Version successfully uploaded."
       );
 
       setVersionName("");
@@ -596,7 +754,7 @@ export default function AdminApkManager() {
 
       if (input) input.value = "";
 
-      await refresh();
+      await loadVersions(currentUpload.productId);
     } catch (err) {
       const wasCancelled =
         currentUpload.cancelled ||
@@ -604,7 +762,7 @@ export default function AdminApkManager() {
           err.message === "UPLOAD_CANCELLED");
 
       if (!completedOnServer) {
-        await abortRemoteUpload();
+        await abortRemoteUpload(currentUpload);
       }
 
       if (wasCancelled) {
@@ -618,12 +776,7 @@ export default function AdminApkManager() {
       currentUpload.xhr = null;
 
       if (activeUploadRef.current === currentUpload) {
-        activeUploadRef.current = {
-          xhr: null,
-          key: null,
-          uploadId: null,
-          cancelled: false,
-        };
+        activeUploadRef.current = null;
       }
 
       setUploading(false);
@@ -635,6 +788,8 @@ export default function AdminApkManager() {
     versionId: string,
     changes: Record<string, unknown>
   ) {
+    if (busy || !productId) return;
+
     setBusy(true);
     setError("");
     setMessage("");
@@ -644,7 +799,10 @@ export default function AdminApkManager() {
         `/api/admin/products/${encodeURIComponent(productId)}/versions`,
         {
           method: "PATCH",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+          },
+          cache: "no-store",
           body: JSON.stringify({
             versionId,
             ...changes,
@@ -655,11 +813,16 @@ export default function AdminApkManager() {
       const data = await readApiResponse(response);
 
       if (!response.ok || !data.success) {
-        throw new Error(data.message || "Version update failed.");
+        throw new Error(
+          data.message || "Version update failed."
+        );
       }
 
-      setMessage(data.message || "Version updated.");
-      await refresh();
+      setMessage(
+        data.message || "Version updated successfully."
+      );
+
+      await loadVersions(productId);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -668,7 +831,13 @@ export default function AdminApkManager() {
   }
 
   async function deleteVersion(versionId: string) {
-    if (!window.confirm("এই Version Delete করতে চান?")) return;
+    if (busy || !productId) return;
+
+    const confirmed = window.confirm(
+      "এই APK Version Delete করতে চান?"
+    );
+
+    if (!confirmed) return;
 
     setBusy(true);
     setError("");
@@ -679,19 +848,29 @@ export default function AdminApkManager() {
         `/api/admin/products/${encodeURIComponent(productId)}/versions`,
         {
           method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ versionId }),
+          headers: {
+            "Content-Type": "application/json",
+          },
+          cache: "no-store",
+          body: JSON.stringify({
+            versionId,
+          }),
         }
       );
 
       const data = await readApiResponse(response);
 
       if (!response.ok || !data.success) {
-        throw new Error(data.message || "Delete failed.");
+        throw new Error(
+          data.message || "Version delete failed."
+        );
       }
 
-      setMessage(data.message || "Version deleted.");
-      await refresh();
+      setMessage(
+        data.message || "Version deleted successfully."
+      );
+
+      await loadVersions(productId);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -700,7 +879,11 @@ export default function AdminApkManager() {
   }
 
   if (loading) {
-    return <p className="apk-loading">Loading APK Manager...</p>;
+    return (
+      <p className="apk-loading" role="status">
+        APK Manager load হচ্ছে...
+      </p>
+    );
   }
 
   return (
@@ -710,7 +893,8 @@ export default function AdminApkManager() {
           <span>APPLICATION RELEASE CONTROL</span>
           <h2>APK Version Manager</h2>
           <p>
-            Upload, publish and maintain Android application versions.
+            Upload, publish and maintain Android application
+            versions.
           </p>
         </div>
 
@@ -728,32 +912,46 @@ export default function AdminApkManager() {
 
         {products.length === 0 ? (
           <div className="apk-empty">
-            কোনো Android APK Product পাওয়া যায়নি। আগে Product
-            Management থেকে একটি Android APK Product তৈরি করুন।
+            কোনো Android APK Product পাওয়া যায়নি।
+            আগে Product Management থেকে একটি Android APK
+            Product তৈরি করুন।
           </div>
         ) : (
           <>
-            <label htmlFor="apk-product">Select Android App</label>
+            <label htmlFor="apk-product">
+              Select Android App
+            </label>
 
             <select
               id="apk-product"
               value={productId}
-              onChange={(event) => setProductId(event.target.value)}
+              onChange={(event) => {
+                setProductId(event.target.value);
+                setError("");
+                setMessage("");
+              }}
               disabled={busy}
             >
               {products.map((product) => (
-                <option key={product.id} value={product.id}>
+                <option
+                  key={product.id}
+                  value={product.id}
+                >
                   {product.name}
                 </option>
               ))}
             </select>
 
-            <form className="apk-form" onSubmit={uploadVersion}>
+            <form
+              className="apk-form"
+              onSubmit={uploadVersion}
+            >
               <h3>Upload New Version</h3>
 
               <label htmlFor="apk-version-name">
                 Version Name
               </label>
+
               <input
                 id="apk-version-name"
                 value={versionName}
@@ -769,6 +967,7 @@ export default function AdminApkManager() {
               <label htmlFor="apk-version-code">
                 Version Code
               </label>
+
               <input
                 id="apk-version-code"
                 type="number"
@@ -786,6 +985,7 @@ export default function AdminApkManager() {
               <label htmlFor="apk-package-name">
                 Package Name
               </label>
+
               <input
                 id="apk-package-name"
                 value={packageName}
@@ -798,9 +998,15 @@ export default function AdminApkManager() {
                 disabled={busy}
               />
 
+              <small className="apk-help">
+                Product-এর Package Name আগে থেকে নির্ধারিত
+                থাকলে সেটির সঙ্গে মিলতে হবে।
+              </small>
+
               <label htmlFor="apk-file-input">
                 APK File (Maximum 300 MB)
               </label>
+
               <input
                 id="apk-file-input"
                 type="file"
@@ -819,6 +1025,7 @@ export default function AdminApkManager() {
                     setError(
                       "APK File ৩০০ MB-এর বেশি হতে পারবে না।"
                     );
+
                     setFile(null);
                     event.target.value = "";
                   }
@@ -834,8 +1041,10 @@ export default function AdminApkManager() {
               )}
 
               <label htmlFor="apk-minimum-version">
-                Minimum Supported Version Code (optional)
+                Minimum Supported Version Code
+                (Optional)
               </label>
+
               <input
                 id="apk-minimum-version"
                 type="number"
@@ -852,6 +1061,7 @@ export default function AdminApkManager() {
               <label htmlFor="apk-release-notes">
                 Release Notes
               </label>
+
               <textarea
                 id="apk-release-notes"
                 rows={5}
@@ -879,14 +1089,22 @@ export default function AdminApkManager() {
               <label htmlFor="apk-publish-status">
                 Publishing Status
               </label>
+
               <select
                 id="apk-publish-status"
                 value={status}
-                onChange={(event) => setStatus(event.target.value)}
+                onChange={(event) =>
+                  setStatus(event.target.value)
+                }
                 disabled={busy}
               >
-                <option value="draft">Save as Draft</option>
-                <option value="published">Publish Version</option>
+                <option value="draft">
+                  Save as Draft
+                </option>
+
+                <option value="published">
+                  Publish Version
+                </option>
               </select>
 
               {uploading && (
@@ -906,7 +1124,9 @@ export default function AdminApkManager() {
                   >
                     <div
                       className="apk-progress-fill"
-                      style={{ width: `${uploadProgress}%` }}
+                      style={{
+                        width: `${uploadProgress}%`,
+                      }}
                     />
                   </div>
 
@@ -914,13 +1134,17 @@ export default function AdminApkManager() {
                     type="button"
                     className="apk-cancel"
                     onClick={cancelUpload}
+                    disabled={!uploading}
                   >
                     Cancel Upload
                   </button>
                 </div>
               )}
 
-              <button type="submit" disabled={busy || !file}>
+              <button
+                type="submit"
+                disabled={busy || !file}
+              >
                 {uploading
                   ? "Uploading..."
                   : busy
@@ -935,19 +1159,27 @@ export default function AdminApkManager() {
               <div className="apk-history-heading">
                 <div>
                   <h3>Version History</h3>
-                  <p>{versions.length} saved version(s)</p>
+                  <p>
+                    {versions.length} saved version(s)
+                  </p>
                 </div>
 
                 <button
                   type="button"
                   onClick={refresh}
-                  disabled={busy}
+                  disabled={busy || versionsLoading}
                 >
-                  Refresh
+                  {versionsLoading
+                    ? "Loading..."
+                    : "Refresh"}
                 </button>
               </div>
 
-              {versions.length === 0 ? (
+              {versionsLoading && versions.length === 0 ? (
+                <p className="apk-empty" role="status">
+                  Version History load হচ্ছে...
+                </p>
+              ) : versions.length === 0 ? (
                 <p className="apk-empty">
                   এখনও কোনো APK Version আপলোড করা হয়নি।
                 </p>
@@ -959,19 +1191,29 @@ export default function AdminApkManager() {
                   >
                     <div className="apk-version-top">
                       <div>
-                        <strong>v{version.versionName}</strong>
-                        <span>Code: {version.versionCode}</span>
+                        <strong>
+                          v{version.versionName}
+                        </strong>
+
+                        <span>
+                          Code: {version.versionCode}
+                        </span>
                       </div>
 
                       <div className="apk-badges">
                         {version.isLatest && (
-                          <span className="latest">LATEST</span>
+                          <span className="latest">
+                            LATEST
+                          </span>
                         )}
+
                         <span
                           className={
                             version.status === "published"
                               ? "published"
-                              : "draft"
+                              : version.status === "archived"
+                                ? "archived"
+                                : "draft"
                           }
                         >
                           {version.status.toUpperCase()}
@@ -980,8 +1222,30 @@ export default function AdminApkManager() {
                     </div>
 
                     <p>
-                      {version.fileName} · {formatSize(version.fileSize)}
+                      {version.fileName} ·{" "}
+                      {formatSize(version.fileSize)}
                     </p>
+
+                    <p className="apk-package">
+                      Package: {version.packageName}
+                    </p>
+
+                    {version.minSupportedVersionCode !==
+                      null && (
+                      <p>
+                        Minimum Supported Version:{" "}
+                        {version.minSupportedVersionCode}
+                      </p>
+                    )}
+
+                    {version.publishedAt && (
+                      <p>
+                        Published:{" "}
+                        {new Date(
+                          version.publishedAt
+                        ).toLocaleString()}
+                      </p>
+                    )}
 
                     {version.releaseNotes && (
                       <p className="apk-notes">
@@ -1089,12 +1353,14 @@ export default function AdminApkManager() {
 
       <style jsx>{`
         .apk-manager {
+          min-width: 0;
           color: #eaf4ff;
         }
 
         .apk-panel {
           display: grid;
           gap: 15px;
+          min-width: 0;
           padding: 18px;
           border: 1px solid #29445d;
           border-radius: 17px;
@@ -1115,6 +1381,7 @@ export default function AdminApkManager() {
 
         .apk-heading p,
         .apk-history-heading p {
+          margin: 0;
           color: #91a8c2;
           font-size: 12px;
           line-height: 1.6;
@@ -1130,8 +1397,10 @@ export default function AdminApkManager() {
         .apk-manager select,
         .apk-manager textarea {
           width: 100%;
+          min-width: 0;
           min-height: 43px;
           padding: 11px;
+          box-sizing: border-box;
           border: 1px solid #34516b;
           border-radius: 9px;
           outline: none;
@@ -1145,11 +1414,20 @@ export default function AdminApkManager() {
         .apk-manager select:focus,
         .apk-manager textarea:focus {
           border-color: #22d3ee;
+          box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.1);
+        }
+
+        .apk-manager input:disabled,
+        .apk-manager select:disabled,
+        .apk-manager textarea:disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
         }
 
         .apk-form {
           display: grid;
           gap: 11px;
+          min-width: 0;
           padding: 17px;
           border: 1px solid #29445d;
           border-radius: 13px;
@@ -1162,6 +1440,12 @@ export default function AdminApkManager() {
           font-size: 17px;
         }
 
+        .apk-help {
+          color: #91a8c2;
+          font-size: 10px;
+          line-height: 1.6;
+        }
+
         .apk-check {
           display: flex;
           align-items: center;
@@ -1169,9 +1453,9 @@ export default function AdminApkManager() {
         }
 
         .apk-check input {
-          accent-color: #22d3ee;
           width: 17px;
           height: 17px;
+          accent-color: #22d3ee;
         }
 
         .apk-form button,
@@ -1195,6 +1479,7 @@ export default function AdminApkManager() {
         }
 
         .apk-file-info {
+          margin: 0;
           color: #8fe2c3;
           font-size: 11px;
           overflow-wrap: anywhere;
@@ -1256,6 +1541,7 @@ export default function AdminApkManager() {
         .apk-history {
           display: grid;
           gap: 13px;
+          min-width: 0;
         }
 
         .apk-history-heading,
@@ -1270,6 +1556,7 @@ export default function AdminApkManager() {
         .apk-version {
           display: grid;
           gap: 9px;
+          min-width: 0;
           padding: 15px;
           border: 1px solid #29445d;
           border-radius: 12px;
@@ -1290,8 +1577,14 @@ export default function AdminApkManager() {
 
         .apk-version-top span,
         .apk-version p {
+          margin: 0;
           color: #9db2c9;
           font-size: 11px;
+          line-height: 1.7;
+        }
+
+        .apk-version .apk-notes {
+          white-space: pre-wrap;
         }
 
         .apk-badges,
@@ -1311,25 +1604,30 @@ export default function AdminApkManager() {
         }
 
         .apk-badges .latest {
-          color: #071426;
-          background: #22d3ee;
           border-color: #22d3ee;
+          background: #22d3ee;
+          color: #071426;
         }
 
         .apk-badges .published {
-          color: #8fe2c3;
           border-color: #27785e;
+          color: #8fe2c3;
         }
 
         .apk-badges .draft {
-          color: #f0c36c;
           border-color: #8b6930;
+          color: #f0c36c;
+        }
+
+        .apk-badges .archived {
+          border-color: #64748b;
+          color: #cbd5e1;
         }
 
         .apk-version-actions .apk-delete {
-          color: #ff9da5;
           border-color: #8b3b4a;
           background: #3b1c2a;
+          color: #ff9da5;
         }
 
         .apk-version a {
@@ -1339,13 +1637,17 @@ export default function AdminApkManager() {
         }
 
         .apk-error {
+          margin: 0;
           color: #ff9da5;
           font-size: 12px;
+          line-height: 1.7;
         }
 
         .apk-success {
+          margin: 0;
           color: #8fe2c3;
           font-size: 12px;
+          line-height: 1.7;
         }
 
         .apk-empty,
@@ -1367,6 +1669,16 @@ export default function AdminApkManager() {
 
           .apk-heading h2 {
             font-size: 20px;
+          }
+
+          .apk-version-actions button {
+            flex: 1 1 auto;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .apk-progress-fill {
+            transition: none;
           }
         }
       `}</style>
