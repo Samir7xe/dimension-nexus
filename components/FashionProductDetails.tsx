@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -322,21 +321,6 @@ export default function FashionProductDetails({
     }
   }
 
-  function trackShopClick() {
-    if (!actionUrl) return;
-
-    void fetch(goEndpoint, {
-      method: "POST",
-      credentials: "same-origin",
-      keepalive: true,
-      headers: {
-        "Content-Type": "application/json",
-      },
-    }).catch(() => {
-      // Analytics failure must not block the Affiliate URL.
-    });
-  }
-
   function showPreviousImage() {
     if (images.length < 2) return;
 
@@ -557,11 +541,10 @@ export default function FashionProductDetails({
             <span className="fashion-shop-disabled">Coming Soon</span>
           ) : actionUrl ? (
             <a
-              href={actionUrl}
-              target="_blank"
-              rel="noopener noreferrer sponsored"
+              href={goEndpoint}
+              target="_self"
+              rel="nofollow sponsored"
               className="fashion-shop-button"
-              onClick={trackShopClick}
             >
               {actionLabel || "Go to Shop"} <span>↗</span>
             </a>
