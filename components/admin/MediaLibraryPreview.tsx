@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -21,9 +22,10 @@ export function MediaLibraryPreview({ assets }: Props) {
   >({});
   const [failedIds, setFailedIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+  const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
 
     async function loadPreviews() {
       const storedAssets = assets.filter(
@@ -33,15 +35,22 @@ export function MediaLibraryPreview({ assets }: Props) {
       const externalUrls: Record<string, string> = {};
 
       for (const asset of assets) {
-        if (
-          !asset.hasStorageFile &&
-          /^https?:\/\//i.test(asset.fileUrl)
-        ) {
-          externalUrls[asset.id] = asset.fileUrl;
+        if (!asset.hasStorageFile) {
+          try {
+            const parsed = new URL(asset.fileUrl);
+
+            if (
+              ["https:", "http:"].includes(parsed.protocol) &&
+              !parsed.username &&
+              !parsed.password
+            ) {
+              externalUrls[asset.id] = parsed.toString();
+            }
+          } catch {
+            // Invalid external image URL is ignored.
+          }
         }
       }
-
-      if (cancelled) return;
 
       setPreviewUrls(externalUrls);
       setFailedIds([]);
@@ -55,7 +64,8 @@ export function MediaLibraryPreview({ assets }: Props) {
       const nextUrls: Record<string, string> = {
         ...externalUrls,
       };
-      const nextFailed: string[] = [];
+
+      const nextFailed = new Set<string>();
 
       try {
         for (
@@ -63,6 +73,8 @@ export function MediaLibraryPreview({ assets }: Props) {
           start < storedAssets.length;
           start += 100
         ) {
+          if (controller.signal.aborted) return;
+
           const batch = storedAssets.slice(start, start + 100);
 
           const response = await fetch("/api/admin/media", {
@@ -71,6 +83,7 @@ export function MediaLibraryPreview({ assets }: Props) {
             headers: {
               "Content-Type": "application/json",
             },
+            signal: controller.signal,
             body: JSON.stringify({
               action: "preview",
               mediaIds: batch.map((asset) => asset.id),
@@ -80,7 +93,9 @@ export function MediaLibraryPreview({ assets }: Props) {
           const data = await response.json().catch(() => null);
 
           if (!response.ok || !data?.success) {
-            nextFailed.push(...batch.map((asset) => asset.id));
+            batch.forEach((asset) => {
+              nextFailed.add(asset.id);
+            });
             continue;
           }
 
@@ -93,30 +108,63 @@ export function MediaLibraryPreview({ assets }: Props) {
             )) {
               if (
                 typeof id === "string" &&
-                typeof url === "string" &&
-                /^https?:\/\//i.test(url)
+                batch.some((asset) => asset.id === id) &&
+                typeof url === "string"
               ) {
-                nextUrls[id] = url;
+                try {
+                  const parsed = new URL(url);
+
+                  if (
+                    parsed.protocol === "https:" &&
+                    !parsed.username &&
+                    !parsed.password
+                  ) {
+                    nextUrls[id] = parsed.toString();
+                  } else {
+                    nextFailed.add(id);
+                  }
+                } catch {
+                  nextFailed.add(id);
+                }
               }
             }
           }
 
           if (Array.isArray(data.failedIds)) {
-            nextFailed.push(
-              ...data.failedIds.filter(
-                (id: unknown): id is string =>
-                  typeof id === "string"
-              )
-            );
+            for (const id of data.failedIds) {
+              if (
+                typeof id === "string" &&
+                batch.some((asset) => asset.id === id)
+              ) {
+                nextFailed.add(id);
+              }
+            }
+          }
+
+          for (const asset of batch) {
+            if (!nextUrls[asset.id]) {
+              nextFailed.add(asset.id);
+            }
           }
         }
-      } catch {
-        nextFailed.push(...storedAssets.map((asset) => asset.id));
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          error.name === "AbortError"
+        ) {
+          return;
+        }
+
+        storedAssets.forEach((asset) => {
+          if (!nextUrls[asset.id]) {
+            nextFailed.add(asset.id);
+          }
+        });
       }
 
-      if (!cancelled) {
+      if (!controller.signal.aborted) {
         setPreviewUrls(nextUrls);
-        setFailedIds([...new Set(nextFailed)]);
+        setFailedIds([...nextFailed]);
         setLoading(false);
       }
     }
@@ -124,9 +172,21 @@ export function MediaLibraryPreview({ assets }: Props) {
     loadPreviews();
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [assets]);
+  }, [assets, retryKey]);
+
+  function handleImageError(asset: MediaAsset) {
+    setFailedIds((current) =>
+      current.includes(asset.id)
+        ? current
+        : [...current, asset.id]
+    );
+  }
+
+  function retryPreview() {
+    setRetryKey((current) => current + 1);
+  }
 
   return (
     <div className="ml-preview-grid">
@@ -137,7 +197,7 @@ export function MediaLibraryPreview({ assets }: Props) {
         return (
           <article className="ml-preview-card" key={asset.id}>
             <div className="ml-preview-image">
-              {imageUrl ? (
+              {imageUrl && !failed ? (
                 <a
                   href={imageUrl}
                   target="_blank"
@@ -148,11 +208,12 @@ export function MediaLibraryPreview({ assets }: Props) {
                     src={imageUrl}
                     alt={asset.altText || asset.name}
                     loading="lazy"
+                    onError={() => handleImageError(asset)}
                   />
                 </a>
               ) : (
                 <div className="ml-preview-placeholder">
-                  {loading ? (
+                  {loading && !failed ? (
                     <>
                       <span className="ml-preview-spinner" />
                       <small>Loading preview...</small>
@@ -177,7 +238,7 @@ export function MediaLibraryPreview({ assets }: Props) {
               <strong title={asset.name}>{asset.name}</strong>
               <small title={asset.fileName}>{asset.fileName}</small>
 
-              {imageUrl ? (
+              {imageUrl && !failed ? (
                 <a
                   href={imageUrl}
                   target="_blank"
@@ -186,9 +247,20 @@ export function MediaLibraryPreview({ assets }: Props) {
                 >
                   Open Image
                 </a>
+              ) : failed ? (
+                <button
+                  type="button"
+                  className="ml-preview-retry"
+                  onClick={retryPreview}
+                  disabled={loading}
+                >
+                  Retry Preview
+                </button>
               ) : (
                 <span className="ml-preview-status">
-                  {loading ? "Preparing preview" : "Preview unavailable"}
+                  {loading
+                    ? "Preparing preview"
+                    : "Preview unavailable"}
                 </span>
               )}
             </div>
@@ -221,8 +293,7 @@ export function MediaLibraryPreview({ assets }: Props) {
           width: 100%;
           aspect-ratio: 4 / 3;
           overflow: hidden;
-          background:
-            linear-gradient(135deg, #102b40, #091629);
+          background: linear-gradient(135deg, #102b40, #091629);
         }
 
         .ml-preview-image a {
@@ -289,13 +360,27 @@ export function MediaLibraryPreview({ assets }: Props) {
           font-size: 9px;
         }
 
-        .ml-preview-open {
+        .ml-preview-open,
+        .ml-preview-retry {
           justify-self: start;
           margin-top: 3px;
           color: #71dfdc;
           font-size: 10px;
           font-weight: 800;
           text-decoration: none;
+        }
+
+        .ml-preview-retry {
+          padding: 6px 9px;
+          border: 1px solid #286176;
+          border-radius: 7px;
+          background: #123748;
+          cursor: pointer;
+        }
+
+        .ml-preview-retry:disabled {
+          opacity: .5;
+          cursor: not-allowed;
         }
 
         .ml-preview-status {
@@ -311,4 +396,4 @@ export function MediaLibraryPreview({ assets }: Props) {
       `}</style>
     </div>
   );
-              }
+}
