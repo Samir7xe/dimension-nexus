@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
@@ -99,6 +100,57 @@ function isVersionStatus(
 
 function isR2StorageKey(storageKey: string) {
   return storageKey.startsWith("apk/r2/");
+}
+
+/**
+ * Remove older R2 APK objects only after a new R2 version is published.
+ * Keep database version rows for Admin Version History.
+ * Never delete Supabase objects.
+ */
+async function removePreviousR2ApkFiles(
+  productId: string,
+  currentStorageKey: string
+) {
+  const prefix = `apk/r2/${productId}/`;
+
+  const previousVersions = await prisma.productApkVersion.findMany({
+    where: {
+      productId,
+      storageKey: {
+        startsWith: prefix,
+      },
+      NOT: {
+        storageKey: currentStorageKey,
+      },
+    },
+    select: {
+      storageKey: true,
+    },
+  });
+
+  const keys = [
+    ...new Set(
+      previousVersions
+        .map((version) => version.storageKey)
+        .filter(
+          (key) =>
+            key.startsWith(prefix) &&
+            key !== currentStorageKey
+        )
+    ),
+  ];
+
+  for (const key of keys) {
+    try {
+      await deleteR2Object(key);
+    } catch (error) {
+      console.error(
+        "Previous R2 APK cleanup failed:",
+        key,
+        error
+      );
+    }
+  }
 }
 
 function serializeVersion<
@@ -730,6 +782,18 @@ export async function PATCH(
         });
       }
     );
+
+    // Draft থেকে R2 version Published হলে পুরোনো R2 APK মুছবে।
+    // Database history এবং Supabase files অক্ষত থাকবে।
+    if (
+      updated.status === "published" &&
+      isR2StorageKey(updated.storageKey)
+    ) {
+      await removePreviousR2ApkFiles(
+        productId,
+        updated.storageKey
+      );
+    }
 
     return jsonSuccess({
       message: "APK Version updated successfully.",
