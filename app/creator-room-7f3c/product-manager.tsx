@@ -39,6 +39,8 @@ type Product = {
   description: string | null;
   shortDescription: string | null;
   type: string;
+  customType: string | null;
+  websiteUrl: string | null;
   websiteUrl: string | null;
   accessUrl: string | null;
   status: string;
@@ -90,6 +92,27 @@ type DescriptionVersion = {
   } | null;
 };
 
+type ProductDepartment =
+  | "ALL"
+  | "ANDROID_APK"
+  | "PLAY_STORE_APP"
+  | "WEBSITE"
+  | "OTHER_TOOLS"
+  | "DIGITAL_PRODUCTS";
+
+type ProductManagerProps = {
+  department?: ProductDepartment;
+};
+
+const DEPARTMENT_DEFAULT_TYPES: Record<ProductDepartment, string> = {
+  ALL: "DIGITAL_PRODUCT",
+  ANDROID_APK: "ANDROID_APK",
+  PLAY_STORE_APP: "PLAY_STORE_APP",
+  WEBSITE: "WEBSITE",
+  OTHER_TOOLS: "WEB_APP",
+  DIGITAL_PRODUCTS: "DIGITAL_PRODUCT",
+};
+
 const PRODUCT_TYPES = [
   ["ANDROID_APK", "Android APK"],
   ["PLAY_STORE_APP", "Play Store App"],
@@ -119,6 +142,7 @@ const EMPTY_FORM = {
   name: "",
   slug: "",
   type: "DIGITAL_PRODUCT",
+  customType: "",
   websiteUrl: "",
   accessUrl: "",
   description: "",
@@ -301,7 +325,10 @@ function formatVersionDate(value: string) {
   }).format(date);
 }
 
-export default function ProductManager() {
+
+export default function ProductManager({
+  department = "ALL",
+}: ProductManagerProps) {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [media, setMedia] = useState<MediaAsset[]>([]);
@@ -326,6 +353,40 @@ export default function ProductManager() {
   const [showSeo, setShowSeo] = useState(false);
   const [showMedia, setShowMedia] = useState(false);
   const [form, setForm] = useState<FormState>({ ...EMPTY_FORM });
+  
+  const departmentDefaultType = DEPARTMENT_DEFAULT_TYPES[department];
+
+  const departmentTypeOptions = useMemo(() => {
+    if (department === "OTHER_TOOLS") {
+      return PRODUCT_TYPES.filter(
+        ([value]) => value === "WEB_APP" || value === "ONLINE_TOOL"
+      );
+    }
+
+    if (department === "DIGITAL_PRODUCTS") {
+      return PRODUCT_TYPES.filter(
+        ([value]) => value === "DIGITAL_PRODUCT"
+      );
+    }
+
+    if (department === "ALL") {
+      return PRODUCT_TYPES;
+    }
+
+    return PRODUCT_TYPES.filter(
+      ([value]) => value === department
+    );
+  }, [department]);
+
+  const showTypeSelector =
+    department === "ALL" ||
+    department === "OTHER_TOOLS" ||
+    department === "DIGITAL_PRODUCTS";
+
+  const showCustomType =
+    department === "ALL" ||
+    department === "OTHER_TOOLS" ||
+    department === "DIGITAL_PRODUCTS";
 
   const [descriptionVersions, setDescriptionVersions] = useState<
     DescriptionVersion[]
@@ -552,7 +613,17 @@ export default function ProductManager() {
       setShowVersionHistory(false);
     }
   }, [editingId, loadDescriptionVersions]);
+  
+  useEffect(() => {
+    if (editingId) return;
 
+    setForm((current) => ({
+      ...current,
+      type: departmentDefaultType,
+      customType: "",
+    }));
+  }, [departmentDefaultType, editingId]);
+  
   function updateField<K extends keyof FormState>(
     key: K,
     value: FormState[K]
@@ -576,9 +647,14 @@ export default function ProductManager() {
     }));
   }
 
+  
   function resetForm() {
     setEditingId("");
-    setForm({ ...EMPTY_FORM });
+    setForm({
+      ...EMPTY_FORM,
+      type: departmentDefaultType,
+      customType: "",
+    });
     setShowSeo(false);
     setShowMedia(false);
     setMediaSearch("");
@@ -593,11 +669,12 @@ export default function ProductManager() {
     const imageIds = (product.mediaItems || [])
       .filter((item) => isImageMedia(item.media))
       .map((item) => item.mediaId);
-
+    
     setForm({
       name: product.name,
       slug: product.slug,
       type: product.type || "DIGITAL_PRODUCT",
+      customType: product.customType || "",
       websiteUrl: product.websiteUrl || "",
       accessUrl: product.accessUrl || "",
       description: product.description || "",
@@ -1017,6 +1094,18 @@ export default function ProductManager() {
       setMessageType("error");
       return;
     }
+    
+    const normalizedCustomType = form.customType.trim();
+
+    if (
+      normalizedCustomType.length > 80 ||
+      (normalizedCustomType &&
+        !["WEB_APP", "ONLINE_TOOL", "DIGITAL_PRODUCT"].includes(form.type))
+    ) {
+      setMessage("Custom Type সর্বোচ্চ 80 অক্ষরের হতে হবে এবং শুধু অনুমোদিত Product Type-এ ব্যবহার করা যাবে।");
+      setMessageType("error");
+      return;
+    }
 
     if (form.downloadMode === "APK" && !form.apkUrl.trim()) {
       setMessage("APK Download URL দিন।");
@@ -1130,6 +1219,7 @@ export default function ProductManager() {
     const payload = {
       ...(editingId ? { id: editingId } : {}),
       ...form,
+      customType: normalizedCustomType || null,
       displayOrder: Number(form.displayOrder),
       priority: Number(form.priority),
       sellingPrice: sellingValue ? Number(sellingValue) : null,
@@ -1376,21 +1466,61 @@ export default function ProductManager() {
               />
             </label>
 
+            
             <label>
               Product Type <b>*</b>
-              <select
-                value={form.type}
-                onChange={(event) =>
-                  updateField("type", event.target.value)
-                }
-              >
-                {PRODUCT_TYPES.map(([value, label]) => (
-                  <option value={value} key={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
+
+              {showTypeSelector ? (
+                <select
+                  value={form.type}
+                  onChange={(event) => {
+                    const nextType = event.target.value;
+
+                    setForm((current) => ({
+                      ...current,
+                      type: nextType,
+                      customType: "",
+                      websiteUrl: "",
+                      accessUrl: "",
+                    }));
+                  }}
+                >
+                  {departmentTypeOptions.map(([value, label]) => (
+                    <option value={value} key={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  value={
+                    PRODUCT_TYPES.find(
+                      ([value]) => value === form.type
+                    )?.[1] || "Product"
+                  }
+                  readOnly
+                />
+              )}
             </label>
+
+            {showCustomType &&
+              ["WEB_APP", "ONLINE_TOOL", "DIGITAL_PRODUCT"].includes(
+                form.type
+              ) && (
+                <label>
+                  Custom Type (Optional)
+                  <input
+                    type="text"
+                    value={form.customType}
+                    maxLength={80}
+                    onChange={(event) =>
+                      updateField("customType", event.target.value)
+                    }
+                    placeholder="নিজের Custom Type লিখুন"
+                    disabled={saving}
+                  />
+                </label>
+              )}
 
             <div className="pm-full">
               <ProductTypeFields
@@ -2317,6 +2447,7 @@ export default function ProductManager() {
             {filteredProducts.map((product) => {
               const status = product.publishStatus || product.status;
               const productType =
+                product.customType?.trim() ||
                 PRODUCT_TYPES.find(([value]) => value === product.type)?.[1] ||
                 "Digital Product";
               const logoPreview = product.logo
