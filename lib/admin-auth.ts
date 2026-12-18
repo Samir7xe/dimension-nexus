@@ -1,4 +1,3 @@
-
 import "server-only";
 
 import { cookies } from "next/headers";
@@ -33,6 +32,12 @@ type OtpChallenge = {
   expiresAt: number;
   attempts: number;
   lastSentAt: number;
+};
+
+type OtpReservation = {
+  lastSentAt: number;
+  pendingUntil: number;
+  token: string;
 };
 
 type TrustedBrowser = {
@@ -289,6 +294,33 @@ function otpStorageKey(email: string): string {
   return `admin_otp_${hash}`;
 }
 
+function otpReservationKey(email: string): string {
+  const hash = createHash("sha256")
+    .update(email.toLowerCase())
+    .digest("hex");
+
+  return `admin_otp_reservation_${hash}`;
+}
+
+function parseOtpReservation(value: string): OtpReservation | null {
+  try {
+    const data = JSON.parse(value) as OtpReservation;
+
+    if (
+      !Number.isSafeInteger(data.lastSentAt) ||
+      !Number.isSafeInteger(data.pendingUntil) ||
+      typeof data.token !== "string" ||
+      data.token.length < 32
+    ) {
+      return null;
+    }
+
+    return data;
+  } catch {
+    return null;
+  }
+}
+
 function hashOtp(email: string, code: string): string {
   return createHmac("sha256", getSecret())
     .update(`${email.toLowerCase()}:${code}`)
@@ -381,26 +413,63 @@ async function issueOtp(email: string): Promise<void> {
   }
 
   const key = otpStorageKey(normalizedEmail);
-
-  const existing = await prisma.siteSetting.findUnique({
-    where: { key },
-    select: { value: true },
-  });
-
+  const reservationKey = otpReservationKey(normalizedEmail);
   const now = Math.floor(Date.now() / 1000);
+  const reservationToken = randomBytes(32).toString("hex");
+  const pendingUntil = now + 120;
+  let previousLastSentAt = 0;
 
-  if (existing) {
-    const previous = parseChallenge(existing.value);
+  // Reserve the email's OTP send slot atomically.
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`
+      SELECT pg_advisory_xact_lock(
+        hashtextextended(${reservationKey}, 0)
+      )
+    `;
+
+    const existing = await tx.siteSetting.findUnique({
+      where: { key: reservationKey },
+      select: { value: true },
+    });
+
+    const previous = existing
+      ? parseOtpReservation(existing.value)
+      : null;
 
     if (
       previous &&
-      now - previous.lastSentAt < OTP_RESEND_COOLDOWN
+      (previous.pendingUntil > now ||
+        (previous.lastSentAt > 0 &&
+          now - previous.lastSentAt < OTP_RESEND_COOLDOWN))
     ) {
       throw new Error(
         "Please wait before requesting another verification code."
       );
     }
-  }
+
+    previousLastSentAt = previous?.lastSentAt ?? 0;
+
+    const reservation: OtpReservation = {
+      lastSentAt: previousLastSentAt,
+      pendingUntil,
+      token: reservationToken,
+    };
+
+    await tx.siteSetting.upsert({
+      where: { key: reservationKey },
+      create: {
+        key: reservationKey,
+        value: JSON.stringify(reservation),
+        group: "admin-security",
+        description: "Temporary admin OTP email delivery reservation",
+      },
+      update: {
+        value: JSON.stringify(reservation),
+        group: "admin-security",
+        description: "Temporary admin OTP email delivery reservation",
+      },
+    });
+  });
 
   const code = String(randomInt(100000, 1000000));
 
@@ -412,23 +481,76 @@ async function issueOtp(email: string): Promise<void> {
     lastSentAt: now,
   };
 
-  // Send first so a mail-provider failure does not erase
-  // an existing valid challenge.
-  await sendOtpEmail(normalizedEmail, code);
+  try {
+    // Keep the existing valid challenge until the mail provider confirms
+    // delivery.
+    await sendOtpEmail(normalizedEmail, code);
+  } catch (error) {
+    const reservationValue = JSON.stringify({
+      lastSentAt: previousLastSentAt,
+      pendingUntil,
+      token: reservationToken,
+    } satisfies OtpReservation);
 
-  await prisma.siteSetting.upsert({
-    where: { key },
-    create: {
-      key,
-      value: JSON.stringify(challenge),
-      group: "admin-security",
-      description: "Temporary hashed admin email OTP challenge",
-    },
-    update: {
-      value: JSON.stringify(challenge),
-      group: "admin-security",
-      description: "Temporary hashed admin email OTP challenge",
-    },
+    await prisma.siteSetting.deleteMany({
+      where: {
+        key: reservationKey,
+        value: reservationValue,
+      },
+    });
+
+    throw error;
+  }
+
+  // Publish the new challenge only if this request still owns the
+  // reservation.
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`
+      SELECT pg_advisory_xact_lock(
+        hashtextextended(${reservationKey}, 0)
+      )
+    `;
+
+    const current = await tx.siteSetting.findUnique({
+      where: { key: reservationKey },
+      select: { value: true },
+    });
+
+    const reservation = current
+      ? parseOtpReservation(current.value)
+      : null;
+
+    if (!reservation || reservation.token !== reservationToken) {
+      throw new Error(
+        "The verification request changed. Please request a new code."
+      );
+    }
+
+    await tx.siteSetting.upsert({
+      where: { key },
+      create: {
+        key,
+        value: JSON.stringify(challenge),
+        group: "admin-security",
+        description: "Temporary hashed admin email OTP challenge",
+      },
+      update: {
+        value: JSON.stringify(challenge),
+        group: "admin-security",
+        description: "Temporary hashed admin email OTP challenge",
+      },
+    });
+
+    await tx.siteSetting.update({
+      where: { key: reservationKey },
+      data: {
+        value: JSON.stringify({
+          lastSentAt: now,
+          pendingUntil: 0,
+          token: reservationToken,
+        } satisfies OtpReservation),
+      },
+    });
   });
 
   const cookieStore = await cookies();
@@ -520,7 +642,7 @@ export async function verifyAdminOtp(
 
   const email = (
     cookieStore.get(OTP_COOKIE_NAME)?.value || ""
-  ).toLowerCase();
+  ).trim().toLowerCase();
 
   if (!email || !isAdminEmailAllowed(email)) {
     throw new Error(
@@ -550,11 +672,16 @@ export async function verifyAdminOtp(
     challenge.expiresAt <= now ||
     challenge.attempts >= OTP_MAX_ATTEMPTS
   ) {
-    await prisma.siteSetting.deleteMany({
-      where: { key },
+    const removed = await prisma.siteSetting.deleteMany({
+      where: {
+        key,
+        value: record.value,
+      },
     });
 
-    cookieStore.delete(OTP_COOKIE_NAME);
+    if (removed.count === 1) {
+      cookieStore.delete(OTP_COOKIE_NAME);
+    }
 
     throw new Error(
       "Verification code expired. Request a new code."
@@ -567,19 +694,33 @@ export async function verifyAdminOtp(
     const nextAttempts = challenge.attempts + 1;
 
     if (nextAttempts >= OTP_MAX_ATTEMPTS) {
-      await prisma.siteSetting.deleteMany({
-        where: { key },
+      const consumed = await prisma.siteSetting.deleteMany({
+        where: {
+          key,
+          value: record.value,
+        },
       });
 
-      cookieStore.delete(OTP_COOKIE_NAME);
+      if (consumed.count === 1) {
+        cookieStore.delete(OTP_COOKIE_NAME);
+
+        throw new Error(
+          "Too many incorrect attempts. Sign in again to request a new code."
+        );
+      }
 
       throw new Error(
-        "Too many incorrect attempts. Sign in again to request a new code."
+        "The verification code changed. Please enter the latest code."
       );
     }
 
-    await prisma.siteSetting.update({
-      where: { key },
+    // Atomic compare-and-swap prevents concurrent requests
+    // from overwriting one another's attempt counter.
+    const updated = await prisma.siteSetting.updateMany({
+      where: {
+        key,
+        value: record.value,
+      },
       data: {
         value: JSON.stringify({
           ...challenge,
@@ -588,14 +729,30 @@ export async function verifyAdminOtp(
       },
     });
 
+    if (updated.count !== 1) {
+      throw new Error(
+        "The verification code changed. Please enter the latest code."
+      );
+    }
+
     throw new Error(
       `Incorrect verification code. ${OTP_MAX_ATTEMPTS - nextAttempts} attempts remaining.`
     );
   }
 
-  await prisma.siteSetting.deleteMany({
-    where: { key },
+  // A challenge can be consumed by only one concurrent verification.
+  const consumed = await prisma.siteSetting.deleteMany({
+    where: {
+      key,
+      value: record.value,
+    },
   });
+
+  if (consumed.count !== 1) {
+    throw new Error(
+      "This verification code has already been used or replaced. Request a new code."
+    );
+  }
 
   cookieStore.delete(OTP_COOKIE_NAME);
 
@@ -623,16 +780,9 @@ export async function isAdminAuthenticated(): Promise<boolean> {
 export async function clearAdminSession(): Promise<void> {
   const cookieStore = await cookies();
 
-  const pendingEmail =
-    cookieStore.get(OTP_COOKIE_NAME)?.value || "";
-
-  if (pendingEmail && isAdminEmailAllowed(pendingEmail)) {
-    await prisma.siteSetting.deleteMany({
-      where: {
-        key: otpStorageKey(pendingEmail),
-      },
-    });
-  }
+  // OTP challenges are shared by email across browsers.
+  // Logging out from one browser must not invalidate
+  // another browser's pending verification request.
 
   cookieStore.delete(COOKIE_NAME);
   cookieStore.delete(OTP_COOKIE_NAME);
