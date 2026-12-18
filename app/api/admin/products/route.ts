@@ -17,6 +17,12 @@ const PRODUCT_TYPES = [
   "DIGITAL_PRODUCT",
 ] as const;
 
+const CUSTOM_TYPE_ALLOWED_TYPES = [
+  "WEB_APP",
+  "ONLINE_TOOL",
+  "DIGITAL_PRODUCT",
+] as const;
+
 const PUBLISH_STATUSES = ["draft", "published", "archived"] as const;
 const DOWNLOAD_MODES = ["APK", "PLAY_STORE", "COMING_SOON"] as const;
 
@@ -25,6 +31,7 @@ const MAX_DESCRIPTION_LENGTH = 200_000;
 const MAX_CODE_LENGTH = 20_000;
 const MAX_REQUEST_SIZE = 1_000_000;
 const MAX_PRICE = "9999999999.99";
+const MAX_CUSTOM_TYPE_LENGTH = 80;
 
 type ProductType = (typeof PRODUCT_TYPES)[number];
 type PublishStatus = (typeof PUBLISH_STATUSES)[number];
@@ -36,6 +43,7 @@ type ProductInput = {
   description: string;
   shortDescription: string;
   type: ProductType;
+  customType: string | null;
   publishStatus: PublishStatus;
   categoryId: string;
   subcategoryId: string;
@@ -341,6 +349,8 @@ function parseProductInput(
   const shortDescription = text(value.shortDescription);
 
   const type = text(value.type) || "DIGITAL_PRODUCT";
+  const customTypeValue = text(value.customType);
+  const customType = customTypeValue || null;
   const publishStatus = text(value.publishStatus) || "draft";
 
   const categoryId = text(value.categoryId);
@@ -461,6 +471,27 @@ function parseProductInput(
     return { success: false, message: "Invalid product type." };
   }
 
+  if (customType !== null) {
+    if (!validLength(customType, MAX_CUSTOM_TYPE_LENGTH)) {
+      return {
+        success: false,
+        message: "Custom Type must be within 80 characters.",
+      };
+    }
+
+    if (
+      !CUSTOM_TYPE_ALLOWED_TYPES.includes(
+        type as (typeof CUSTOM_TYPE_ALLOWED_TYPES)[number]
+      )
+    ) {
+      return {
+        success: false,
+        message:
+          "Custom Type is available only for Other Tools and Digital Products.",
+      };
+    }
+  }
+
   if (!PUBLISH_STATUSES.includes(publishStatus as PublishStatus)) {
     return { success: false, message: "Invalid publishing status." };
   }
@@ -579,6 +610,7 @@ function parseProductInput(
       description,
       shortDescription,
       type: type as ProductType,
+      customType,
       publishStatus: publishStatus as PublishStatus,
       categoryId,
       subcategoryId,
@@ -699,6 +731,7 @@ function productData(data: ProductInput) {
     description: data.description || null,
     shortDescription: data.shortDescription || null,
     type: data.type,
+    customType: data.customType,
     status: data.publishStatus,
     publishStatus: data.publishStatus,
     isFeatured: data.isFeatured,
