@@ -7,117 +7,51 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-const STORAGE_BUCKET = "product-media";
+type PublicImage = {
+  id: string;
+  fileUrl: string;
+  storageKey: string | null;
+  folder: string | null;
+  altText: string | null;
+};
 
-type SignedUrlCache = Map<string, Promise<string | null>>;
-
-function isSafeHttpUrl(value: string) {
+function getSafeExternalImageUrl(value: string) {
   try {
     const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:";
+
+    if (
+      !["https:", "http:"].includes(url.protocol) ||
+      url.username ||
+      url.password
+    ) {
+      return null;
+    }
+
+    return url.toString();
   } catch {
-    return false;
-  }
-}
-
-function isValidStorageKey(value: string) {
-  return /^(image|video)\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.[a-z0-9]{1,10}$/i.test(
-    value
-  );
-}
-
-async function requestSignedReadUrl(storageKey: string) {
-  const baseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, "");
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  if (!baseUrl || !serviceKey || !isValidStorageKey(storageKey)) {
-    return null;
-  }
-
-  try {
-    const encodedPath = storageKey
-      .split("/")
-      .map((part) => encodeURIComponent(part))
-      .join("/");
-
-    const response = await fetch(
-      `${baseUrl}/storage/v1/object/sign/${STORAGE_BUCKET}/${encodedPath}`,
-      {
-        method: "POST",
-        headers: {
-          apikey: serviceKey,
-          Authorization: `Bearer ${serviceKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ expiresIn: 3600 }),
-        cache: "no-store",
-      }
-    );
-
-    if (!response.ok) return null;
-
-    const result = await response.json();
-
-    const signedPath =
-      typeof result.signedURL === "string"
-        ? result.signedURL
-        : typeof result.signedUrl === "string"
-          ? result.signedUrl
-          : "";
-
-    if (!signedPath) return null;
-
-    if (isSafeHttpUrl(signedPath)) return signedPath;
-
-    if (signedPath.startsWith("/storage/v1/")) {
-      return `${baseUrl}${signedPath}`;
-    }
-
-    if (signedPath.startsWith("/")) {
-      return `${baseUrl}/storage/v1${signedPath}`;
-    }
-
-    return null;
-  } catch (error) {
-    console.error("Fashion image signing failed:", error);
     return null;
   }
 }
 
-async function createSignedReadUrl(
-  storageKey: string,
-  cache: SignedUrlCache
-) {
-  if (!isValidStorageKey(storageKey)) return null;
-
-  const cachedRequest = cache.get(storageKey);
-
-  if (cachedRequest) {
-    return cachedRequest;
-  }
-
-  const request = requestSignedReadUrl(storageKey);
-
-  cache.set(storageKey, request);
-
-  return request;
-}
-
-async function getImageUrl(
-  image: {
-    fileUrl: string;
-    storageKey: string | null;
-    folder: string | null;
-  } | null,
-  cache: SignedUrlCache
-) {
+/**
+ * Storage-backed images are delivered through the public media API.
+ * This supports Cloudflare R2 and legacy Supabase media records.
+ */
+function getImageUrl(image: PublicImage | null) {
   if (!image) return null;
 
-  if (image.folder === STORAGE_BUCKET && image.storageKey) {
-    return createSignedReadUrl(image.storageKey, cache);
+  if (
+    image.storageKey &&
+    image.folder === "product-media"
+  ) {
+    return `/api/media/${encodeURIComponent(image.id)}`;
   }
 
-  return isSafeHttpUrl(image.fileUrl) ? image.fileUrl : null;
+  if (!image.storageKey) {
+    return getSafeExternalImageUrl(image.fileUrl);
+  }
+
+  return null;
 }
 
 const PUBLIC_PRODUCT_FILTER: Prisma.ProductWhereInput = {
@@ -141,14 +75,17 @@ const PUBLIC_PRODUCT_SELECT = {
   sellingPrice: true,
   originalPrice: true,
   currency: true,
+
   logo: {
     select: {
+      id: true,
       fileUrl: true,
       storageKey: true,
       folder: true,
       altText: true,
     },
   },
+
   mediaItems: {
     orderBy: {
       displayOrder: "asc",
@@ -157,6 +94,7 @@ const PUBLIC_PRODUCT_SELECT = {
     select: {
       media: {
         select: {
+          id: true,
           fileUrl: true,
           storageKey: true,
           folder: true,
@@ -165,6 +103,7 @@ const PUBLIC_PRODUCT_SELECT = {
       },
     },
   },
+
   fashionColorImages: {
     orderBy: [
       { displayOrder: "asc" },
@@ -176,6 +115,7 @@ const PUBLIC_PRODUCT_SELECT = {
       displayOrder: true,
       media: {
         select: {
+          id: true,
           fileUrl: true,
           storageKey: true,
           folder: true,
@@ -192,38 +132,45 @@ type PublicFashionProduct = Prisma.ProductGetPayload<{
 
 async function serializeProduct(
   product: PublicFashionProduct,
-  displayOrder: number,
-  signedUrlCache: SignedUrlCache
+  displayOrder: number
 ) {
-  const logoUrl = await getImageUrl(
-    product.logo,
-    signedUrlCache
-  );
+  const image = getImageUrl(product.logo);
 
-  const gallery = await Promise.all(
-    product.mediaItems.map(async (mediaItem) => ({
-      fileUrl: await getImageUrl(
-        mediaItem.media,
-        signedUrlCache
-      ),
-      altText: mediaItem.media.altText,
+  const gallery = product.mediaItems
+    .map((item) => ({
+      fileUrl: getImageUrl(item.media),
+      altText: item.media.altText,
     }))
-  );
+    .filter(
+      (
+        item
+      ): item is {
+        fileUrl: string;
+        altText: string | null;
+      } => item.fileUrl !== null
+    );
 
-  const colorGallery = await Promise.all(
-    product.fashionColorImages.map(async (colorImage) => ({
+  const colorGallery = product.fashionColorImages
+    .map((colorImage) => ({
       id: colorImage.id,
       colorName: colorImage.colorName,
       displayOrder: colorImage.displayOrder,
-      fileUrl: await getImageUrl(
-        colorImage.media,
-        signedUrlCache
-      ),
+      fileUrl: getImageUrl(colorImage.media),
       altText:
         colorImage.media.altText ||
         `${product.name} - ${colorImage.colorName}`,
     }))
-  );
+    .filter(
+      (
+        item
+      ): item is {
+        id: string;
+        colorName: string;
+        displayOrder: number;
+        fileUrl: string;
+        altText: string;
+      } => item.fileUrl !== null
+    );
 
   return {
     id: product.id,
@@ -244,34 +191,17 @@ async function serializeProduct(
 
     currency: product.currency || "INR",
 
-    image: logoUrl,
+    image,
     imageAlt: product.logo?.altText || product.name,
 
-    gallery: gallery.filter(
-      (item): item is {
-        fileUrl: string;
-        altText: string | null;
-      } => item.fileUrl !== null
-    ),
-
-    colorGallery: colorGallery.filter(
-      (item): item is {
-        id: string;
-        colorName: string;
-        displayOrder: number;
-        fileUrl: string;
-        altText: string;
-      } => item.fileUrl !== null
-    ),
-
+    gallery,
+    colorGallery,
     displayOrder,
   };
 }
 
 export async function GET() {
   try {
-    const signedUrlCache: SignedUrlCache = new Map();
-
     const [collections, allProducts] = await Promise.all([
       prisma.fashionCollection.findMany({
         where: {
@@ -290,6 +220,7 @@ export async function GET() {
           slug: true,
           description: true,
           displayOrder: true,
+
           products: {
             where: {
               product: {
@@ -330,8 +261,7 @@ export async function GET() {
           collection.products.map((item) =>
             serializeProduct(
               item.product,
-              item.displayOrder,
-              signedUrlCache
+              item.displayOrder
             )
           )
         );
@@ -351,8 +281,7 @@ export async function GET() {
       allProducts.map((product) =>
         serializeProduct(
           product,
-          product.displayOrder,
-          signedUrlCache
+          product.displayOrder
         )
       )
     );
@@ -367,11 +296,15 @@ export async function GET() {
         status: 200,
         headers: {
           "Cache-Control": "no-store, no-cache, must-revalidate",
+          "X-Content-Type-Options": "nosniff",
         },
       }
     );
   } catch (error) {
-    console.error("Public Fashion collections API failed:", error);
+    console.error(
+      "Public Fashion collections API failed:",
+      error
+    );
 
     return NextResponse.json(
       {
@@ -384,6 +317,7 @@ export async function GET() {
         status: 500,
         headers: {
           "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
         },
       }
     );
