@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { createSignedStorageUrl } from "@/lib/supabase-storage";
+import { createR2PresignedGetUrl } from "@/lib/r2-storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -46,6 +47,10 @@ function hashIp(ip: string | null) {
   return createHash("sha256")
     .update(ip)
     .digest("hex");
+}
+
+function isR2StorageKey(storageKey: string) {
+  return storageKey.startsWith("apk/r2/");
 }
 
 export async function GET(
@@ -116,11 +121,18 @@ export async function GET(
       });
 
       if (latestVersion) {
-        destinationUrl = await createSignedStorageUrl(
-          APK_BUCKET,
-          latestVersion.storageKey,
-          SIGNED_URL_EXPIRY
-        );
+        if (isR2StorageKey(latestVersion.storageKey)) {
+          destinationUrl = await createR2PresignedGetUrl(
+            latestVersion.storageKey,
+            SIGNED_URL_EXPIRY
+          );
+        } else {
+          destinationUrl = await createSignedStorageUrl(
+            APK_BUCKET,
+            latestVersion.storageKey,
+            SIGNED_URL_EXPIRY
+          );
+        }
 
         versionId = latestVersion.id;
       } else if (config?.mode === "APK") {
@@ -139,7 +151,10 @@ export async function GET(
       destinationUrl = safeExternalUrl(config.playStoreUrl);
       eventType = "PLAY_STORE_CLICK";
     } else {
-      return jsonError("This product does not have a downloadable file.", 409);
+      return jsonError(
+        "This product does not have a downloadable file.",
+        409
+      );
     }
 
     if (!destinationUrl) {
