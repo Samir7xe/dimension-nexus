@@ -1,5 +1,7 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { createR2PresignedGetUrl } from "@/lib/r2-storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,8 +44,14 @@ function getSupabaseConfig() {
   };
 }
 
-function isValidStorageKey(value: string) {
+function isValidSupabaseStorageKey(value: string) {
   return /^image\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp|gif|avif)$/i.test(
+    value
+  );
+}
+
+function isValidR2MediaKey(value: string) {
+  return /^products\/media\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp|gif|avif)$/i.test(
     value
   );
 }
@@ -189,15 +197,26 @@ export async function GET(
       return notFound();
     }
 
-    // Supabase-hosted permanent image.
+    // New Cloudflare R2 image delivery.
     if (
       media.folder === BUCKET &&
-      media.storageKey
+      media.storageKey &&
+      isValidR2MediaKey(media.storageKey)
     ) {
-      if (!isValidStorageKey(media.storageKey)) {
-        return notFound();
-      }
+      const signedUrl = await createR2PresignedGetUrl(
+        media.storageKey,
+        SIGNED_URL_EXPIRES_IN
+      );
 
+      return redirectToImage(signedUrl);
+    }
+
+    // Legacy Supabase image delivery.
+    if (
+      media.folder === BUCKET &&
+      media.storageKey &&
+      isValidSupabaseStorageKey(media.storageKey)
+    ) {
       const { origin, key } = getSupabaseConfig();
 
       const endpoint =
