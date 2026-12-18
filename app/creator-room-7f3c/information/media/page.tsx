@@ -4,10 +4,12 @@ import { revalidatePath } from "next/cache";
 import { AdminShell } from "../../admin-shell";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
+import { deleteR2Object } from "@/lib/r2-storage";
 import { MediaLibraryUploader } from "@/components/admin/MediaLibraryUploader";
 import { MediaLibraryPreview } from "@/components/admin/MediaLibraryPreview";
 
 const PAGE_PATH = "/creator-room-7f3c/information/media";
+const R2_MEDIA_PREFIX = "products/media/";
 
 async function requireAdmin() {
   const session = await getAdminSession();
@@ -177,6 +179,7 @@ async function deleteMedia(formData: FormData) {
     where: { id },
     select: {
       id: true,
+      storageKey: true,
       _count: {
         select: {
           productLinks: true,
@@ -200,10 +203,31 @@ async function deleteMedia(formData: FormData) {
   }
 
   try {
+    // Only delete objects uploaded to the Media Library R2 prefix.
+    // Legacy Supabase objects and unrelated R2 objects remain untouched.
+    if (asset.storageKey) {
+      if (!asset.storageKey.startsWith(R2_MEDIA_PREFIX)) {
+        redirect(`${PAGE_PATH}?error=storage-prefix`);
+      }
+
+      // Delete the actual R2 object before deleting its database record.
+      // If R2 fails, the database record remains available for retry.
+      await deleteR2Object(asset.storageKey);
+    }
+
     await prisma.mediaAsset.delete({
       where: { id },
     });
-  } catch {
+  } catch (error) {
+    if (
+      error &&
+      typeof error === "object" &&
+      "digest" in error
+    ) {
+      throw error;
+    }
+
+    console.error("Media asset deletion failed:", error);
     redirect(`${PAGE_PATH}?error=delete`);
   }
 
@@ -215,8 +239,10 @@ const errors: Record<string, string> = {
   url: "সঠিক HTTP অথবা HTTPS Image URL দিন।",
   invalid: "তথ্যগুলো যাচাই করে আবার চেষ্টা করুন।",
   save: "Media Asset সংরক্ষণ করা যায়নি।",
-  delete: "Media Asset মুছে ফেলা যায়নি।",
+  delete: "Image Storage থেকে মুছে ফেলা যায়নি। আবার চেষ্টা করুন।",
   "not-found": "এই Media Asset খুঁজে পাওয়া যায়নি।",
+  "storage-prefix":
+    "এই Storage File Media Library-এর অনুমোদিত R2 Folder-এর নয়। নিরাপত্তার জন্য Delete করা হয়নি।",
   "in-use":
     "এই Image কোনো Product, Product Logo অথবা Fashion Color Gallery-তে ব্যবহৃত হচ্ছে। আগে সেই সংযোগ সরাতে হবে।",
 };
@@ -224,7 +250,7 @@ const errors: Record<string, string> = {
 const successMessages: Record<string, string> = {
   added: "নতুন Image Media Library-তে যোগ হয়েছে।",
   updated: "Media Asset আপডেট হয়েছে।",
-  deleted: "Media Asset মুছে ফেলা হয়েছে।",
+  deleted: "Image Storage এবং Media Library থেকে মুছে ফেলা হয়েছে।",
 };
 
 function formatFileSize(bytes: bigint | null) {
