@@ -1,6 +1,8 @@
 
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { getAdminSession } from "@/lib/admin-auth";
 import AdminShell from "../admin-shell";
 
 export const dynamic = "force-dynamic";
@@ -96,6 +98,16 @@ const quickLinks = [
 
 async function getDashboardData() {
   try {
+    const now = new Date();
+
+    const activeNotificationWhere = {
+      isActive: true,
+      OR: [
+        { expiresAt: null },
+        { expiresAt: { gt: now } },
+      ],
+    };
+
     const [
       totalProducts,
       publishedProducts,
@@ -106,6 +118,8 @@ async function getDashboardData() {
       recentActivities,
       recentAnalytics,
       totalFashionClicks,
+      unreadNotifications,
+      recentNotifications,
     ] = await Promise.all([
       prisma.product.count(),
 
@@ -157,6 +171,29 @@ async function getDashboardData() {
       prisma.analyticsEvent.count(),
 
       prisma.fashionGoClick.count(),
+
+      prisma.notification.count({
+        where: {
+          ...activeNotificationWhere,
+          isRead: false,
+        },
+      }),
+
+      prisma.notification.findMany({
+        where: activeNotificationWhere,
+        orderBy: {
+          createdAt: "desc",
+        },
+        take: 4,
+        select: {
+          id: true,
+          title: true,
+          message: true,
+          type: true,
+          isRead: true,
+          createdAt: true,
+        },
+      }),
     ]);
 
     return {
@@ -170,6 +207,8 @@ async function getDashboardData() {
       recentActivities,
       recentAnalytics,
       totalFashionClicks,
+      unreadNotifications,
+      recentNotifications,
     };
   } catch (error) {
     console.error("Admin dashboard data loading failed:", error);
@@ -185,11 +224,20 @@ async function getDashboardData() {
       recentActivities: [],
       recentAnalytics: 0,
       totalFashionClicks: 0,
+      unreadNotifications: 0,
+      recentNotifications: [],
     };
   }
 }
 
 export default async function AdminDashboardPage() {
+  // Never expose private dashboard information without an admin session.
+  const session = await getAdminSession();
+
+  if (!session) {
+    redirect("/creator-room-7f3c");
+  }
+
   const data = await getDashboardData();
 
   const stats = [
@@ -238,6 +286,12 @@ export default async function AdminDashboardPage() {
       href: "/creator-room-7f3c/information/products",
       icon: "▤",
     },
+    {
+      title: "Unread Notifications",
+      value: data.unreadNotifications,
+      href: "/creator-room-7f3c/settings/notifications",
+      icon: "♧",
+    },
   ];
 
   return (
@@ -270,7 +324,7 @@ export default async function AdminDashboardPage() {
         </section>
 
         {!data.success && (
-          <div className="data-warning">
+          <div className="data-warning" role="alert">
             Dashboard-এর Database তথ্য এই মুহূর্তে লোড করা যায়নি।
             নিচের সংখ্যা দেখানো হচ্ছে না। পেজ Reload করে আবার চেষ্টা করুন।
           </div>
@@ -330,6 +384,67 @@ export default async function AdminDashboardPage() {
               </Link>
             ))}
           </div>
+        </section>
+
+        <section className="section">
+          <div className="section-heading">
+            <div>
+              <span className="eyebrow">NOTIFICATION CENTER</span>
+              <h2>Recent Notifications</h2>
+            </div>
+
+            <Link
+              href="/creator-room-7f3c/settings/notifications"
+              className="view-all"
+            >
+              Manage All ↗
+            </Link>
+          </div>
+
+          {!data.success ? (
+            <div className="empty-state">
+              Notification তথ্য পাওয়া যাচ্ছে না।
+            </div>
+          ) : data.recentNotifications.length === 0 ? (
+            <div className="empty-state">
+              বর্তমানে কোনো Active Notification নেই।
+            </div>
+          ) : (
+            <div className="notification-list">
+              {data.recentNotifications.map((notification) => (
+                <article
+                  className={`notification-card ${
+                    notification.isRead ? "notification-read" : "notification-unread"
+                  }`}
+                  key={notification.id}
+                >
+                  <div className="notification-top">
+                    <span
+                      className={`notification-type notification-type-${notification.type.toLowerCase()}`}
+                    >
+                      {notification.type}
+                    </span>
+
+                    <span className="notification-read-status">
+                      {notification.isRead ? "READ" : "UNREAD"}
+                    </span>
+                  </div>
+
+                  <strong className="notification-title">
+                    {notification.title}
+                  </strong>
+
+                  <p className="notification-message">
+                    {notification.message}
+                  </p>
+
+                  <time className="notification-date">
+                    {formatDate(notification.createdAt)}
+                  </time>
+                </article>
+              ))}
+            </div>
+          )}
         </section>
 
         <section className="section">
@@ -608,7 +723,7 @@ export default async function AdminDashboardPage() {
 
         .pending-grid {
           display: grid;
-          grid-template-columns: repeat(3, minmax(0, 1fr));
+          grid-template-columns: repeat(4, minmax(0, 1fr));
           gap: 10px;
         }
 
@@ -636,6 +751,96 @@ export default async function AdminDashboardPage() {
           grid-column: 2;
           color: #f0d38b;
           font-size: 19px;
+        }
+
+        .notification-list {
+          display: grid;
+          gap: 9px;
+        }
+
+        .notification-card {
+          display: grid;
+          gap: 8px;
+          padding: 14px;
+          border: 1px solid #29445d;
+          border-radius: 12px;
+          background: #0d1d30;
+        }
+
+        .notification-unread {
+          border-left: 3px solid #62dcd8;
+        }
+
+        .notification-read {
+          opacity: .82;
+        }
+
+        .notification-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+        }
+
+        .notification-type,
+        .notification-read-status {
+          display: inline-flex;
+          align-items: center;
+          width: fit-content;
+          padding: 5px 8px;
+          border-radius: 6px;
+          font-size: 8px;
+          font-weight: 850;
+          letter-spacing: .5px;
+        }
+
+        .notification-type {
+          border: 1px solid #31516a;
+          background: #142c42;
+          color: #8bdcff;
+        }
+
+        .notification-type-success {
+          border-color: #286b5b;
+          background: #10372f;
+          color: #8af0c9;
+        }
+
+        .notification-type-warning {
+          border-color: #6a5934;
+          background: #332b1c;
+          color: #f2d58b;
+        }
+
+        .notification-type-important {
+          border-color: #71394b;
+          background: #351b29;
+          color: #ffb3bd;
+        }
+
+        .notification-read-status {
+          background: #172a3d;
+          color: #a3b8ca;
+        }
+
+        .notification-title {
+          color: #e6f2ff;
+          font-size: 12px;
+          overflow-wrap: anywhere;
+        }
+
+        .notification-message {
+          margin: 0;
+          color: #9aafc3;
+          font-size: 10px;
+          line-height: 1.7;
+          white-space: pre-wrap;
+          overflow-wrap: anywhere;
+        }
+
+        .notification-date {
+          color: #6dd9d9;
+          font-size: 9px;
         }
 
         .quick-grid {
@@ -805,6 +1010,151 @@ export default async function AdminDashboardPage() {
           background: #11283d;
         }
 
+        .view-all:focus-visible,
+        .stat-card:focus-visible,
+        .pending-card:focus-visible,
+        .quick-card:focus-visible {
+          outline: 2px solid #55ded7;
+          outline-offset: 3px;
+        }
+
+        /* LIGHT THEME */
+        html[data-theme="light"] .dashboard {
+          color: #173647;
+        }
+
+        html[data-theme="light"] .welcome {
+          border-color: #b9d4dc;
+          background:
+            radial-gradient(circle at 90% 20%, #e8c86b35, transparent 30%),
+            radial-gradient(circle at 85% 75%, #16aebd20, transparent 35%),
+            linear-gradient(125deg, #e5f1f3, #f3f7f8);
+        }
+
+        html[data-theme="light"] .welcome h2 {
+          color: #173647;
+        }
+
+        html[data-theme="light"] .welcome p,
+        html[data-theme="light"] .session {
+          color: #526e7b;
+        }
+
+        html[data-theme="light"] .brand-mark {
+          border-color: #9acbd0;
+          background: linear-gradient(145deg, #d6edf0, #eaf4f5);
+          box-shadow: 0 0 28px #21b9c31a;
+        }
+
+        html[data-theme="light"] .brand-mark span {
+          color: #078c9c;
+        }
+
+        html[data-theme="light"] .section-heading h2 {
+          color: #173647;
+        }
+
+        html[data-theme="light"] .live-indicator {
+          color: #54727f;
+        }
+
+        html[data-theme="light"] .stat-card,
+        html[data-theme="light"] .quick-card,
+        html[data-theme="light"] .activity-item,
+        html[data-theme="light"] .notification-card {
+          border-color: #c8dce1;
+          background: #ffffff;
+        }
+
+        html[data-theme="light"] .stat-title,
+        html[data-theme="light"] .pending-name,
+        html[data-theme="light"] .system-grid span {
+          color: #617b87;
+        }
+
+        html[data-theme="light"] .stat-card strong {
+          color: #173647;
+        }
+
+        html[data-theme="light"] .pending-card {
+          border-color: #d5dfe2;
+          background: #f4f8f9;
+        }
+
+        html[data-theme="light"] .pending-name {
+          color: #526d79;
+        }
+
+        html[data-theme="light"] .pending-card strong {
+          color: #8c6b1d;
+        }
+
+        html[data-theme="light"] .quick-name,
+        html[data-theme="light"] .activity-content strong,
+        html[data-theme="light"] .notification-title {
+          color: #173647;
+        }
+
+        html[data-theme="light"] .quick-group,
+        html[data-theme="light"] .activity-content span,
+        html[data-theme="light"] .activity-content time,
+        html[data-theme="light"] .notification-date {
+          color: #287e86;
+        }
+
+        html[data-theme="light"] .activity-content p,
+        html[data-theme="light"] .notification-message {
+          color: #526d79;
+        }
+
+        html[data-theme="light"] .notification-unread {
+          border-left-color: #079eaa;
+        }
+
+        html[data-theme="light"] .notification-read-status {
+          background: #edf3f5;
+          color: #627b86;
+        }
+
+        html[data-theme="light"] .system-panel {
+          border-color: #c6dce0;
+          background:
+            radial-gradient(circle at 90% 0%, #e8c86b28, transparent 35%),
+            #f2f7f8;
+        }
+
+        html[data-theme="light"] .system-grid div {
+          border-color: #d0e0e3;
+          background: #ffffff;
+        }
+
+        html[data-theme="light"] .system-grid strong {
+          color: #087f91;
+        }
+
+        html[data-theme="light"] .system-note {
+          color: #607985;
+        }
+
+        html[data-theme="light"] .empty-state {
+          border-color: #cbdde1;
+          background: #f3f7f8;
+          color: #58727e;
+        }
+
+        html[data-theme="light"] .data-warning {
+          border-color: #d9c58f;
+          background: #fff9e9;
+          color: #775b20;
+        }
+
+        html[data-theme="light"] .stat-card:hover,
+        html[data-theme="light"] .pending-card:hover,
+        html[data-theme="light"] .quick-card:hover {
+          border-color: #079db8;
+          background: #eaf6f7;
+        }
+
         @media (max-width: 720px) {
           .stats-grid {
             grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -815,7 +1165,7 @@ export default async function AdminDashboardPage() {
           }
 
           .pending-grid {
-            grid-template-columns: 1fr;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
           }
         }
 
@@ -852,6 +1202,10 @@ export default async function AdminDashboardPage() {
 
           .stat-card strong {
             font-size: 22px;
+          }
+
+          .pending-grid {
+            grid-template-columns: 1fr;
           }
         }
 
