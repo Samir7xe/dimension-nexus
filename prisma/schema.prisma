@@ -1,3 +1,4 @@
+
 generator client {
   provider = "prisma-client-js"
   output   = "../app/generated/prisma"
@@ -124,6 +125,10 @@ model Product {
   description         String?       @db.Text
   shortDescription    String?       @db.Text
   type                ProductType   @default(DIGITAL_PRODUCT)
+
+  // Optional custom type label for admin-defined product types.
+  customType          String?
+
   status              String        @default("draft")
   publishStatus       PublishStatus @default(draft)
   isFeatured          Boolean       @default(false)
