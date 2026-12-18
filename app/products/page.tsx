@@ -1,33 +1,160 @@
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
-import { useLanguage, type SiteLanguage } from "@/components/LanguageProvider";
+import {
+  useLanguage,
+  type SiteLanguage,
+} from "@/components/LanguageProvider";
 
-type FashionImage = {
+type ProductType =
+  | "ANDROID_APK"
+  | "PLAY_STORE_APP"
+  | "WEBSITE"
+  | "WEB_APP"
+  | "ONLINE_TOOL"
+  | "DIGITAL_PRODUCT";
+
+type ProductImage = {
+  id: string;
   fileUrl: string;
   altText: string | null;
+  mediaType?: string;
 };
 
-type FashionProduct = {
+type Product = {
   id: string;
   name: string;
   slug: string;
-  type: string;
-  shopUrl: string | null;
-  image: string | null;
-  imageAlt: string;
-  sellingPrice: number | string | null;
-  originalPrice: number | string | null;
-  currency: string;
-  gallery: FashionImage[];
-  displayOrder: number;
+  description?: string | null;
+  shortDescription?: string | null;
+  type: ProductType;
+  sellingPrice: string | number | null;
+  originalPrice: string | number | null;
+  currency?: string | null;
+  logo: ProductImage | null;
+  mediaItems: {
+    id: string;
+    displayOrder: number;
+    media: ProductImage;
+  }[];
+  category: {
+    id: string;
+    name: string;
+    slug: string;
+  } | null;
+  subcategory: {
+    id: string;
+    name: string;
+    slug: string;
+  } | null;
+  rating?: {
+    average: number;
+    count: number;
+  };
+};
+
+type Category = {
+  id: string;
+  name: string;
+  slug: string;
+};
+
+type ProductsResponse = {
+  success: boolean;
+  products: Product[];
+  total: number;
+  totalPages: number;
+  facets?: {
+    categories?: Category[];
+    categoriesByType?: Record<string, Category[]>;
+  };
+};
+
+const PRODUCT_TYPES: {
+  value: ProductType;
+  label: string;
+}[] = [
+  { value: "ANDROID_APK", label: "Android APK" },
+  { value: "PLAY_STORE_APP", label: "Play Store Apps" },
+  { value: "WEBSITE", label: "Websites" },
+  { value: "WEB_APP", label: "Web Apps" },
+  { value: "ONLINE_TOOL", label: "Online Tools" },
+  { value: "DIGITAL_PRODUCT", label: "Digital Products" },
+];
+
+const TRANSLATIONS: Partial<
+  Record<SiteLanguage, Record<string, string>>
+> = {
+  EN: {
+    eyebrow: "DIMENSION NEXUS / EXPLORE",
+    title: "All Products",
+    subtitle: "Explore applications, websites, tools and digital products.",
+    type: "Type",
+    category: "Category",
+    product: "Product",
+    allTypes: "All Types",
+    allCategories: "All Categories",
+    allProducts: "All Products",
+    loading: "Loading products...",
+    errorTitle: "Unable to load products",
+    errorMessage: "Please check your connection and try again.",
+    retry: "Try Again",
+    emptyTitle: "No Products Found",
+    emptyMessage: "Published products matching these filters will appear here.",
+    priceUnavailable: "Price unavailable",
+    clear: "Clear Filters",
+    count: "products",
+    footer: "Innovating Beyond Dimensions.",
+  },
+  "বাংলা": {
+    eyebrow: "ডাইমেনশন নেক্সাস / এক্সপ্লোর",
+    title: "সকল প্রোডাক্ট",
+    subtitle: "অ্যাপ্লিকেশন, ওয়েবসাইট, টুলস ও ডিজিটাল প্রোডাক্ট দেখুন।",
+    type: "ধরন",
+    category: "ক্যাটাগরি",
+    product: "প্রোডাক্ট",
+    allTypes: "সকল ধরন",
+    allCategories: "সকল ক্যাটাগরি",
+    allProducts: "সকল প্রোডাক্ট",
+    loading: "প্রোডাক্ট লোড হচ্ছে...",
+    errorTitle: "প্রোডাক্ট লোড করা যায়নি",
+    errorMessage: "ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।",
+    retry: "আবার চেষ্টা করুন",
+    emptyTitle: "কোনো প্রোডাক্ট পাওয়া যায়নি",
+    emptyMessage: "এই ফিল্টারের সঙ্গে মিলে যাওয়া প্রকাশিত প্রোডাক্ট এখানে দেখা যাবে।",
+    priceUnavailable: "দাম পাওয়া যায়নি",
+    clear: "ফিল্টার মুছুন",
+    count: "টি প্রোডাক্ট",
+    footer: "মাত্রার সীমানা পেরিয়ে উদ্ভাবন।",
+  },
+  "हिन्दी": {
+    eyebrow: "DIMENSION NEXUS / EXPLORE",
+    title: "सभी उत्पाद",
+    subtitle: "ऐप्स, वेबसाइट, टूल और डिजिटल उत्पाद देखें।",
+    type: "प्रकार",
+    category: "श्रेणी",
+    product: "उत्पाद",
+    allTypes: "सभी प्रकार",
+    allCategories: "सभी श्रेणियां",
+    allProducts: "सभी उत्पाद",
+    loading: "उत्पाद लोड हो रहे हैं...",
+    errorTitle: "उत्पाद लोड नहीं हो सके",
+    errorMessage: "कनेक्शन जांचें और फिर कोशिश करें।",
+    retry: "फिर कोशिश करें",
+    emptyTitle: "कोई उत्पाद नहीं मिला",
+    emptyMessage: "प्रकाशित उत्पाद यहां दिखाई देंगे।",
+    priceUnavailable: "कीमत उपलब्ध नहीं",
+    clear: "फ़िल्टर हटाएं",
+    count: "उत्पाद",
+    footer: "आयामों से आगे नवाचार।",
+  },
 };
 
 function formatPrice(
-  value: number | string | null | undefined,
+  value: string | number | null | undefined,
   currency = "INR"
 ): string | null {
   if (value === null || value === undefined || value === "") {
@@ -52,8 +179,8 @@ function formatPrice(
 }
 
 function getDiscount(
-  sellingPrice: number | string | null,
-  originalPrice: number | string | null
+  sellingPrice: string | number | null,
+  originalPrice: string | number | null
 ): number | null {
   if (
     sellingPrice === null ||
@@ -80,183 +207,316 @@ function getDiscount(
   return Math.round(((original - selling) / original) * 100);
 }
 
-function getProductImage(product: FashionProduct): string | null {
-  if (product.image) {
-    return product.image;
+function getProductImage(product: Product): ProductImage | null {
+  if (product.logo?.fileUrl) {
+    return product.logo;
   }
 
-  return product.gallery?.[0]?.fileUrl || null;
+  const firstImage = product.mediaItems
+    ?.slice()
+    .sort((a, b) => a.displayOrder - b.displayOrder)
+    .find((item) => item.media?.fileUrl);
+
+  return firstImage?.media || null;
 }
 
-const GRID_TRANSLATIONS: Record<SiteLanguage, Record<string, string>> = {
-  EN: {
-    eyebrow: "DIMENSION NEXUS / FASHION",
-    title: "Fashion",
-    loading: "Loading Fashion products...",
-    loadError: "Unable to load products",
-    loadMessage:
-      "Fashion products could not be loaded right now. Please try again.",
-    retry: "Try Again",
-    emptyTitle: "No Fashion Products Yet",
-    emptyMessage: "Published Fashion products will appear here.",
-    priceUnavailable: "Price unavailable",
-    viewProduct: "View",
-    footer: "Innovating Beyond Dimensions.",
-  },
-  "বাংলা": {
-    eyebrow: "ডাইমেনশন নেক্সাস / ফ্যাশন",
-    title: "ফ্যাশন",
-    loading: "ফ্যাশন পণ্য লোড হচ্ছে...",
-    loadError: "পণ্য লোড করা যায়নি",
-    loadMessage:
-      "এই মুহূর্তে ফ্যাশন পণ্য লোড করা যায়নি। আবার চেষ্টা করুন।",
-    retry: "আবার চেষ্টা করুন",
-    emptyTitle: "এখনও কোনো ফ্যাশন পণ্য নেই",
-    emptyMessage: "প্রকাশিত ফ্যাশন পণ্য এখানে দেখা যাবে।",
-    priceUnavailable: "দাম পাওয়া যায়নি",
-    viewProduct: "দেখুন",
-    footer: "মাত্রার সীমানা পেরিয়ে উদ্ভাবন।",
-  },
-  "हिन्दी": {
-    eyebrow: "डायमेंशन नेक्सस / फैशन",
-    title: "फैशन",
-    loading: "फैशन उत्पाद लोड हो रहे हैं...",
-    loadError: "उत्पाद लोड नहीं हो सके",
-    loadMessage:
-      "अभी फैशन उत्पाद लोड नहीं हो सके। कृपया फिर कोशिश करें।",
-    retry: "फिर कोशिश करें",
-    emptyTitle: "अभी कोई फैशन उत्पाद नहीं",
-    emptyMessage: "प्रकाशित फैशन उत्पाद यहां दिखाई देंगे।",
-    priceUnavailable: "कीमत उपलब्ध नहीं",
-    viewProduct: "देखें",
-    footer: "आयामों से आगे नवाचार।",
-  },
-  ES: {
-    eyebrow: "DIMENSION NEXUS / MODA",
-    title: "Moda",
-    loading: "Cargando productos de moda...",
-    loadError: "No se pudieron cargar los productos",
-    loadMessage:
-      "No se pudieron cargar los productos ahora. Inténtalo de nuevo.",
-    retry: "Reintentar",
-    emptyTitle: "Aún no hay productos de moda",
-    emptyMessage: "Los productos de moda publicados aparecerán aquí.",
-    priceUnavailable: "Precio no disponible",
-    viewProduct: "Ver",
-    footer: "Innovando más allá de las dimensiones.",
-  },
-  FR: {
-    eyebrow: "DIMENSION NEXUS / MODE",
-    title: "Mode",
-    loading: "Chargement des produits de mode...",
-    loadError: "Impossible de charger les produits",
-    loadMessage:
-      "Les produits ne peuvent pas être chargés maintenant. Réessayez.",
-    retry: "Réessayer",
-    emptyTitle: "Aucun produit de mode",
-    emptyMessage: "Les produits de mode publiés apparaîtront ici.",
-    priceUnavailable: "Prix indisponible",
-    viewProduct: "Voir",
-    footer: "Innover au-delà des dimensions.",
-  },
-  AR: {
-    eyebrow: "دايمنشن نيكسس / الأزياء",
-    title: "الأزياء",
-    loading: "جارٍ تحميل منتجات الأزياء...",
-    loadError: "تعذر تحميل المنتجات",
-    loadMessage:
-      "تعذر تحميل منتجات الأزياء الآن. يرجى المحاولة مرة أخرى.",
-    retry: "حاول مرة أخرى",
-    emptyTitle: "لا توجد منتجات أزياء بعد",
-    emptyMessage: "ستظهر منتجات الأزياء المنشورة هنا.",
-    priceUnavailable: "السعر غير متاح",
-    viewProduct: "عرض",
-    footer: "الابتكار بلا حدود.",
-  },
-  "中文": {
-    eyebrow: "DIMENSION NEXUS / 时尚",
-    title: "时尚",
-    loading: "正在加载时尚商品...",
-    loadError: "无法加载商品",
-    loadMessage: "目前无法加载时尚商品，请重试。",
-    retry: "重试",
-    emptyTitle: "暂无时尚商品",
-    emptyMessage: "已发布的时尚商品将在此显示。",
-    priceUnavailable: "价格不可用",
-    viewProduct: "查看",
-    footer: "创新超越维度。",
-  },
-};
+function getTypeLabel(type: ProductType): string {
+  return (
+    PRODUCT_TYPES.find((item) => item.value === type)?.label ||
+    type.replaceAll("_", " ")
+  );
+}
 
 export default function ProductsPage() {
   const { language } = useLanguage();
-  const t = GRID_TRANSLATIONS[language];
 
-  const [products, setProducts] = useState<FashionProduct[]>([]);
+  const t =
+    TRANSLATIONS[language] ||
+    TRANSLATIONS.EN!;
+
+  const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+
+  const [selectedType, setSelectedType] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("");
+  const [selectedProduct, setSelectedProduct] = useState("");
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [total, setTotal] = useState(0);
 
-  const loadProducts = useCallback(async () => {
-    setLoading(true);
-    setError(false);
+  const loadProducts = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      setError(false);
 
-    try {
-      const response = await fetch("/api/fashion/collections", {
-        method: "GET",
-        cache: "no-store",
-      });
+      try {
+        const query = new URLSearchParams();
 
-      if (!response.ok) {
-        throw new Error("Fashion products could not be loaded.");
+        if (selectedType) {
+          query.set("type", selectedType);
+        }
+
+        if (selectedCategory) {
+          query.set("category", selectedCategory);
+        }
+
+        query.set("page", "1");
+        query.set("limit", "100");
+
+        const firstResponse = await fetch(
+          `/api/products?${query.toString()}`,
+          {
+            method: "GET",
+            cache: "no-store",
+            signal,
+          }
+        );
+
+        if (!firstResponse.ok) {
+          throw new Error("Products request failed.");
+        }
+
+        const firstData =
+          (await firstResponse.json()) as ProductsResponse;
+
+        if (
+          !firstData.success ||
+          !Array.isArray(firstData.products)
+        ) {
+          throw new Error("Invalid products response.");
+        }
+
+        const nextCategories =
+          selectedType
+            ? firstData.facets?.categoriesByType?.[selectedType] || []
+            : firstData.facets?.categories || [];
+
+        setCategories(nextCategories);
+        setTotal(firstData.total || 0);
+
+        let allProducts = [...firstData.products];
+
+        const totalPages = Math.min(
+          Math.max(firstData.totalPages || 1, 1),
+          100
+        );
+
+        if (totalPages > 1) {
+          const remainingRequests = Array.from(
+            { length: totalPages - 1 },
+            (_, index) => index + 2
+          );
+
+          const remainingResults = await Promise.all(
+            remainingRequests.map(async (page) => {
+              const pageQuery = new URLSearchParams(query);
+              pageQuery.set("page", String(page));
+
+              const response = await fetch(
+                `/api/products?${pageQuery.toString()}`,
+                {
+                  method: "GET",
+                  cache: "no-store",
+                  signal,
+                }
+              );
+
+              if (!response.ok) {
+                throw new Error("A product page could not be loaded.");
+              }
+
+              const data =
+                (await response.json()) as ProductsResponse;
+
+              if (
+                !data.success ||
+                !Array.isArray(data.products)
+              ) {
+                throw new Error("Invalid products page.");
+              }
+
+              return data.products;
+            })
+          );
+
+          allProducts = [
+            ...allProducts,
+            ...remainingResults.flat(),
+          ];
+        }
+
+        if (signal?.aborted) return;
+
+        setProducts(allProducts);
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") {
+          return;
+        }
+
+        setProducts([]);
+        setCategories([]);
+        setTotal(0);
+        setError(true);
+      } finally {
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
       }
-
-      const data = await response.json();
-
-      if (!data.success || !Array.isArray(data.products)) {
-        throw new Error("Invalid Fashion products response.");
-      }
-
-      const result = (data.products as FashionProduct[])
-        .filter((product) => product?.id && product?.slug)
-        .sort((a, b) => a.displayOrder - b.displayOrder);
-
-      setProducts(result);
-    } catch {
-      setError(true);
-      setProducts([]);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    },
+    [selectedType, selectedCategory]
+  );
 
   useEffect(() => {
-    void loadProducts();
+    const controller = new AbortController();
+
+    void loadProducts(controller.signal);
+
+    return () => {
+      controller.abort();
+    };
   }, [loadProducts]);
 
+  const visibleProducts = useMemo(() => {
+    if (!selectedProduct) {
+      return products;
+    }
+
+    return products.filter(
+      (product) => product.id === selectedProduct
+    );
+  }, [products, selectedProduct]);
+
+  function handleTypeChange(value: string) {
+    setSelectedType(value);
+    setSelectedCategory("");
+    setSelectedProduct("");
+  }
+
+  function handleCategoryChange(value: string) {
+    setSelectedCategory(value);
+    setSelectedProduct("");
+  }
+
+  function clearFilters() {
+    setSelectedType("");
+    setSelectedCategory("");
+    setSelectedProduct("");
+  }
+
   return (
-    <main className="fashion-grid-page">
-      <div className="fashion-grid-sticky-header">
+    <main className="all-products-page">
+      <div className="all-products-header">
         <SiteHeader variant="back" backHref="/" />
       </div>
 
-      <section className="fashion-grid-main">
-        <header className="fashion-grid-heading">
-          <span className="fashion-grid-eyebrow">
+      <section className="all-products-main">
+        <header className="all-products-heading">
+          <span className="all-products-eyebrow">
             {t.eyebrow}
           </span>
 
           <h1>{t.title}</h1>
+
+          <p>{t.subtitle}</p>
         </header>
 
+        <section
+          className="all-products-filters"
+          aria-label="Product filters"
+        >
+          <label className="all-products-filter">
+            <span>{t.type}</span>
+
+            <select
+              value={selectedType}
+              onChange={(event) =>
+                handleTypeChange(event.target.value)
+              }
+            >
+              <option value="">{t.allTypes}</option>
+
+              {PRODUCT_TYPES.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="all-products-filter">
+            <span>{t.category}</span>
+
+            <select
+              value={selectedCategory}
+              onChange={(event) =>
+                handleCategoryChange(event.target.value)
+              }
+              disabled={loading || categories.length === 0}
+            >
+              <option value="">{t.allCategories}</option>
+
+              {categories.map((category) => (
+                <option
+                  key={category.id}
+                  value={category.slug}
+                >
+                  {category.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="all-products-filter">
+            <span>{t.product}</span>
+
+            <select
+              value={selectedProduct}
+              onChange={(event) =>
+                setSelectedProduct(event.target.value)
+              }
+              disabled={loading || products.length === 0}
+            >
+              <option value="">{t.allProducts}</option>
+
+              {products.map((product) => (
+                <option key={product.id} value={product.id}>
+                  {product.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </section>
+
+        <div className="all-products-results">
+          <span>
+            {loading
+              ? t.loading
+              : `${visibleProducts.length} / ${total} ${t.count}`}
+          </span>
+
+          {(selectedType ||
+            selectedCategory ||
+            selectedProduct) && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="all-products-clear"
+            >
+              {t.clear}
+            </button>
+          )}
+        </div>
+
         {loading ? (
-          <div className="fashion-grid-state" role="status">
-            <span className="fashion-grid-loader" />
+          <div className="all-products-state" role="status">
+            <span className="all-products-loader" />
             {t.loading}
           </div>
         ) : error ? (
-          <div className="fashion-grid-state" role="alert">
-            <h2>{t.loadError}</h2>
-            <p>{t.loadMessage}</p>
+          <div className="all-products-state" role="alert">
+            <h2>{t.errorTitle}</h2>
+            <p>{t.errorMessage}</p>
 
             <button
               type="button"
@@ -265,25 +525,25 @@ export default function ProductsPage() {
               {t.retry}
             </button>
           </div>
-        ) : products.length === 0 ? (
-          <div className="fashion-grid-empty">
+        ) : visibleProducts.length === 0 ? (
+          <div className="all-products-empty">
             <span aria-hidden="true">✦</span>
             <h2>{t.emptyTitle}</h2>
             <p>{t.emptyMessage}</p>
           </div>
         ) : (
-          <div className="fashion-product-grid">
-            {products.map((product) => {
+          <div className="all-products-grid">
+            {visibleProducts.map((product) => {
               const image = getProductImage(product);
 
               const sellingPrice = formatPrice(
                 product.sellingPrice,
-                product.currency
+                product.currency || "INR"
               );
 
               const originalPrice = formatPrice(
                 product.originalPrice,
-                product.currency
+                product.currency || "INR"
               );
 
               const discount = getDiscount(
@@ -295,47 +555,58 @@ export default function ProductsPage() {
                 <Link
                   key={product.id}
                   href={`/products/${encodeURIComponent(product.slug)}`}
-                  className="fashion-grid-card"
-                  aria-label={`${t.viewProduct} ${product.name}`}
+                  className="all-products-card"
+                  aria-label={product.name}
                 >
-                  <div className="fashion-grid-image-wrap">
-                    {image ? (
+                  <div className="all-products-image-wrap">
+                    {image?.fileUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        className="fashion-grid-image"
-                        src={image}
-                        alt={product.imageAlt || product.name}
+                        src={image.fileUrl}
+                        alt={image.altText || product.name}
+                        className="all-products-image"
                         loading="lazy"
+                        decoding="async"
                       />
                     ) : (
-                      <div className="fashion-grid-image-placeholder">
+                      <div className="all-products-image-placeholder">
                         <span aria-hidden="true">✦</span>
                       </div>
                     )}
 
                     {discount !== null && (
-                      <span className="fashion-grid-discount">
+                      <span className="all-products-discount">
                         {discount}% OFF
                       </span>
                     )}
+
+                    <span className="all-products-type">
+                      {getTypeLabel(product.type)}
+                    </span>
                   </div>
 
-                  <div className="fashion-grid-product-info">
+                  <div className="all-products-card-info">
                     <h2>{product.name}</h2>
 
-                    <div className="fashion-grid-pricing">
+                    {product.category && (
+                      <span className="all-products-category">
+                        {product.category.name}
+                      </span>
+                    )}
+
+                    <div className="all-products-pricing">
                       {sellingPrice ? (
-                        <span className="fashion-grid-selling-price">
+                        <span className="all-products-selling-price">
                           {sellingPrice}
                         </span>
                       ) : (
-                        <span className="fashion-grid-price-unavailable">
+                        <span className="all-products-price-unavailable">
                           {t.priceUnavailable}
                         </span>
                       )}
 
                       {originalPrice && discount !== null && (
-                        <span className="fashion-grid-original-price">
+                        <span className="all-products-original-price">
                           {originalPrice}
                         </span>
                       )}
@@ -348,72 +619,150 @@ export default function ProductsPage() {
         )}
       </section>
 
-      <footer className="fashion-grid-footer">
+      <footer className="all-products-footer">
         <Link href="/">DIMENSION NEXUS</Link>
         <span>{t.footer}</span>
       </footer>
 
       <style>{`
-        .fashion-grid-page {
+        .all-products-page {
           min-height: 100vh;
+          min-height: 100dvh;
           color: var(--text);
           background:
             radial-gradient(
-              ellipse at 88% 10%,
+              ellipse at 88% 8%,
               var(--aurora-one),
               transparent 34%
             ),
             radial-gradient(
-              ellipse at 8% 58%,
+              ellipse at 8% 55%,
               var(--aurora-two),
               transparent 36%
             ),
             var(--bg);
         }
 
-        .fashion-grid-sticky-header {
+        .all-products-header {
           position: sticky;
           top: 0;
           z-index: 1000;
         }
 
-        .fashion-grid-main {
+        .all-products-main {
           width: min(1200px, 100%);
           margin: 0 auto;
           padding: 30px 22px 70px;
         }
 
-        .fashion-grid-heading {
+        .all-products-heading {
           margin-bottom: 25px;
         }
 
-        .fashion-grid-eyebrow {
+        .all-products-eyebrow {
           color: var(--cyan);
           font-size: 9px;
           font-weight: 900;
           letter-spacing: .19em;
         }
 
-        .fashion-grid-heading h1 {
-          margin: 9px 0 0;
+        .all-products-heading h1 {
+          margin: 9px 0 5px;
           color: var(--text);
           font-family: "Space Grotesk", sans-serif;
-          font-size: clamp(25px, 4vw, 34px);
+          font-size: clamp(27px, 4vw, 36px);
+          font-weight: 850;
           letter-spacing: -.045em;
         }
 
-        .fashion-product-grid {
-          display: grid;
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: 17px;
+        .all-products-heading p {
+          margin: 0;
+          color: var(--muted);
+          font-size: 12px;
+          line-height: 1.8;
         }
 
-        .fashion-grid-card {
+        .all-products-filters {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 12px;
+          margin-bottom: 22px;
+          padding: 15px;
+          border: 1px solid var(--line);
+          border-radius: 12px;
+          background: var(--surface);
+        }
+
+        .all-products-filter {
+          display: flex;
+          min-width: 0;
+          flex-direction: column;
+          gap: 7px;
+        }
+
+        .all-products-filter > span {
+          color: var(--muted);
+          font-size: 9px;
+          font-weight: 850;
+          letter-spacing: .1em;
+          text-transform: uppercase;
+        }
+
+        .all-products-filter select {
+          width: 100%;
+          min-height: 42px;
+          padding: 0 11px;
+          border: 1px solid var(--line);
+          border-radius: 8px;
+          outline: none;
+          background: var(--surface-card);
+          color: var(--text);
+          font: inherit;
+          font-size: 11px;
+        }
+
+        .all-products-filter select:focus {
+          border-color: var(--cyan);
+        }
+
+        .all-products-filter select:disabled {
+          opacity: .55;
+          cursor: not-allowed;
+        }
+
+        .all-products-results {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          margin: 0 0 14px;
+          color: var(--muted);
+          font-size: 10px;
+        }
+
+        .all-products-clear {
+          padding: 7px 11px;
+          border: 1px solid var(--line);
+          border-radius: 7px;
+          background: transparent;
+          color: var(--cyan);
+          cursor: pointer;
+          font: inherit;
+          font-weight: 800;
+        }
+
+        .all-products-grid {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 16px;
+        }
+
+        .all-products-card {
           display: block;
           min-width: 0;
           overflow: hidden;
           border: 1px solid var(--line);
-          border-radius: 12px;
+          border-radius: 11px;
           background: var(--surface-card);
           color: inherit;
           text-decoration: none;
@@ -422,12 +771,12 @@ export default function ProductsPage() {
             transform .2s ease;
         }
 
-        .fashion-grid-card:hover {
+        .all-products-card:hover {
           border-color: rgba(56,223,245,.55);
           transform: translateY(-2px);
         }
 
-        .fashion-grid-image-wrap {
+        .all-products-image-wrap {
           position: relative;
           width: 100%;
           aspect-ratio: 3 / 4;
@@ -435,7 +784,7 @@ export default function ProductsPage() {
           background: var(--bg-soft);
         }
 
-        .fashion-grid-image {
+        .all-products-image {
           display: block;
           width: 100%;
           height: 100%;
@@ -443,24 +792,24 @@ export default function ProductsPage() {
           transition: transform .3s ease;
         }
 
-        .fashion-grid-card:hover .fashion-grid-image {
+        .all-products-card:hover .all-products-image {
           transform: scale(1.035);
         }
 
-        .fashion-grid-image-placeholder {
+        .all-products-image-placeholder {
           display: grid;
           width: 100%;
           height: 100%;
           place-items: center;
-          background: var(--surface-card);
+          background: var(--surface);
           color: var(--cyan);
           font-size: 34px;
         }
 
-        .fashion-grid-discount {
+        .all-products-discount {
           position: absolute;
-          top: 9px;
-          left: 9px;
+          top: 8px;
+          left: 8px;
           padding: 5px 7px;
           border: 1px solid rgba(76,227,160,.35);
           border-radius: 6px;
@@ -471,52 +820,80 @@ export default function ProductsPage() {
           backdrop-filter: blur(8px);
         }
 
-        .fashion-grid-product-info {
-          padding: 11px 10px 13px;
+        .all-products-type {
+          position: absolute;
+          right: 7px;
+          bottom: 7px;
+          max-width: calc(100% - 14px);
+          overflow: hidden;
+          padding: 5px 7px;
+          border: 1px solid rgba(255,255,255,.15);
+          border-radius: 6px;
+          background: rgba(4,19,27,.78);
+          color: #eafaff;
+          font-size: 8px;
+          font-weight: 800;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+          backdrop-filter: blur(8px);
         }
 
-        .fashion-grid-product-info h2 {
+        .all-products-card-info {
+          padding: 10px 10px 12px;
+        }
+
+        .all-products-card-info h2 {
           display: -webkit-box;
           min-height: 20px;
-          margin: 0 0 7px;
+          margin: 0 0 5px;
           overflow: hidden;
           color: var(--text);
           font-size: 12px;
-          font-weight: 800;
+          font-weight: 850;
           line-height: 1.5;
           overflow-wrap: anywhere;
           -webkit-line-clamp: 2;
           -webkit-box-orient: vertical;
         }
 
-        .fashion-grid-pricing {
+        .all-products-category {
+          display: block;
+          margin-bottom: 7px;
+          overflow: hidden;
+          color: var(--muted);
+          font-size: 9px;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        .all-products-pricing {
           display: flex;
           align-items: baseline;
           flex-wrap: wrap;
           gap: 6px;
         }
 
-        .fashion-grid-selling-price {
+        .all-products-selling-price {
           color: var(--cyan);
           font-size: 12px;
           font-weight: 900;
           overflow-wrap: anywhere;
         }
 
-        .fashion-grid-original-price {
+        .all-products-original-price {
           color: var(--muted);
           font-size: 9px;
           text-decoration: line-through;
           overflow-wrap: anywhere;
         }
 
-        .fashion-grid-price-unavailable {
+        .all-products-price-unavailable {
           color: var(--muted);
           font-size: 9px;
         }
 
-        .fashion-grid-state,
-        .fashion-grid-empty {
+        .all-products-state,
+        .all-products-empty {
           padding: 48px 18px;
           border: 1px solid var(--line);
           border-radius: 13px;
@@ -527,13 +904,13 @@ export default function ProductsPage() {
           line-height: 1.8;
         }
 
-        .fashion-grid-state h2,
-        .fashion-grid-empty h2 {
+        .all-products-state h2,
+        .all-products-empty h2 {
           color: var(--text);
           font-size: 18px;
         }
 
-        .fashion-grid-state button {
+        .all-products-state button {
           margin-top: 12px;
           padding: 10px 17px;
           border: 1px solid var(--cyan);
@@ -545,12 +922,12 @@ export default function ProductsPage() {
           font-weight: 800;
         }
 
-        .fashion-grid-empty > span {
+        .all-products-empty > span {
           color: var(--cyan);
           font-size: 38px;
         }
 
-        .fashion-grid-loader {
+        .all-products-loader {
           display: block;
           width: 24px;
           height: 24px;
@@ -558,14 +935,14 @@ export default function ProductsPage() {
           border: 2px solid var(--line);
           border-top-color: var(--cyan);
           border-radius: 50%;
-          animation: fashion-grid-spin .8s linear infinite;
+          animation: all-products-spin .8s linear infinite;
         }
 
-        @keyframes fashion-grid-spin {
+        @keyframes all-products-spin {
           to { transform: rotate(360deg); }
         }
 
-        .fashion-grid-footer {
+        .all-products-footer {
           display: flex;
           justify-content: space-between;
           gap: 15px;
@@ -575,72 +952,78 @@ export default function ProductsPage() {
           font-size: 10px;
         }
 
-        .fashion-grid-footer a {
+        .all-products-footer a {
           color: var(--cyan);
           font-weight: 900;
           text-decoration: none;
         }
 
         @media (max-width: 700px) {
-          .fashion-grid-main {
+          .all-products-main {
             padding: 24px 13px 55px;
           }
 
-          .fashion-product-grid {
+          .all-products-filters {
+            grid-template-columns: 1fr;
+            gap: 10px;
+            padding: 12px;
+          }
+
+          .all-products-grid {
             gap: 8px;
           }
 
-          .fashion-grid-card {
+          .all-products-card {
             border-radius: 8px;
           }
 
-          .fashion-grid-product-info {
+          .all-products-card-info {
             padding: 8px 7px 10px;
           }
 
-          .fashion-grid-product-info h2 {
+          .all-products-card-info h2 {
             font-size: 10px;
           }
 
-          .fashion-grid-selling-price {
+          .all-products-selling-price {
             font-size: 10px;
           }
 
-          .fashion-grid-original-price {
+          .all-products-original-price {
             font-size: 8px;
           }
 
-          .fashion-grid-discount {
+          .all-products-discount {
             top: 5px;
             left: 5px;
             padding: 4px 5px;
             font-size: 7px;
           }
 
-          .fashion-grid-footer {
+          .all-products-footer {
             flex-direction: column;
             padding: 20px 14px;
           }
         }
 
         @media (max-width: 350px) {
-          .fashion-product-grid {
+          .all-products-grid {
             gap: 5px;
           }
 
-          .fashion-grid-product-info h2 {
+          .all-products-card-info h2 {
             font-size: 9px;
           }
 
-          .fashion-grid-selling-price {
+          .all-products-selling-price {
             font-size: 9px;
           }
         }
 
         @media (prefers-reduced-motion: reduce) {
-          .fashion-grid-page *,
-          .fashion-grid-page *::before,
-          .fashion-grid-page *::after {
+          .all-products-page *,
+          .all-products-page *::before,
+          .all-products-page *::after {
             scroll-behavior: auto !important;
             animation-duration: .01ms !important;
             transition-duration: .01ms !important;
