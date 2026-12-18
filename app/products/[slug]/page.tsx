@@ -427,7 +427,28 @@ export default async function ProductDetailsPage({
   );
 
   const config = product.downloadConfig;
-  const downloadEnabled = Boolean(config?.isEnabled);
+
+  const downloadEnabled = config
+    ? Boolean(config.isEnabled)
+    : true;
+
+  const latestApkVersion =
+    product.type === "ANDROID_APK"
+      ? await prisma.productApkVersion.findFirst({
+          where: {
+            productId: product.id,
+            status: "published",
+          },
+          orderBy: [
+            { isLatest: "desc" },
+            { versionCode: "desc" },
+            { publishedAt: "desc" },
+          ],
+          select: {
+            id: true,
+          },
+        })
+      : null;
 
   let actionUrl: string | null = null;
   let actionLabel = "";
@@ -436,18 +457,24 @@ export default async function ProductDetailsPage({
   if (isFashionProduct) {
     actionUrl = getSafeUrl(product.fashionAffiliateUrl);
     actionLabel = "Go to Shop";
-  } else if (
-    product.type === "ANDROID_APK" &&
-    downloadEnabled &&
-    config
-  ) {
-    if (config.mode === "APK") {
-      actionUrl = getSafeUrl(config.apkUrl);
+  } else if (product.type === "ANDROID_APK") {
+    const legacyApkUrl =
+      config?.mode === "APK"
+        ? getSafeUrl(config.apkUrl)
+        : null;
+
+    const apkAvailable =
+      Boolean(latestApkVersion) || Boolean(legacyApkUrl);
+
+    if (downloadEnabled && apkAvailable) {
+      actionUrl = `/api/products/${encodeURIComponent(
+        product.slug
+      )}/download`;
     }
 
     actionLabel = actionUrl
       ? "Download APK"
-      : config.comingSoonMessage || "Coming Soon";
+      : config?.comingSoonMessage || "Coming Soon";
 
     comingSoon = !actionUrl;
   } else if (
@@ -705,8 +732,16 @@ export default async function ProductDetailsPage({
                     <a
                       className="product-action-button"
                       href={actionUrl!}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      target={
+                        product.type === "ANDROID_APK"
+                          ? "_self"
+                          : "_blank"
+                      }
+                      rel={
+                        product.type === "ANDROID_APK"
+                          ? undefined
+                          : "noopener noreferrer"
+                      }
                     >
                       {actionLabel}
                     </a>
