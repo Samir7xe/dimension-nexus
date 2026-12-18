@@ -5,6 +5,8 @@ import { AdminShell } from "../../admin-shell";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
 
+export const dynamic = "force-dynamic";
+
 const PAGE_PATH = "/creator-room-7f3c/information/page-builder";
 
 async function requireAdmin() {
@@ -22,6 +24,20 @@ function validSlug(value: string) {
     value.length <= 140 &&
     /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)
   );
+}
+
+function isDuplicateError(error: unknown) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "P2002"
+  );
+}
+
+function refreshBuilder() {
+  revalidatePath(PAGE_PATH);
+  revalidatePath("/");
 }
 
 async function createPage(formData: FormData) {
@@ -61,11 +77,16 @@ async function createPage(formData: FormData) {
         publishedAt: status === "published" ? new Date() : null,
       },
     });
-  } catch {
-    redirect(`${PAGE_PATH}?error=duplicate`);
+  } catch (error) {
+    if (isDuplicateError(error)) {
+      redirect(`${PAGE_PATH}?error=duplicate`);
+    }
+
+    console.error("Page creation failed:", error);
+    redirect(`${PAGE_PATH}?error=save`);
   }
 
-  revalidatePath(PAGE_PATH);
+  refreshBuilder();
   redirect(`${PAGE_PATH}?success=created`);
 }
 
@@ -97,19 +118,28 @@ async function updatePage(formData: FormData) {
     redirect(`${PAGE_PATH}?error=excerpt`);
   }
 
+  // Check existence outside the update try/catch.
+  // This prevents a not-found redirect from being mistaken for a DB error.
+  let existing;
+
   try {
-    const existing = await prisma.contentPage.findUnique({
+    existing = await prisma.contentPage.findUnique({
       where: { id },
       select: {
         id: true,
         publishedAt: true,
       },
     });
+  } catch (error) {
+    console.error("Page lookup failed:", error);
+    redirect(`${PAGE_PATH}?error=load`);
+  }
 
-    if (!existing) {
-      redirect(`${PAGE_PATH}?error=notfound`);
-    }
+  if (!existing) {
+    redirect(`${PAGE_PATH}?error=notfound`);
+  }
 
+  try {
     await prisma.contentPage.update({
       where: { id },
       data: {
@@ -124,11 +154,16 @@ async function updatePage(formData: FormData) {
             : null,
       },
     });
-  } catch {
-    redirect(`${PAGE_PATH}?error=duplicate`);
+  } catch (error) {
+    if (isDuplicateError(error)) {
+      redirect(`${PAGE_PATH}?error=duplicate`);
+    }
+
+    console.error("Page update failed:", error);
+    redirect(`${PAGE_PATH}?error=save`);
   }
 
-  revalidatePath(PAGE_PATH);
+  refreshBuilder();
   redirect(`${PAGE_PATH}?success=updated`);
 }
 
@@ -143,24 +178,43 @@ async function deletePage(formData: FormData) {
     redirect(`${PAGE_PATH}?error=invalid`);
   }
 
+  let existing;
+
+  try {
+    existing = await prisma.contentPage.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+  } catch (error) {
+    console.error("Page lookup before deletion failed:", error);
+    redirect(`${PAGE_PATH}?error=load`);
+  }
+
+  if (!existing) {
+    redirect(`${PAGE_PATH}?error=notfound`);
+  }
+
   try {
     await prisma.contentPage.delete({
       where: { id },
     });
-  } catch {
+  } catch (error) {
+    console.error("Page deletion failed:", error);
     redirect(`${PAGE_PATH}?error=delete`);
   }
 
-  revalidatePath(PAGE_PATH);
+  refreshBuilder();
   redirect(`${PAGE_PATH}?success=deleted`);
 }
 
 const errors: Record<string, string> = {
   invalid: "সব তথ্য সঠিকভাবে পূরণ করুন।",
   excerpt: "Excerpt সর্বোচ্চ ১০০০ অক্ষরের হতে পারবে।",
-  duplicate: "এই URL Slug আগে থেকেই ব্যবহৃত হয়েছে।",
-  notfound: "পেজটি খুঁজে পাওয়া যায়নি।",
-  delete: "পেজটি মুছে ফেলা যায়নি।",
+  duplicate: "এই URL Slug আগে থেকেই ব্যবহৃত হয়েছে। অন্য Slug ব্যবহার করুন।",
+  notfound: "পেজটি আর খুঁজে পাওয়া যাচ্ছে না। পেজের তালিকা রিফ্রেশ করুন।",
+  load: "পেজের তথ্য লোড করা যায়নি। আবার চেষ্টা করুন।",
+  save: "পেজ সংরক্ষণ করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।",
+  delete: "পেজটি মুছে ফেলা যায়নি। আবার চেষ্টা করুন।",
 };
 
 const successMessages: Record<string, string> = {
