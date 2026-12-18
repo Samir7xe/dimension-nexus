@@ -12,9 +12,6 @@ import AnalyticsTracker from "@/components/AnalyticsTracker";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-const STORAGE_BUCKET = "product-media";
-const SIGNED_URL_EXPIRES_IN = 60 * 60;
-
 type DescriptionDocument = {
   format: "dimension-nexus-description-v1";
   html?: string;
@@ -23,6 +20,7 @@ type DescriptionDocument = {
 };
 
 type MediaRecord = {
+  id: string;
   fileUrl: string;
   storageKey: string | null;
   folder: string | null;
@@ -57,7 +55,11 @@ function getSafeUrl(value: string | null | undefined) {
   try {
     const url = new URL(value);
 
-    if (url.protocol === "https:" || url.protocol === "http:") {
+    if (
+      (url.protocol === "https:" || url.protocol === "http:") &&
+      !url.username &&
+      !url.password
+    ) {
       return url.toString();
     }
   } catch {
@@ -67,97 +69,20 @@ function getSafeUrl(value: string | null | undefined) {
   return null;
 }
 
-function encodeStoragePath(path: string) {
-  return path
-    .split("/")
-    .map((segment) => encodeURIComponent(segment))
-    .join("/");
-}
-
-function isValidStorageKey(value: string) {
-  return /^image\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.[a-z0-9]{1,10}$/i.test(
-    value
-  );
-}
-
-function getSupabaseConfig() {
-  const url = process.env.SUPABASE_URL?.replace(/\/+$/, "");
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  if (!url || !key) return null;
-
-  return { url, key };
-}
-
-async function createSignedReadUrl(storageKey: string) {
-  if (!isValidStorageKey(storageKey)) return null;
-
-  const config = getSupabaseConfig();
-
-  if (!config) {
-    console.error("Supabase Storage environment variables are missing.");
-    return null;
-  }
-
-  const endpoint =
-    `${config.url}/storage/v1/object/sign/` +
-    `${STORAGE_BUCKET}/${encodeStoragePath(storageKey)}`;
-
-  try {
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        apikey: config.key,
-        Authorization: `Bearer ${config.key}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        expiresIn: SIGNED_URL_EXPIRES_IN,
-      }),
-      cache: "no-store",
-    });
-
-    const result = await response.json().catch(() => null);
-
-    if (!response.ok || !result || typeof result !== "object") {
-      console.error(
-        "Supabase signed read URL request failed:",
-        response.status
-      );
-      return null;
-    }
-
-    const signedPath = (result as Record<string, unknown>).signedURL;
-
-    if (typeof signedPath !== "string" || !signedPath) {
-      return null;
-    }
-
-    if (/^https?:\/\//i.test(signedPath)) {
-      return getSafeUrl(signedPath);
-    }
-
-    if (signedPath.startsWith("/storage/v1/")) {
-      return `${config.url}${signedPath}`;
-    }
-
-    return (
-      `${config.url}/storage/v1` +
-      `${signedPath.startsWith("/") ? "" : "/"}` +
-      signedPath
-    );
-  } catch (error) {
-    console.error("Supabase signed read URL error:", error);
-    return null;
-  }
-}
-
+/**
+ * All storage-backed public images use the verified media API.
+ * This supports both Cloudflare R2 and legacy Supabase records.
+ */
 async function getMediaUrl(media: MediaRecord) {
-  if (media.folder === STORAGE_BUCKET && media.storageKey) {
-    return createSignedReadUrl(media.storageKey);
+  if (media.storageKey && media.folder === "product-media") {
+    return `/api/media/${encodeURIComponent(media.id)}`;
   }
 
-  return getSafeUrl(media.fileUrl);
+  if (!media.storageKey) {
+    return getSafeUrl(media.fileUrl);
+  }
+
+  return null;
 }
 
 function escapeHtml(value: string) {
@@ -177,7 +102,7 @@ function escapeStyle(value: string) {
   return value.replace(/<\/style/gi, "<\\/style");
 }
 
-function createDescriptionPreview(description: string) {
+function getDescriptionContent(description: string) {
   const fallback = {
     html: escapeHtml(description).replace(/\n/g, "<br />"),
     css: "",
@@ -208,8 +133,13 @@ function createDescriptionPreview(description: string) {
   }
 }
 
+/**
+ * Custom product code is rendered in an isolated iframe.
+ * It receives no same-origin access, network access, forms,
+ * object embeds or access to the parent page.
+ */
 function createSandboxDocument(description: string) {
-  const content = createDescriptionPreview(description);
+  const content = getDescriptionContent(description);
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -249,23 +179,19 @@ ${content.html}
 }
 
 function formatPrice(
-  value: string | number | null,
+  value: number | null,
   currency: string
 ) {
-  if (value === null || value === undefined) return null;
-
-  const amount = Number(value);
-
-  if (!Number.isFinite(amount)) return null;
+  if (value === null || !Number.isFinite(value)) return null;
 
   try {
     return new Intl.NumberFormat("en-IN", {
       style: "currency",
       currency,
       maximumFractionDigits: 2,
-    }).format(amount);
+    }).format(value);
   } catch {
-    return `${currency} ${amount.toFixed(2)}`;
+    return `${currency} ${value.toFixed(2)}`;
   }
 }
 
@@ -329,6 +255,7 @@ export default async function ProductDetailsPage({
 
       logo: {
         select: {
+          id: true,
           fileUrl: true,
           storageKey: true,
           folder: true,
@@ -344,6 +271,7 @@ export default async function ProductDetailsPage({
           id: true,
           media: {
             select: {
+              id: true,
               name: true,
               fileUrl: true,
               storageKey: true,
@@ -427,7 +355,6 @@ export default async function ProductDetailsPage({
   );
 
   const config = product.downloadConfig;
-
   const downloadEnabled = config
     ? Boolean(config.isEnabled)
     : true;
@@ -457,6 +384,7 @@ export default async function ProductDetailsPage({
   if (isFashionProduct) {
     actionUrl = getSafeUrl(product.fashionAffiliateUrl);
     actionLabel = "Go to Shop";
+    comingSoon = !actionUrl;
   } else if (product.type === "ANDROID_APK") {
     const legacyApkUrl =
       config?.mode === "APK"
@@ -477,18 +405,17 @@ export default async function ProductDetailsPage({
       : config?.comingSoonMessage || "Coming Soon";
 
     comingSoon = !actionUrl;
-  } else if (
-    product.type === "PLAY_STORE_APP" &&
-    downloadEnabled &&
-    config
-  ) {
-    if (config.mode === "PLAY_STORE") {
+  } else if (product.type === "PLAY_STORE_APP") {
+    if (
+      downloadEnabled &&
+      config?.mode === "PLAY_STORE"
+    ) {
       actionUrl = getSafeUrl(config.playStoreUrl);
     }
 
     actionLabel = actionUrl
       ? "Get on Play Store"
-      : config.comingSoonMessage || "Coming Soon";
+      : config?.comingSoonMessage || "Coming Soon";
 
     comingSoon = !actionUrl;
   } else {
@@ -532,17 +459,19 @@ export default async function ProductDetailsPage({
         : Promise.resolve(null),
 
       Promise.all(
-        product.mediaItems.map(async (item): Promise<GalleryItem> => ({
-          id: item.id,
-          name: item.media.name || "Product image",
-          altText: item.media.altText,
-          mediaType: item.media.mediaType,
-          mimeType: item.media.mimeType,
-          url:
-            item.media.mediaType === "IMAGE"
-              ? await getMediaUrl(item.media)
-              : null,
-        }))
+        product.mediaItems.map(
+          async (item): Promise<GalleryItem> => ({
+            id: item.id,
+            name: item.media.name || "Product image",
+            altText: item.media.altText,
+            mediaType: item.media.mediaType,
+            mimeType: item.media.mimeType,
+            url:
+              item.media.mediaType === "IMAGE"
+                ? await getMediaUrl(item.media)
+                : null,
+          })
+        )
       ),
 
       Promise.all(
@@ -551,7 +480,10 @@ export default async function ProductDetailsPage({
           mediaId: item.media.id,
           colorName: item.colorName,
           displayOrder: item.displayOrder,
-          name: item.media.name || item.colorName || "Product image",
+          name:
+            item.media.name ||
+            item.colorName ||
+            "Product image",
           altText: item.media.altText,
           mediaType: item.media.mediaType,
           mimeType: item.media.mimeType,
@@ -564,14 +496,19 @@ export default async function ProductDetailsPage({
     ]);
 
   const imageGalleryItems = galleryItems.filter(
-    (item) => item.mediaType === "IMAGE" && Boolean(item.url)
+    (item) =>
+      item.mediaType === "IMAGE" &&
+      Boolean(item.url)
   );
 
   const publicColorGalleryItems = colorGalleryItems.filter(
-    (item) => item.mediaType === "IMAGE" && Boolean(item.url)
+    (item) =>
+      item.mediaType === "IMAGE" &&
+      Boolean(item.url)
   );
 
-  const descriptionPreview = createSandboxDocument(description);
+  const descriptionPreview =
+    createSandboxDocument(description);
 
   return (
     <div className="product-details-page">
@@ -779,8 +716,20 @@ export default async function ProductDetailsPage({
       <style>{`
         .product-details-page {
           min-height: 100vh;
+          min-height: 100dvh;
           color: var(--text);
-          background: var(--bg);
+          background:
+            radial-gradient(
+              ellipse at 88% 5%,
+              var(--aurora-one),
+              transparent 34%
+            ),
+            radial-gradient(
+              ellipse at 8% 55%,
+              var(--aurora-two),
+              transparent 38%
+            ),
+            var(--bg);
         }
 
         .inner-page {
@@ -935,7 +884,9 @@ export default async function ProductDetailsPage({
         .product-description-preview iframe {
           display: block;
           width: 100%;
-          min-height: 420px;
+          aspect-ratio: 3 / 4;
+          min-height: 360px;
+          max-height: 900px;
           border: 0;
           background: #ffffff;
         }
@@ -1007,6 +958,12 @@ export default async function ProductDetailsPage({
 
           .inner-page-footer {
             flex-direction: column;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .product-action-button {
+            transition: none;
           }
         }
       `}</style>
