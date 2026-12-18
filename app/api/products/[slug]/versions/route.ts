@@ -36,6 +36,16 @@ function parseLimit(value: string | null) {
   return Math.min(parsed, 50);
 }
 
+function createVersionDownloadUrl(
+  slug: string,
+  versionId: string
+) {
+  return (
+    `/api/products/${encodeURIComponent(slug)}/download` +
+    `?versionId=${encodeURIComponent(versionId)}`
+  );
+}
+
 /**
  * GET /api/products/[slug]/versions
  *
@@ -88,15 +98,17 @@ export async function GET(
       );
     }
 
+    const versionWhere = {
+      productId: product.id,
+      status: "published" as const,
+      publishedAt: {
+        not: null,
+      },
+    };
+
     const [versions, totalVersions] = await Promise.all([
       prisma.productApkVersion.findMany({
-        where: {
-          productId: product.id,
-          status: "published",
-          publishedAt: {
-            not: null,
-          },
-        },
+        where: versionWhere,
         select: {
           id: true,
           versionName: true,
@@ -127,13 +139,7 @@ export async function GET(
       }),
 
       prisma.productApkVersion.count({
-        where: {
-          productId: product.id,
-          status: "published",
-          publishedAt: {
-            not: null,
-          },
-        },
+        where: versionWhere,
       }),
     ]);
 
@@ -157,9 +163,12 @@ export async function GET(
       forceUpdate: version.forceUpdate,
       publishedAt: version.publishedAt?.toISOString() ?? null,
       downloadCount: version.downloadCount,
-      downloadUrl: `/api/products/${encodeURIComponent(
-        product.slug
-      )}/download`,
+
+      // Each history entry downloads its own published version.
+      downloadUrl: createVersionDownloadUrl(
+        product.slug,
+        version.id
+      ),
     }));
 
     return NextResponse.json(
@@ -174,8 +183,10 @@ export async function GET(
             latestVersion?.packageName ??
             product.packageName,
         },
+
         latestVersion: latestVersion
           ? {
+              id: latestVersion.id,
               versionName: latestVersion.versionName,
               versionCode: latestVersion.versionCode,
               forceUpdate: latestVersion.forceUpdate,
@@ -183,11 +194,14 @@ export async function GET(
                 latestVersion.minSupportedVersionCode,
               publishedAt:
                 latestVersion.publishedAt?.toISOString() ?? null,
-              downloadUrl: `/api/products/${encodeURIComponent(
-                product.slug
-              )}/download`,
+
+              downloadUrl: createVersionDownloadUrl(
+                product.slug,
+                latestVersion.id
+              ),
             }
           : null,
+
         totalVersions,
         returnedVersions: serializedVersions.length,
         hasMore: totalVersions > serializedVersions.length,
@@ -196,7 +210,8 @@ export async function GET(
       {
         status: 200,
         headers: {
-          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+          "Cache-Control":
+            "public, s-maxage=60, stale-while-revalidate=300",
         },
       }
     );
