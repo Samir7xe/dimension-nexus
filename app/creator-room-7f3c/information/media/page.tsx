@@ -181,6 +181,7 @@ async function deleteMedia(formData: FormData) {
         select: {
           productLinks: true,
           logoProducts: true,
+          fashionColorImages: true,
         },
       },
     },
@@ -192,7 +193,8 @@ async function deleteMedia(formData: FormData) {
 
   if (
     asset._count.productLinks > 0 ||
-    asset._count.logoProducts > 0
+    asset._count.logoProducts > 0 ||
+    asset._count.fashionColorImages > 0
   ) {
     redirect(`${PAGE_PATH}?error=in-use`);
   }
@@ -216,7 +218,7 @@ const errors: Record<string, string> = {
   delete: "Media Asset মুছে ফেলা যায়নি।",
   "not-found": "এই Media Asset খুঁজে পাওয়া যায়নি।",
   "in-use":
-    "এই Image কোনো Product বা Product Logo-তে ব্যবহৃত হচ্ছে। আগে সেই সংযোগ সরাতে হবে।",
+    "এই Image কোনো Product, Product Logo অথবা Fashion Color Gallery-তে ব্যবহৃত হচ্ছে। আগে সেই সংযোগ সরাতে হবে।",
 };
 
 const successMessages: Record<string, string> = {
@@ -277,6 +279,7 @@ export default async function MediaLibrary({
         select: {
           productLinks: true,
           logoProducts: true,
+          fashionColorImages: true,
         },
       },
     },
@@ -501,7 +504,8 @@ export default async function MediaLibrary({
                 {filteredAssets.map((asset) => {
                   const isUsed =
                     asset._count.productLinks > 0 ||
-                    asset._count.logoProducts > 0;
+                    asset._count.logoProducts > 0 ||
+                    asset._count.fashionColorImages > 0;
 
                   return (
                     <article className="asset-management-card" key={asset.id}>
@@ -535,6 +539,11 @@ export default async function MediaLibrary({
                         <div>
                           <span>Product Logos</span>
                           <strong>{asset._count.logoProducts}</strong>
+                        </div>
+
+                        <div>
+                          <span>Fashion Color Images</span>
+                          <strong>{asset._count.fashionColorImages}</strong>
                         </div>
 
                         <div>
@@ -653,8 +662,8 @@ export default async function MediaLibrary({
 
                         {isUsed && (
                           <small>
-                            Product অথবা Logo থেকে সংযোগ সরানোর আগে
-                            এই Image Delete করা যাবে না।
+                            Product, Logo অথবা Fashion Color Gallery থেকে
+                            সংযোগ সরানোর আগে এই Image Delete করা যাবে না।
                           </small>
                         )}
                       </form>
