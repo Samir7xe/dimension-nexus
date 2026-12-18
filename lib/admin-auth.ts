@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import {
   createHash,
   createHmac,
+  randomBytes,
   randomInt,
   timingSafeEqual,
 } from "node:crypto";
@@ -12,8 +13,10 @@ import { prisma } from "@/lib/prisma";
 
 const COOKIE_NAME = "dimension_nexus_admin_session_v2";
 const OTP_COOKIE_NAME = "dimension_nexus_admin_otp_email";
+const TRUSTED_COOKIE_NAME = "dimension_nexus_admin_trusted_browser";
 
 const SESSION_DURATION = 60 * 60 * 8;
+const TRUSTED_BROWSER_DURATION = 60 * 60 * 24;
 const OTP_DURATION = 10 * 60;
 const OTP_RESEND_COOLDOWN = 60;
 const OTP_MAX_ATTEMPTS = 5;
@@ -30,6 +33,13 @@ type OtpChallenge = {
   expiresAt: number;
   attempts: number;
   lastSentAt: number;
+};
+
+type TrustedBrowser = {
+  email: string;
+  issuedAt: number;
+  expiresAt: number;
+  nonce: string;
 };
 
 function getSecret(): string {
@@ -70,21 +80,23 @@ function safeEqual(a: string, b: string): boolean {
   );
 }
 
-function sign(payload: string): string {
+function sign(payload: string, purpose: string): string {
   return createHmac("sha256", getSecret())
-    .update(payload)
+    .update(`${purpose}:${payload}`)
     .digest("base64url");
 }
 
-function createToken(session: AdminSession): string {
-  const payload = Buffer.from(
-    JSON.stringify(session)
-  ).toString("base64url");
-
-  return `${payload}.${sign(payload)}`;
+function createSignedToken(
+  payload: string,
+  purpose: string
+): string {
+  return `${payload}.${sign(payload, purpose)}`;
 }
 
-function verifyToken(token: string): AdminSession | null {
+function verifySignedToken(
+  token: string,
+  purpose: string
+): string | null {
   try {
     const parts = token.split(".");
 
@@ -94,7 +106,7 @@ function verifyToken(token: string): AdminSession | null {
 
     if (!payload || !signature) return null;
 
-    const expected = Buffer.from(sign(payload));
+    const expected = Buffer.from(sign(payload, purpose));
     const received = Buffer.from(signature);
 
     if (
@@ -104,37 +116,169 @@ function verifyToken(token: string): AdminSession | null {
       return null;
     }
 
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+function createSessionToken(session: AdminSession): string {
+  const payload = Buffer.from(
+    JSON.stringify(session)
+  ).toString("base64url");
+
+  return createSignedToken(payload, "admin-session");
+}
+
+function verifySessionToken(
+  token: string
+): AdminSession | null {
+  try {
+    const payload = verifySignedToken(
+      token,
+      "admin-session"
+    );
+
+    if (!payload) return null;
+
     const session = JSON.parse(
       Buffer.from(payload, "base64url").toString("utf8")
     ) as AdminSession;
 
     if (
       typeof session.email !== "string" ||
-      typeof session.issuedAt !== "number" ||
-      typeof session.expiresAt !== "number"
+      !Number.isSafeInteger(session.issuedAt) ||
+      !Number.isSafeInteger(session.expiresAt)
     ) {
       return null;
     }
 
+    const email = session.email.trim().toLowerCase();
     const now = Math.floor(Date.now() / 1000);
 
     if (
+      !isAdminEmailAllowed(email) ||
       session.issuedAt > now ||
       session.expiresAt <= now ||
-      session.expiresAt - session.issuedAt !== SESSION_DURATION ||
-      !isAdminEmailAllowed(session.email)
+      session.expiresAt - session.issuedAt !== SESSION_DURATION
     ) {
       return null;
     }
 
     return {
-      email: session.email.toLowerCase(),
+      email,
       issuedAt: session.issuedAt,
       expiresAt: session.expiresAt,
     };
   } catch {
     return null;
   }
+}
+
+function createTrustedBrowserToken(
+  trusted: TrustedBrowser
+): string {
+  const payload = Buffer.from(
+    JSON.stringify(trusted)
+  ).toString("base64url");
+
+  return createSignedToken(payload, "admin-trusted-browser");
+}
+
+function verifyTrustedBrowserToken(
+  token: string,
+  expectedEmail: string
+): boolean {
+  try {
+    const payload = verifySignedToken(
+      token,
+      "admin-trusted-browser"
+    );
+
+    if (!payload) return false;
+
+    const trusted = JSON.parse(
+      Buffer.from(payload, "base64url").toString("utf8")
+    ) as TrustedBrowser;
+
+    const now = Math.floor(Date.now() / 1000);
+
+    return (
+      typeof trusted.email === "string" &&
+      trusted.email.toLowerCase() === expectedEmail &&
+      Number.isSafeInteger(trusted.issuedAt) &&
+      Number.isSafeInteger(trusted.expiresAt) &&
+      trusted.issuedAt <= now &&
+      trusted.expiresAt > now &&
+      trusted.expiresAt - trusted.issuedAt ===
+        TRUSTED_BROWSER_DURATION &&
+      typeof trusted.nonce === "string" &&
+      trusted.nonce.length >= 32
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function createAdminSession(
+  email: string
+): Promise<void> {
+  const normalizedEmail = email.trim().toLowerCase();
+
+  if (!isAdminEmailAllowed(normalizedEmail)) {
+    throw new Error("This email is not authorized.");
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+
+  const session: AdminSession = {
+    email: normalizedEmail,
+    issuedAt: now,
+    expiresAt: now + SESSION_DURATION,
+  };
+
+  const cookieStore = await cookies();
+
+  cookieStore.set(
+    COOKIE_NAME,
+    createSessionToken(session),
+    {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict",
+      path: "/",
+      maxAge: SESSION_DURATION,
+    }
+  );
+}
+
+async function trustCurrentBrowser(
+  email: string
+): Promise<void> {
+  const normalizedEmail = email.trim().toLowerCase();
+
+  const now = Math.floor(Date.now() / 1000);
+
+  const trusted: TrustedBrowser = {
+    email: normalizedEmail,
+    issuedAt: now,
+    expiresAt: now + TRUSTED_BROWSER_DURATION,
+    nonce: randomBytes(32).toString("hex"),
+  };
+
+  const cookieStore = await cookies();
+
+  cookieStore.set(
+    TRUSTED_COOKIE_NAME,
+    createTrustedBrowserToken(trusted),
+    {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict",
+      path: "/",
+      maxAge: TRUSTED_BROWSER_DURATION,
+    }
+  );
 }
 
 function otpStorageKey(email: string): string {
@@ -158,9 +302,9 @@ function parseChallenge(value: string): OtpChallenge | null {
     if (
       typeof data.email !== "string" ||
       typeof data.codeHash !== "string" ||
-      typeof data.expiresAt !== "number" ||
-      typeof data.attempts !== "number" ||
-      typeof data.lastSentAt !== "number"
+      !Number.isSafeInteger(data.expiresAt) ||
+      !Number.isSafeInteger(data.attempts) ||
+      !Number.isSafeInteger(data.lastSentAt)
     ) {
       return null;
     }
@@ -199,7 +343,7 @@ async function sendOtpEmail(
         subject: "Dimension Nexus Admin Verification Code",
         text:
           `Your Dimension Nexus admin verification code is ${code}. ` +
-          `It expires in 10 minutes. If you did not request this code, ignore this email.`,
+          "It expires in 10 minutes. If you did not request this code, ignore this email.",
         html: `
           <div style="font-family:Arial,sans-serif;background:#071426;padding:32px;color:#eaf4ff">
             <div style="max-width:460px;margin:auto;padding:28px;border:1px solid #29445d;border-radius:18px;background:#10243b">
@@ -237,6 +381,7 @@ async function issueOtp(email: string): Promise<void> {
   }
 
   const key = otpStorageKey(normalizedEmail);
+
   const existing = await prisma.siteSetting.findUnique({
     where: { key },
     select: { value: true },
@@ -267,6 +412,10 @@ async function issueOtp(email: string): Promise<void> {
     lastSentAt: now,
   };
 
+  // Send first so a mail-provider failure does not erase
+  // an existing valid challenge.
+  await sendOtpEmail(normalizedEmail, code);
+
   await prisma.siteSetting.upsert({
     where: { key },
     create: {
@@ -282,16 +431,6 @@ async function issueOtp(email: string): Promise<void> {
     },
   });
 
-  try {
-    await sendOtpEmail(normalizedEmail, code);
-  } catch (error) {
-    await prisma.siteSetting.deleteMany({
-      where: { key },
-    });
-
-    throw error;
-  }
-
   const cookieStore = await cookies();
 
   cookieStore.set(OTP_COOKIE_NAME, normalizedEmail, {
@@ -303,10 +442,17 @@ async function issueOtp(email: string): Promise<void> {
   });
 }
 
+/**
+ * Returns true when OTP verification is required.
+ * Returns false when a valid trusted-browser cookie
+ * allowed the login to complete without OTP.
+ *
+ * Password verification is required on every login.
+ */
 export async function requestAdminOtp(
   email: string,
   password: string
-): Promise<void> {
+): Promise<boolean> {
   const normalizedEmail = email.trim().toLowerCase();
   const correctPassword = process.env.ADMIN_PASSWORD || "";
 
@@ -318,38 +464,68 @@ export async function requestAdminOtp(
     throw new Error("Email or password is incorrect.");
   }
 
-  if (getSecret().length < 32) {
-    throw new Error("Admin security configuration is incomplete.");
+  getSecret();
+
+  const cookieStore = await cookies();
+
+  const trustedToken =
+    cookieStore.get(TRUSTED_COOKIE_NAME)?.value || "";
+
+  if (
+    trustedToken &&
+    verifyTrustedBrowserToken(
+      trustedToken,
+      normalizedEmail
+    )
+  ) {
+    await createAdminSession(normalizedEmail);
+
+    cookieStore.delete(OTP_COOKIE_NAME);
+
+    return false;
   }
 
   await issueOtp(normalizedEmail);
+
+  return true;
 }
 
 export async function resendAdminOtp(): Promise<void> {
   const cookieStore = await cookies();
-  const email = cookieStore.get(OTP_COOKIE_NAME)?.value || "";
+
+  const email =
+    cookieStore.get(OTP_COOKIE_NAME)?.value || "";
 
   if (!email || !isAdminEmailAllowed(email)) {
-    throw new Error("Your verification session has expired. Sign in again.");
+    throw new Error(
+      "Your verification session has expired. Sign in again."
+    );
   }
 
   await issueOtp(email);
 }
 
-export async function verifyAdminOtp(code: string): Promise<void> {
+export async function verifyAdminOtp(
+  code: string
+): Promise<void> {
   const normalizedCode = code.trim();
 
   if (!/^\d{6}$/.test(normalizedCode)) {
-    throw new Error("Enter the six-digit verification code.");
+    throw new Error(
+      "Enter the six-digit verification code."
+    );
   }
 
   const cookieStore = await cookies();
+
   const email = (
     cookieStore.get(OTP_COOKIE_NAME)?.value || ""
   ).toLowerCase();
 
   if (!email || !isAdminEmailAllowed(email)) {
-    throw new Error("Your verification session has expired. Sign in again.");
+    throw new Error(
+      "Your verification session has expired. Sign in again."
+    );
   }
 
   const key = otpStorageKey(email);
@@ -360,7 +536,9 @@ export async function verifyAdminOtp(code: string): Promise<void> {
   });
 
   if (!record) {
-    throw new Error("Verification code expired. Request a new code.");
+    throw new Error(
+      "Verification code expired. Request a new code."
+    );
   }
 
   const challenge = parseChallenge(record.value);
@@ -376,7 +554,11 @@ export async function verifyAdminOtp(code: string): Promise<void> {
       where: { key },
     });
 
-    throw new Error("Verification code expired. Request a new code.");
+    cookieStore.delete(OTP_COOKIE_NAME);
+
+    throw new Error(
+      "Verification code expired. Request a new code."
+    );
   }
 
   const submittedHash = hashOtp(email, normalizedCode);
@@ -418,34 +600,7 @@ export async function verifyAdminOtp(code: string): Promise<void> {
   cookieStore.delete(OTP_COOKIE_NAME);
 
   await createAdminSession(email);
-}
-
-export async function createAdminSession(
-  email: string
-): Promise<void> {
-  const normalizedEmail = email.trim().toLowerCase();
-
-  if (!isAdminEmailAllowed(normalizedEmail)) {
-    throw new Error("This email is not authorized.");
-  }
-
-  const now = Math.floor(Date.now() / 1000);
-
-  const session: AdminSession = {
-    email: normalizedEmail,
-    issuedAt: now,
-    expiresAt: now + SESSION_DURATION,
-  };
-
-  const cookieStore = await cookies();
-
-  cookieStore.set(COOKIE_NAME, createToken(session), {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "strict",
-    path: "/",
-    maxAge: SESSION_DURATION,
-  });
+  await trustCurrentBrowser(email);
 }
 
 export async function getAdminSession(): Promise<AdminSession | null> {
@@ -455,7 +610,7 @@ export async function getAdminSession(): Promise<AdminSession | null> {
 
     if (!token) return null;
 
-    return verifyToken(token);
+    return verifySessionToken(token);
   } catch {
     return null;
   }
@@ -467,10 +622,11 @@ export async function isAdminAuthenticated(): Promise<boolean> {
 
 export async function clearAdminSession(): Promise<void> {
   const cookieStore = await cookies();
+
   const pendingEmail =
     cookieStore.get(OTP_COOKIE_NAME)?.value || "";
 
-  if (pendingEmail) {
+  if (pendingEmail && isAdminEmailAllowed(pendingEmail)) {
     await prisma.siteSetting.deleteMany({
       where: {
         key: otpStorageKey(pendingEmail),
@@ -480,4 +636,7 @@ export async function clearAdminSession(): Promise<void> {
 
   cookieStore.delete(COOKIE_NAME);
   cookieStore.delete(OTP_COOKIE_NAME);
+
+  // Keep the trusted-browser cookie until its 24-hour
+  // expiry so the next login on this browser can skip OTP.
 }
