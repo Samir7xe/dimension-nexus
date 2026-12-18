@@ -22,32 +22,32 @@ const DEPARTMENTS: {
   {
     value: "ANDROID_APK",
     icon: "▣",
-    title: "Android APK",
-    description: "Android application uploads",
+    title: "APK Application",
+    description: "Upload and manage Android APK files",
   },
   {
     value: "PLAY_STORE_APP",
     icon: "◉",
-    title: "Play Store App",
-    description: "Google Play applications",
+    title: "Play Store Application",
+    description: "Publish apps using Google Play links",
   },
   {
     value: "WEBSITE",
     icon: "◎",
     title: "Website",
-    description: "Websites and platforms",
+    description: "Manage websites and web platforms",
   },
   {
     value: "OTHER_TOOLS",
     icon: "⌘",
-    title: "Other Tools",
-    description: "Web Apps and Online Tools",
+    title: "Online Tools",
+    description: "Manage online tools and web utilities",
   },
   {
     value: "DIGITAL_PRODUCTS",
     icon: "◇",
     title: "Digital Products",
-    description: "Other digital products",
+    description: "Manage other digital products",
   },
 ];
 
@@ -86,6 +86,10 @@ export default async function ProductManagementPage({
     ? (requestedDepartment as ProductDepartment)
     : "ALL";
 
+  const selectedDepartment = DEPARTMENTS.find(
+    (item) => item.value === department
+  );
+
   return (
     <AdminShell
       activeGroup="information"
@@ -98,9 +102,9 @@ export default async function ProductManagementPage({
             <span className="eyebrow">INFORMATION CENTER / PRODUCTS</span>
             <h2>Product & Application Management</h2>
             <p>
-              Manage every digital product from one workspace. Select a
-              department to create products, update information and control
-              publishing status.
+              Manage your technical products from one workspace. Select a
+              department to create products, enter their required information,
+              manage media and control publishing.
             </p>
           </div>
 
@@ -109,7 +113,7 @@ export default async function ProductManagementPage({
             <div>
               <strong>Centralized Product Workspace</strong>
               <span>
-                Five dedicated departments with centralized management.
+                Five dedicated departments with separate product workflows.
               </span>
             </div>
           </div>
@@ -136,10 +140,12 @@ export default async function ProductManagementPage({
                   aria-current={active ? "page" : undefined}
                 >
                   <span className="type-icon">{item.icon}</span>
+
                   <div>
                     <strong>{item.title}</strong>
                     <small>{item.description}</small>
                   </div>
+
                   <span className="type-arrow">›</span>
                 </Link>
               );
@@ -149,13 +155,16 @@ export default async function ProductManagementPage({
           <div className="all-products-row">
             <Link
               href="/creator-room-7f3c/information/products"
-              className={`all-products-link${department === "ALL" ? " active" : ""}`}
+              className={`all-products-link${
+                department === "ALL" ? " active" : ""
+              }`}
               aria-current={department === "ALL" ? "page" : undefined}
             >
               <span>▦</span>
               All Products
               <span className="all-products-arrow">→</span>
             </Link>
+
             <span className="department-hint">
               Select a department to manage its products.
             </span>
@@ -170,17 +179,17 @@ export default async function ProductManagementPage({
                   ? "ALL DEPARTMENTS"
                   : "SELECTED DEPARTMENT"}
               </span>
+
               <h3>
                 {department === "ALL"
                   ? "Manage All Products"
-                  : DEPARTMENTS.find(
-                      (item) => item.value === department
-                    )?.title}
+                  : selectedDepartment?.title}
               </h3>
+
               <p>
                 {department === "ALL"
                   ? "View and manage products from every department."
-                  : "Create new products or manage existing products in this department."}
+                  : `Create new ${selectedDepartment?.title.toLowerCase()} products or manage existing products in this department.`}
               </p>
             </div>
 
