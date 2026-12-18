@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
@@ -19,8 +20,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-const APK_CONTENT_TYPE =
-  "application/vnd.android.package-archive";
+const APK_CONTENT_TYPE = "application/vnd.android.package-archive";
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "private, no-store, no-cache, must-revalidate",
@@ -51,10 +51,7 @@ function jsonError(message: string, status = 400) {
   );
 }
 
-function jsonSuccess(
-  data: Record<string, unknown>,
-  status = 200
-) {
+function jsonSuccess(data: Record<string, unknown>, status = 200) {
   return NextResponse.json(data, {
     status,
     headers: NO_STORE_HEADERS,
@@ -98,8 +95,7 @@ function validateMetadata(
   const fileName = safeFileName(text(body.fileName, 255));
   const fileSize = positiveInteger(body.fileSize);
 
-  const releaseNotes =
-    text(body.releaseNotes, 10000) || null;
+  const releaseNotes = text(body.releaseNotes, 10000) || null;
 
   const minSupportedVersionCode =
     body.minSupportedVersionCode === undefined ||
@@ -109,11 +105,12 @@ function validateMetadata(
       : positiveInteger(body.minSupportedVersionCode);
 
   const forceUpdate = body.forceUpdate === true;
-  const status = body.status === "published"
-    ? "published"
-    : body.status === "draft"
-      ? "draft"
-      : null;
+  const status =
+    body.status === "published"
+      ? "published"
+      : body.status === "draft"
+        ? "draft"
+        : null;
 
   if (
     !versionName ||
@@ -125,9 +122,7 @@ function validateMetadata(
     return null;
   }
 
-  if (
-    !/^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)+$/.test(packageName)
-  ) {
+  if (!/^[a-zA-Z0-9_]+(\.[a-zA-Z0-9_]+)+$/.test(packageName)) {
     return null;
   }
 
@@ -201,11 +196,7 @@ async function readJson(request: NextRequest) {
   try {
     const body: unknown = await request.json();
 
-    if (
-      !body ||
-      typeof body !== "object" ||
-      Array.isArray(body)
-    ) {
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
       return null;
     }
 
@@ -229,11 +220,7 @@ function validateUploadKey(
 
     const remainder = key.slice(prefix.length);
 
-    if (
-      !/^\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.apk$/i.test(
-        remainder
-      )
-    ) {
+    if (!/^\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.apk$/i.test(remainder)) {
       return null;
     }
 
@@ -260,9 +247,7 @@ function validatePartNumber(
   fileSize: number
 ): number | null {
   const partNumber = positiveInteger(value);
-  const partCount = Math.ceil(
-    fileSize / R2_MULTIPART_PART_SIZE
-  );
+  const partCount = Math.ceil(fileSize / R2_MULTIPART_PART_SIZE);
 
   if (
     !partNumber ||
@@ -291,24 +276,17 @@ async function hasDuplicateVersion(
 }
 
 async function verifyApkHeader(storageKey: string) {
-  const url = await createR2PresignedGetUrl(
-    storageKey,
-    60
-  );
+  const url = await createR2PresignedGetUrl(storageKey, 60);
 
   const response = await fetch(url, {
     method: "GET",
-    headers: {
-      Range: "bytes=0-3",
-    },
+    headers: { Range: "bytes=0-3" },
     cache: "no-store",
   });
 
   if (!response.ok) return false;
 
-  const header = new Uint8Array(
-    await response.arrayBuffer()
-  );
+  const header = new Uint8Array(await response.arrayBuffer());
 
   return (
     header.length >= 4 &&
@@ -334,6 +312,70 @@ function serializeVersion<
   };
 }
 
+/**
+ * Delete previous R2 APK files only after a new version has been
+ * successfully published and committed to the database.
+ *
+ * Old version database records are deliberately retained for history.
+ * Supabase storage keys are never deleted by this function.
+ */
+async function removePreviousR2ApkFiles(
+  productId: string,
+  currentStorageKey: string
+) {
+  const productPrefix = `apk/r2/${productId}/`;
+
+  const previousVersions = await prisma.productApkVersion.findMany({
+    where: {
+      productId,
+      storageKey: {
+        startsWith: productPrefix,
+      },
+      NOT: {
+        storageKey: currentStorageKey,
+      },
+    },
+    select: {
+      id: true,
+      storageKey: true,
+    },
+  });
+
+  const uniqueKeys = [
+    ...new Set(
+      previousVersions
+        .map((version) => version.storageKey)
+        .filter(
+          (key) =>
+            key.startsWith(productPrefix) &&
+            key !== currentStorageKey
+        )
+    ),
+  ];
+
+  const failures: string[] = [];
+
+  for (const storageKey of uniqueKeys) {
+    try {
+      await deleteR2Object(storageKey);
+    } catch (error) {
+      failures.push(storageKey);
+      console.error(
+        "Previous R2 APK cleanup failed:",
+        storageKey,
+        error
+      );
+    }
+  }
+
+  if (failures.length > 0) {
+    console.error(
+      `R2 APK cleanup incomplete for product ${productId}.`,
+      failures
+    );
+  }
+}
+
 export async function POST(
   request: NextRequest,
   context: RouteContext
@@ -344,10 +386,7 @@ export async function POST(
 
   const { productId } = await context.params;
 
-  if (
-    !productId ||
-    productId.length > 100
-  ) {
+  if (!productId || productId.length > 100) {
     return jsonError("Invalid Product ID.");
   }
 
@@ -360,13 +399,11 @@ export async function POST(
   const action = text(body.action, 30);
 
   try {
-    const { product, response } =
-      await getProduct(productId);
+    const { product, response } = await getProduct(productId);
 
     if (response) return response;
     if (!product) return jsonError("Product not found.", 404);
 
-    // Start a new multipart upload.
     if (action === "initiate") {
       const metadata = validateMetadata(body);
 
@@ -386,10 +423,7 @@ export async function POST(
       }
 
       if (
-        await hasDuplicateVersion(
-          productId,
-          metadata.versionCode
-        )
+        await hasDuplicateVersion(productId, metadata.versionCode)
       ) {
         return jsonError(
           "এই Version Code ইতিমধ্যে ব্যবহার করা হয়েছে।",
@@ -397,10 +431,7 @@ export async function POST(
         );
       }
 
-      const dateFolder = new Date()
-        .toISOString()
-        .slice(0, 10);
-
+      const dateFolder = new Date().toISOString().slice(0, 10);
       const storageKey =
         `apk/r2/${productId}/${dateFolder}/${randomUUID()}.apk`;
 
@@ -420,7 +451,6 @@ export async function POST(
       });
     }
 
-    // Generate a presigned URL for one part.
     if (action === "sign-part") {
       const key = validateUploadKey(body.key, productId);
       const uploadId = validateUploadId(body.uploadId);
@@ -445,18 +475,13 @@ export async function POST(
         partNumber
       );
 
-      return jsonSuccess({
-        url,
-        partNumber,
-      });
+      return jsonSuccess({ url, partNumber });
     }
 
-    // Complete multipart upload and create the database version.
     if (action === "complete") {
       const metadata = validateMetadata(body);
       const key = validateUploadKey(body.key, productId);
       const uploadId = validateUploadId(body.uploadId);
-
       const rawParts = body.parts;
 
       if (
@@ -477,7 +502,9 @@ export async function POST(
         rawParts.length < 1 ||
         rawParts.length > 10000
       ) {
-        return jsonError("Multipart part count does not match file size.");
+        return jsonError(
+          "Multipart part count does not match file size."
+        );
       }
 
       if (
@@ -490,10 +517,7 @@ export async function POST(
       }
 
       if (
-        await hasDuplicateVersion(
-          productId,
-          metadata.versionCode
-        )
+        await hasDuplicateVersion(productId, metadata.versionCode)
       ) {
         return jsonError(
           "এই Version Code ইতিমধ্যে ব্যবহার করা হয়েছে।",
@@ -533,12 +557,7 @@ export async function POST(
       let completed = false;
 
       try {
-        await completeR2MultipartUpload(
-          key,
-          uploadId,
-          parts
-        );
-
+        await completeR2MultipartUpload(key, uploadId, parts);
         completed = true;
 
         const objectInfo = await getR2ObjectInfo(key);
@@ -552,50 +571,54 @@ export async function POST(
           throw new Error("Uploaded APK verification failed.");
         }
 
-        const validHeader = await verifyApkHeader(key);
-
-        if (!validHeader) {
-          throw new Error("Uploaded file is not a valid APK/ZIP archive.");
+        if (!(await verifyApkHeader(key))) {
+          throw new Error(
+            "Uploaded file is not a valid APK/ZIP archive."
+          );
         }
 
-        const version = await prisma.$transaction(
-          async (tx) => {
-            if (metadata.status === "published") {
-              await tx.productApkVersion.updateMany({
-                where: {
-                  productId,
-                  isLatest: true,
-                },
-                data: {
-                  isLatest: false,
-                },
-              });
-            }
-
-            return tx.productApkVersion.create({
-              data: {
+        const version = await prisma.$transaction(async (tx) => {
+          if (metadata.status === "published") {
+            await tx.productApkVersion.updateMany({
+              where: {
                 productId,
-                versionName: metadata.versionName,
-                versionCode: metadata.versionCode,
-                packageName: metadata.packageName,
-                fileName: metadata.fileName,
-                storageKey: key,
-                mimeType: APK_CONTENT_TYPE,
-                fileSize: BigInt(metadata.fileSize),
-                releaseNotes: metadata.releaseNotes,
-                minSupportedVersionCode:
-                  metadata.minSupportedVersionCode,
-                forceUpdate: metadata.forceUpdate,
-                status: metadata.status,
-                isLatest: metadata.status === "published",
-                publishedAt:
-                  metadata.status === "published"
-                    ? new Date()
-                    : null,
+                isLatest: true,
+              },
+              data: {
+                isLatest: false,
               },
             });
           }
-        );
+
+          return tx.productApkVersion.create({
+            data: {
+              productId,
+              versionName: metadata.versionName,
+              versionCode: metadata.versionCode,
+              packageName: metadata.packageName,
+              fileName: metadata.fileName,
+              storageKey: key,
+              mimeType: APK_CONTENT_TYPE,
+              fileSize: BigInt(metadata.fileSize),
+              releaseNotes: metadata.releaseNotes,
+              minSupportedVersionCode:
+                metadata.minSupportedVersionCode,
+              forceUpdate: metadata.forceUpdate,
+              status: metadata.status,
+              isLatest: metadata.status === "published",
+              publishedAt:
+                metadata.status === "published"
+                  ? new Date()
+                  : null,
+            },
+          });
+        });
+
+        // Only clean up old R2 objects after the new published version
+        // has been verified and committed successfully.
+        if (metadata.status === "published") {
+          await removePreviousR2ApkFiles(productId, key);
+        }
 
         return jsonSuccess(
           {
@@ -610,7 +633,21 @@ export async function POST(
       } catch (error) {
         if (completed) {
           try {
-            await deleteR2Object(key);
+            // Do not remove the new file if its database record was
+            // already committed. Cleanup failures must not roll back
+            // a successful publish.
+            const savedVersion =
+              await prisma.productApkVersion.findFirst({
+                where: {
+                  productId,
+                  storageKey: key,
+                },
+                select: { id: true },
+              });
+
+            if (!savedVersion) {
+              await deleteR2Object(key);
+            }
           } catch (cleanupError) {
             console.error(
               "R2 completed APK cleanup failed:",
@@ -632,7 +669,6 @@ export async function POST(
       }
     }
 
-    // Cancel an incomplete multipart upload.
     if (action === "abort") {
       const key = validateUploadKey(body.key, productId);
       const uploadId = validateUploadId(body.uploadId);
