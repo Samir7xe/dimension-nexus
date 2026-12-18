@@ -296,21 +296,47 @@ function FashionCarousel({
             >
               <Link
                 href={productHref}
-                className="fashion-product-image"
+                className="fashion-product-card-link"
                 aria-label={`${t.view} ${product.name}`}
               >
-                {product.image ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={product.image}
-                    alt={product.imageAlt || product.name}
-                    loading="lazy"
-                  />
-                ) : (
-                  <span className="fashion-image-placeholder">
-                    ✦
+                <span className="fashion-product-media">
+                  {product.image ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={product.image}
+                      alt={product.imageAlt || product.name}
+                      loading="lazy"
+                    />
+                  ) : (
+                    <span className="fashion-image-placeholder">
+                      ✦
+                    </span>
+                  )}
+                </span>
+
+                <span className="fashion-product-info">
+                  <span className="fashion-product-name">
+                    {product.name}
                   </span>
-                )}
+
+                  <span className="fashion-price-row">
+                    {sellingPrice ? (
+                      <span className="fashion-selling-price">
+                        {sellingPrice}
+                      </span>
+                    ) : (
+                      <span className="fashion-price-unavailable">
+                        {t.priceUnavailable}
+                      </span>
+                    )}
+
+                    {originalPrice && (
+                      <span className="fashion-original-price">
+                        {originalPrice}
+                      </span>
+                    )}
+                  </span>
+                </span>
               </Link>
 
               {product.shopUrl ? (
@@ -322,6 +348,7 @@ function FashionCarousel({
                   onClick={() =>
                     trackFashionShopClick(product.slug)
                   }
+                  aria-label={`${t.shop}: ${product.name}`}
                 >
                   {t.shop} <span>↗</span>
                 </a>
@@ -333,33 +360,6 @@ function FashionCarousel({
                   {t.shopUnavailable}
                 </span>
               )}
-
-              <div className="fashion-product-info">
-                <Link
-                  href={productHref}
-                  className="fashion-product-name"
-                >
-                  {product.name}
-                </Link>
-
-                <div className="fashion-price-row">
-                  {sellingPrice ? (
-                    <span className="fashion-selling-price">
-                      {sellingPrice}
-                    </span>
-                  ) : (
-                    <span className="fashion-price-unavailable">
-                      {t.priceUnavailable}
-                    </span>
-                  )}
-
-                  {originalPrice && (
-                    <span className="fashion-original-price">
-                      {originalPrice}
-                    </span>
-                  )}
-                </div>
-              </div>
             </article>
           );
         })}
@@ -593,7 +593,15 @@ export default function FashionPage() {
           scroll-snap-align: start;
         }
 
-        .fashion-product-image {
+        .fashion-product-card-link {
+          position: relative;
+          z-index: 1;
+          display: block;
+          color: inherit;
+          text-decoration: none;
+        }
+
+        .fashion-product-media {
           position: relative;
           display: grid;
           place-items: center;
@@ -602,7 +610,7 @@ export default function FashionPage() {
           background: var(--bg-soft);
         }
 
-        .fashion-product-image img {
+        .fashion-product-media img {
           width: 100%;
           height: 100%;
           display: block;
@@ -611,7 +619,7 @@ export default function FashionPage() {
         }
 
         .fashion-product-card:hover
-        .fashion-product-image img {
+        .fashion-product-media img {
           transform: scale(1.035);
         }
 
@@ -622,10 +630,11 @@ export default function FashionPage() {
 
         .fashion-shop-overlay {
           position: absolute;
+          top: calc((100% - 64px) / 2);
           right: 10px;
-          bottom: 84px;
           left: 10px;
-          z-index: 2;
+          z-index: 3;
+          transform: translateY(-50%);
           min-height: 39px;
           display: flex;
           align-items: center;
@@ -647,7 +656,11 @@ export default function FashionPage() {
         }
 
         .fashion-product-info {
-          padding: 12px;
+          display: block;
+          box-sizing: border-box;
+          height: 64px;
+          overflow: hidden;
+          padding: 10px 12px;
         }
 
         .fashion-product-name {
