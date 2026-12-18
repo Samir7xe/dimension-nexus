@@ -10,6 +10,7 @@ import {
 } from "react";
 import ProductDescriptionEditor from "@/components/ProductDescriptionEditor";
 import ProductTypeFields from "@/components/ProductTypeFields";
+import AdminApkManager from "@/components/AdminApkManager";
 
 type MediaAsset = {
   id: string;
@@ -1141,14 +1142,8 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
       return;
     }
 
-    if (form.downloadMode === "APK" && !form.apkUrl.trim()) {
-      setMessage("APK Download URL দিন।");
-      setMessageType("error");
-      return;
-    }
-
-    if (
-      form.downloadMode === "PLAY_STORE" &&
+        if (
+      form.type === "PLAY_STORE_APP" &&
       !form.playStoreUrl.trim()
     ) {
       setMessage("Google Play Store URL দিন।");
@@ -1157,19 +1152,10 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
     }
 
     if (
-      form.apkUrl.trim() &&
-      !isValidHttpUrl(form.apkUrl)
-    ) {
-      setMessage("সঠিক APK Download URL লিখুন।");
-      setMessageType("error");
-      return;
-    }
-
-    if (
-      form.playStoreUrl.trim() &&
+      form.type === "PLAY_STORE_APP" &&
       !isValidHttpUrl(form.playStoreUrl)
     ) {
-      setMessage("সঠিক Play Store URL লিখুন।");
+      setMessage("সঠিক Google Play Store URL লিখুন।");
       setMessageType("error");
       return;
     }
@@ -1250,10 +1236,21 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
     setSaving(true);
     setMessage("");
 
-    const payload = {
+        const payload = {
       ...(editingId ? { id: editingId } : {}),
       ...form,
       customType: normalizedCustomType || null,
+
+      downloadMode:
+        form.type === "PLAY_STORE_APP" ? "PLAY_STORE" : "",
+
+      apkUrl: "",
+      playStoreUrl:
+        form.type === "PLAY_STORE_APP"
+          ? form.playStoreUrl.trim()
+          : "",
+      comingSoonMessage: "",
+
       displayOrder: Number(form.displayOrder),
       priority: Number(form.priority),
       sellingPrice: sellingValue ? Number(sellingValue) : null,
@@ -2133,48 +2130,50 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
           )}
         </section>
 
-        <section className="pm-section">
-          <div className="pm-section-heading">
-            <span className="pm-section-number">05</span>
-            <div>
-              <span className="pm-eyebrow">DOWNLOAD CONFIGURATION</span>
-              <h3>Download Options</h3>
-              <p>
-                Product-এর জন্য কোন Download Button দেখানো হবে
-                তা নির্বাচন করুন।
-              </p>
+                {form.type === "ANDROID_APK" && (
+          <section className="pm-section">
+            <div className="pm-section-heading">
+              <span className="pm-section-number">05</span>
+              <div>
+                <span className="pm-eyebrow">
+                  APK RELEASE MANAGEMENT
+                </span>
+                <h3>APK Version Manager</h3>
+                <p>
+                  R2 Storage ব্যবহার করে APK Upload, Version History
+                  এবং Publishing নিয়ন্ত্রণ করুন।
+                </p>
+              </div>
             </div>
-          </div>
 
-          <label>
-            Download Mode
-            <select
-              value={form.downloadMode}
-              onChange={(event) =>
-                updateField("downloadMode", event.target.value)
-              }
-            >
-              <option value="">No Download Button</option>
-              {DOWNLOAD_MODES.map(([value, label]) => (
-                <option value={value} key={value}>{label}</option>
-              ))}
-            </select>
-          </label>
+            {editingId ? (
+              <AdminApkManager />
+            ) : (
+              <div className="pm-inline-note">
+                প্রথমে Android APK Product তৈরি করুন। এরপর এই Product
+                Edit করলে APK Version Manager থেকে APK File Upload
+                ও Publish করতে পারবেন।
+              </div>
+            )}
+          </section>
+        )}
 
-          {form.downloadMode === "APK" && (
-            <label className="pm-download-field">
-              APK Download URL <b>*</b>
-              <input
-                type="url"
-                required
-                value={form.apkUrl}
-                onChange={(event) => updateField("apkUrl", event.target.value)}
-                placeholder="https://example.com/app.apk"
-              />
-            </label>
-          )}
+        {form.type === "PLAY_STORE_APP" && (
+          <section className="pm-section">
+            <div className="pm-section-heading">
+              <span className="pm-section-number">05</span>
+              <div>
+                <span className="pm-eyebrow">
+                  GOOGLE PLAY STORE
+                </span>
+                <h3>Play Store Application</h3>
+                <p>
+                  এই Application-এর Download Action সরাসরি
+                  Google Play Store খুলবে।
+                </p>
+              </div>
+            </div>
 
-          {form.downloadMode === "PLAY_STORE" && (
             <label className="pm-download-field">
               Google Play Store URL <b>*</b>
               <input
@@ -2184,32 +2183,11 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
                 onChange={(event) =>
                   updateField("playStoreUrl", event.target.value)
                 }
-                placeholder="https://play.google.com/store/apps/..."
+                placeholder="https://play.google.com/store/apps/details?id=..."
               />
             </label>
-          )}
-
-          {form.downloadMode === "COMING_SOON" && (
-            <label className="pm-download-field">
-              Coming Soon Message
-              <input
-                maxLength={500}
-                value={form.comingSoonMessage}
-                onChange={(event) =>
-                  updateField("comingSoonMessage", event.target.value)
-                }
-                placeholder="This product will be available soon."
-              />
-            </label>
-          )}
-
-          {!form.downloadMode && (
-            <div className="pm-inline-note">
-              Download Mode নির্বাচন করা হয়নি। এই Product-এর জন্য
-              কোনো Download Button Configuration সংরক্ষণ হবে না।
-            </div>
-          )}
-        </section>
+          </section>
+        )}
 
         <section className="pm-section">
           <div className="pm-section-heading">
