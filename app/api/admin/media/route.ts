@@ -31,22 +31,15 @@ function jsonError(message: string, status = 400) {
     { success: false, message },
     {
       status,
-      headers: {
-        "Cache-Control": "no-store",
-      },
+      headers: { "Cache-Control": "no-store" },
     }
   );
 }
 
 function jsonSuccess(data: JsonRecord) {
-  return NextResponse.json(
-    data,
-    {
-      headers: {
-        "Cache-Control": "no-store",
-      },
-    }
-  );
+  return NextResponse.json(data, {
+    headers: { "Cache-Control": "no-store" },
+  });
 }
 
 function getSupabaseConfig() {
@@ -54,20 +47,17 @@ function getSupabaseConfig() {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!rawUrl || !key) {
-    throw new Error(
-      "Supabase Storage environment variables are missing."
-    );
+    throw new Error("Supabase Storage configuration is missing.");
   }
 
   const parsedUrl = new URL(rawUrl);
-
-  const isLocalhost =
+  const localhost =
     parsedUrl.hostname === "localhost" ||
     parsedUrl.hostname === "127.0.0.1";
 
   if (
     parsedUrl.protocol !== "https:" &&
-    !(isLocalhost && parsedUrl.protocol === "http:")
+    !(localhost && parsedUrl.protocol === "http:")
   ) {
     throw new Error("Invalid Supabase URL protocol.");
   }
@@ -76,10 +66,6 @@ function getSupabaseConfig() {
     url: parsedUrl.origin,
     key,
   };
-}
-
-async function isAdmin() {
-  return (await getAdminSession()) !== null;
 }
 
 function safeFileName(value: string) {
@@ -104,6 +90,43 @@ function isValidStorageKey(value: string) {
   return /^image\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp|gif|avif)$/i.test(
     value
   );
+}
+
+function normalizeStorageUrl(
+  value: string,
+  baseUrl: string,
+  expectedPath: string
+): string | null {
+  try {
+    const origin = new URL(baseUrl).origin;
+    const candidate = new URL(
+      value,
+      `${origin}/storage/v1`
+    );
+
+    if (
+      candidate.origin !== origin ||
+      !["https:", "http:"].includes(candidate.protocol)
+    ) {
+      return null;
+    }
+
+    let storagePath = candidate.pathname;
+
+    if (storagePath.startsWith("/storage/v1/")) {
+      storagePath = storagePath.slice("/storage/v1".length);
+    }
+
+    if (!storagePath.startsWith(expectedPath)) {
+      return null;
+    }
+
+    candidate.pathname = `/storage/v1${storagePath}`;
+
+    return candidate.toString();
+  } catch {
+    return null;
+  }
 }
 
 async function supabaseRequest(
@@ -136,11 +159,7 @@ function getErrorMessage(data: unknown) {
   if (data && typeof data === "object") {
     const record = data as Record<string, unknown>;
 
-    for (const field of [
-      "message",
-      "error",
-      "error_description",
-    ]) {
+    for (const field of ["message", "error", "error_description"]) {
       if (typeof record[field] === "string") {
         return record[field] as string;
       }
@@ -148,22 +167,6 @@ function getErrorMessage(data: unknown) {
   }
 
   return "Supabase Storage request failed.";
-}
-
-function isAllowedSupabaseUrl(
-  value: string,
-  baseUrl: string
-) {
-  try {
-    const candidate = new URL(value, baseUrl);
-
-    return (
-      candidate.origin === new URL(baseUrl).origin &&
-      ["https:", "http:"].includes(candidate.protocol)
-    );
-  } catch {
-    return false;
-  }
 }
 
 function hasValidImageSignature(
@@ -194,14 +197,8 @@ function hasValidImageSignature(
   }
 
   if (mimeType === "image/gif") {
-    const signature = new TextDecoder().decode(
-      bytes.slice(0, 6)
-    );
-
-    return (
-      signature === "GIF87a" ||
-      signature === "GIF89a"
-    );
+    const signature = new TextDecoder().decode(bytes.slice(0, 6));
+    return signature === "GIF87a" || signature === "GIF89a";
   }
 
   if (mimeType === "image/webp") {
@@ -221,8 +218,7 @@ function hasValidImageSignature(
 
     return (
       signature.startsWith("ftyp") &&
-      (signature.includes("avif") ||
-        signature.includes("avis"))
+      (signature.includes("avif") || signature.includes("avis"))
     );
   }
 
@@ -233,9 +229,7 @@ async function readFirstBytes(
   response: Response,
   maximum = 64
 ): Promise<Uint8Array> {
-  if (!response.body) {
-    return new Uint8Array();
-  }
+  if (!response.body) return new Uint8Array();
 
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -244,18 +238,13 @@ async function readFirstBytes(
   try {
     while (total < maximum) {
       const result = await reader.read();
-
       if (result.done) break;
 
-      const remaining = maximum - total;
-      const chunk = result.value.slice(0, remaining);
-
+      const chunk = result.value.slice(0, maximum - total);
       chunks.push(chunk);
       total += chunk.length;
 
-      if (chunk.length < result.value.length) {
-        break;
-      }
+      if (chunk.length < result.value.length) break;
     }
   } finally {
     await reader.cancel().catch(() => undefined);
@@ -305,9 +294,6 @@ function getTotalSize(
   return null;
 }
 
-/**
- * Creates a signed upload URL for approved image formats.
- */
 async function createUploadUrl(
   url: string,
   key: string,
@@ -342,9 +328,7 @@ async function createUploadUrl(
     );
   }
 
-  const dateFolder = new Date()
-    .toISOString()
-    .slice(0, 10);
+  const dateFolder = new Date().toISOString().slice(0, 10);
 
   const storageKey =
     `image/${dateFolder}/${randomUUID()}.${typeConfig.extension}`;
@@ -360,7 +344,11 @@ async function createUploadUrl(
 
   const result = await response.json().catch(() => null);
 
-  if (!response.ok || !result || typeof result !== "object") {
+  if (
+    !response.ok ||
+    !result ||
+    typeof result !== "object"
+  ) {
     console.error(
       "Supabase signed upload error:",
       getErrorMessage(result)
@@ -386,23 +374,20 @@ async function createUploadUrl(
       ? responseData.token
       : "";
 
-  if (
-    !returnedUrl ||
-    !token ||
-    !isAllowedSupabaseUrl(
-      returnedUrl,
-      `${url}/storage/v1`
-    )
-  ) {
+  const signedUrl = returnedUrl
+    ? normalizeStorageUrl(
+        returnedUrl,
+        url,
+        `/object/upload/sign/${BUCKET}/`
+      )
+    : null;
+
+  if (!signedUrl || !token) {
     return jsonError(
       "Supabase থেকে সঠিক Signed Upload URL পাওয়া যায়নি।",
       502
     );
   }
-
-  const signedUrl = returnedUrl.startsWith("http")
-    ? returnedUrl
-    : `${url}/storage/v1${returnedUrl.startsWith("/") ? returnedUrl : `/${returnedUrl}`}`;
 
   return jsonSuccess({
     success: true,
@@ -416,9 +401,6 @@ async function createUploadUrl(
   });
 }
 
-/**
- * Verifies the stored image and creates its Media Library record.
- */
 async function completeUpload(
   url: string,
   key: string,
@@ -457,12 +439,6 @@ async function completeUpload(
     fileSize > MAX_FILE_SIZE
   ) {
     return jsonError("Image information সঠিক নয়।");
-  }
-
-  if (!storageKey.startsWith("image/")) {
-    return jsonError(
-      "শুধু Image Storage path অনুমোদিত।"
-    );
   }
 
   const objectEndpoint =
@@ -528,7 +504,6 @@ async function completeUpload(
     );
   }
 
-  // Verify the actual image signature, not only the supplied MIME type.
   const verificationResponse = await supabaseRequest(
     objectEndpoint,
     "GET",
@@ -547,9 +522,7 @@ async function completeUpload(
     );
   }
 
-  const imageBytes = await readFirstBytes(
-    verificationResponse
-  );
+  const imageBytes = await readFirstBytes(verificationResponse);
 
   const actualSize = getTotalSize(
     objectResponse.headers.get("content-length"),
@@ -567,9 +540,7 @@ async function completeUpload(
     );
   }
 
-  if (
-    !hasValidImageSignature(imageBytes, mimeType)
-  ) {
+  if (!hasValidImageSignature(imageBytes, mimeType)) {
     return jsonError(
       "Uploaded File-টি অনুমোদিত Image Format নয়।",
       400
@@ -639,9 +610,6 @@ async function completeUpload(
   }
 }
 
-/**
- * Creates temporary read URLs for selected images only.
- */
 async function createPreviewUrls(
   url: string,
   key: string,
@@ -683,7 +651,6 @@ async function createPreviewUrls(
     select: {
       id: true,
       storageKey: true,
-      mediaType: true,
     },
   });
 
@@ -736,17 +703,20 @@ async function createPreviewUrls(
           ? responseData.signedUrl
           : "";
 
-    if (
-      !signedPath ||
-      !isAllowedSupabaseUrl(signedPath, url)
-    ) {
+    const signedUrl = signedPath
+      ? normalizeStorageUrl(
+          signedPath,
+          url,
+          `/object/sign/${BUCKET}/`
+        )
+      : null;
+
+    if (!signedUrl) {
       failedIds.add(media.id);
       continue;
     }
 
-    previewUrls[media.id] = signedPath.startsWith("http")
-      ? signedPath
-      : `${url}${signedPath.startsWith("/") ? signedPath : `/${signedPath}`}`;
+    previewUrls[media.id] = signedUrl;
   }
 
   const foundIds = new Set(
@@ -768,7 +738,7 @@ async function createPreviewUrls(
 }
 
 export async function POST(request: NextRequest) {
-  if (!(await isAdmin())) {
+  if (!(await getAdminSession())) {
     return jsonError("Unauthorized", 401);
   }
 
@@ -779,7 +749,10 @@ export async function POST(request: NextRequest) {
     (origin && origin !== request.nextUrl.origin) ||
     fetchSite === "cross-site"
   ) {
-    return jsonError("Cross-origin request is not allowed.", 403);
+    return jsonError(
+      "Cross-origin request is not allowed.",
+      403
+    );
   }
 
   const contentLength = Number(
