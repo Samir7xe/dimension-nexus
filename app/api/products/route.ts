@@ -10,8 +10,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-const STORAGE_BUCKET = "product-media";
-
 const PRODUCT_TYPES = [
   "ANDROID_APK",
   "PLAY_STORE_APP",
@@ -32,10 +30,12 @@ const FREE_VALUES = [
 type ProductTypeValue = (typeof PRODUCT_TYPES)[number];
 
 type MediaAssetInput = {
+  id: string;
   fileUrl: string;
   storageKey: string | null;
   folder: string | null;
   altText: string | null;
+  mediaType: string;
 };
 
 function getParam(params: URLSearchParams, key: string) {
@@ -46,19 +46,14 @@ function getBoolean(value: string) {
   return value === "true" || value === "1";
 }
 
-function isValidStorageKey(value: string) {
-  return /^(image|video)\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.[a-z0-9]{1,10}$/i.test(
-    value
-  );
-}
-
 function isSafeHttpUrl(value: string) {
   try {
     const url = new URL(value);
 
     return (
-      url.protocol === "https:" ||
-      url.protocol === "http:"
+      (url.protocol === "https:" || url.protocol === "http:") &&
+      !url.username &&
+      !url.password
     );
   } catch {
     return false;
@@ -109,101 +104,32 @@ function getDiscountPercent(
   );
 }
 
-async function createSignedReadUrl(storageKey: string) {
-  const baseUrl = process.env.SUPABASE_URL?.replace(
-    /\/+$/,
-    ""
-  );
-
-  const serviceKey =
-    process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  if (
-    !baseUrl ||
-    !serviceKey ||
-    !isValidStorageKey(storageKey)
-  ) {
-    return null;
-  }
-
-  try {
-    const encodedPath = storageKey
-      .split("/")
-      .map((part) => encodeURIComponent(part))
-      .join("/");
-
-    const response = await fetch(
-      `${baseUrl}/storage/v1/object/sign/${STORAGE_BUCKET}/${encodedPath}`,
-      {
-        method: "POST",
-        headers: {
-          apikey: serviceKey,
-          Authorization: `Bearer ${serviceKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          expiresIn: 3600,
-        }),
-        cache: "no-store",
-      }
-    );
-
-    if (!response.ok) {
-      console.error(
-        "Product media signing failed:",
-        response.status
-      );
-
-      return null;
-    }
-
-    const result = await response.json();
-
-    const signedPath =
-      typeof result.signedURL === "string"
-        ? result.signedURL
-        : typeof result.signedUrl === "string"
-          ? result.signedUrl
-          : "";
-
-    if (!signedPath) return null;
-
-    if (isSafeHttpUrl(signedPath)) {
-      return signedPath;
-    }
-
-    if (signedPath.startsWith("/storage/v1/")) {
-      return `${baseUrl}${signedPath}`;
-    }
-
-    if (signedPath.startsWith("/")) {
-      return `${baseUrl}/storage/v1${signedPath}`;
-    }
-
-    return null;
-  } catch (error) {
-    console.error(
-      "Product media signing error:",
-      error
-    );
-
-    return null;
-  }
-}
-
+/**
+ * Public media delivery:
+ * R2 and legacy Supabase assets are served through the
+ * verified /api/media/[id] route.
+ *
+ * This keeps storage credentials and signed URLs out of
+ * the public products response.
+ */
 async function getAssetUrl(asset: MediaAssetInput) {
+  if (asset.mediaType !== "IMAGE") {
+    return "";
+  }
+
   if (
-    asset.folder === STORAGE_BUCKET &&
+    asset.folder === "product-media" &&
     asset.storageKey
   ) {
-    return (
-      await createSignedReadUrl(asset.storageKey)
-    ) || "";
+    return `/api/media/${encodeURIComponent(asset.id)}`;
   }
 
-  return isSafeHttpUrl(asset.fileUrl)
-    ? asset.fileUrl
-    : "";
+  // Backward compatibility for old external image records.
+  if (!asset.storageKey && isSafeHttpUrl(asset.fileUrl)) {
+    return asset.fileUrl;
+  }
+
+  return "";
 }
 
 async function getProductFacets(
