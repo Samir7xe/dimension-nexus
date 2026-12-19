@@ -39,6 +39,67 @@ type NavigationResponse = {
   } | null;
 };
 
+// Original website navigation.
+// This remains available even if database navigation is empty or unavailable.
+const fallbackNavigationItems: NavigationItem[] = [
+  {
+    id: "fallback-explore-products",
+    label: "Explore Products",
+    url: "/products",
+    target: "_self",
+    displayOrder: 1,
+    children: [],
+  },
+  {
+    id: "fallback-vision",
+    label: "Discover Our Vision",
+    url: "/#vision",
+    target: "_self",
+    displayOrder: 2,
+    children: [],
+  },
+  {
+    id: "fallback-philosophy",
+    label: "Philosophy",
+    url: "/#philosophy",
+    target: "_self",
+    displayOrder: 3,
+    children: [],
+  },
+  {
+    id: "fallback-updates",
+    label: "What's New",
+    url: "/#updates",
+    target: "_self",
+    displayOrder: 4,
+    children: [],
+  },
+  {
+    id: "fallback-about",
+    label: "About Us",
+    url: "/about",
+    target: "_self",
+    displayOrder: 5,
+    children: [],
+  },
+  {
+    id: "fallback-help",
+    label: "Help Center",
+    url: "/help",
+    target: "_self",
+    displayOrder: 6,
+    children: [],
+  },
+  {
+    id: "fallback-contact",
+    label: "Contact & Support",
+    url: "/contact",
+    target: "_self",
+    displayOrder: 7,
+    children: [],
+  },
+];
+
 const languages: {
   code: SiteLanguage;
   label: string;
@@ -111,12 +172,6 @@ export default function SiteHeader({
     NavigationItem[]
   >([]);
 
-  const [navigationLoading, setNavigationLoading] =
-    useState(true);
-
-  const [navigationError, setNavigationError] =
-    useState(false);
-
   const headerRef = useRef<HTMLElement>(null);
   const menuHistoryRef = useRef(false);
 
@@ -124,22 +179,26 @@ export default function SiteHeader({
 
   const { theme, toggleTheme } = useTheme();
 
+  // Always provide the original navigation when database items
+  // are empty or the navigation API is unavailable.
+  const displayedNavigationItems =
+    navigationItems.length > 0
+      ? navigationItems
+      : fallbackNavigationItems;
+
   function changeLanguage(nextLanguage: SiteLanguage) {
     setGlobalLanguage(nextLanguage);
     onLanguageChange?.(nextLanguage);
     setLanguageOpen(false);
   }
 
-  // Load public navigation from the database-backed API.
+  // Load database navigation without removing the original menu.
   useEffect(() => {
     if (variant !== "menu") return;
 
     const controller = new AbortController();
 
     async function loadNavigation() {
-      setNavigationLoading(true);
-      setNavigationError(false);
-
       try {
         const response = await fetch("/api/navigation", {
           method: "GET",
@@ -175,16 +234,11 @@ export default function SiteHeader({
         }
 
         console.error(
-          "Could not load public navigation:",
+          "Could not load public navigation. Using original menu:",
           error
         );
 
         setNavigationItems([]);
-        setNavigationError(true);
-      } finally {
-        if (!controller.signal.aborted) {
-          setNavigationLoading(false);
-        }
       }
     }
 
@@ -447,94 +501,27 @@ export default function SiteHeader({
                 flex: 1,
               }}
             >
-              {navigationLoading ? (
-                <div
-                  className="navigation-status"
-                  role="status"
-                  aria-live="polite"
-                >
-                  <span className="navigation-spinner" />
-                  Loading navigation…
-                </div>
-              ) : navigationError ? (
-                <div
-                  className="navigation-status navigation-error"
-                  role="alert"
-                >
-                  Navigation could not be loaded. Please try again
-                  later.
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNavigationLoading(true);
-                      setNavigationError(false);
-
-                      fetch("/api/navigation", {
-                        cache: "no-store",
-                        headers: {
-                          Accept: "application/json",
-                        },
-                      })
-                        .then(async (response) => {
-                          if (!response.ok) {
-                            throw new Error(
-                              "Navigation request failed"
-                            );
-                          }
-
-                          return response.json();
-                        })
-                        .then((data: NavigationResponse) => {
-                          if (!data.success) {
-                            throw new Error(
-                              "Invalid navigation response"
-                            );
-                          }
-
-                          setNavigationItems(
-                            Array.isArray(data.menu?.items)
-                              ? data.menu.items
-                              : []
-                          );
-                        })
-                        .catch(() => {
-                          setNavigationError(true);
-                        })
-                        .finally(() => {
-                          setNavigationLoading(false);
-                        });
-                    }}
+              <div className="database-navigation">
+                {displayedNavigationItems.map((item) => (
+                  <div
+                    className="database-navigation-group"
+                    key={item.id}
                   >
-                    Retry
-                  </button>
-                </div>
-              ) : navigationItems.length === 0 ? (
-                <div className="navigation-status">
-                  No navigation items are currently available.
-                </div>
-              ) : (
-                <div className="database-navigation">
-                  {navigationItems.map((item) => (
-                    <div
-                      className="database-navigation-group"
-                      key={item.id}
-                    >
-                      <NavigationLink item={item} />
+                    <NavigationLink item={item} />
 
-                      {item.children.length > 0 && (
-                        <div className="database-subnavigation">
-                          {item.children.map((child) => (
-                            <NavigationLink
-                              key={child.id}
-                              item={child}
-                            />
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
+                    {item.children?.length > 0 && (
+                      <div className="database-subnavigation">
+                        {item.children.map((child) => (
+                          <NavigationLink
+                            key={child.id}
+                            item={child}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
 
               <div
                 className="theme-menu-item"
@@ -759,46 +746,6 @@ export default function SiteHeader({
             padding .18s ease;
         }
 
-        .navigation-status {
-          padding: 16px 10px;
-          display: flex;
-          flex-direction: column;
-          align-items: flex-start;
-          gap: 10px;
-          color: var(--muted);
-          font-size: 11px;
-          line-height: 1.6;
-        }
-
-        .navigation-status button {
-          min-height: 34px;
-          padding: 0 12px;
-          border: 1px solid var(--line);
-          border-radius: 8px;
-          background: var(--surface-strong);
-          color: var(--cyan);
-          cursor: pointer;
-        }
-
-        .navigation-error {
-          color: #e89aa4;
-        }
-
-        .navigation-spinner {
-          width: 17px;
-          height: 17px;
-          border: 2px solid var(--line);
-          border-top-color: var(--cyan);
-          border-radius: 50%;
-          animation: navigationSpin .7s linear infinite;
-        }
-
-        @keyframes navigationSpin {
-          to {
-            transform: rotate(360deg);
-          }
-        }
-
         @media (max-width: 600px) {
           #site-navigation-panel {
             width: 50vw !important;
@@ -813,8 +760,7 @@ export default function SiteHeader({
           #site-navigation-panel,
           #site-navigation-panel a,
           .database-navigation a,
-          .database-subnavigation a,
-          .navigation-spinner {
+          .database-subnavigation a {
             animation: none !important;
             transition: none !important;
           }
