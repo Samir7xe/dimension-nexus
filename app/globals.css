@@ -642,7 +642,7 @@ img {
 
 .hero-brand-copy {
   max-width: 850px;
-  animation: revealUp 0.9s 0.15s both;
+  animation: none;
 }
 
 .hero-overline {
