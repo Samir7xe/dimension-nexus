@@ -4,7 +4,6 @@ import { prisma } from "@/lib/prisma";
 
 import SiteHeader from "@/components/SiteHeader";
 import ProductDetailFeatures from "@/components/ProductDetailFeatures";
-import ProductGalleryViewer from "@/components/ProductGalleryViewer";
 import FashionProductDetails from "@/components/FashionProductDetails";
 import RecentlyViewed from "@/components/RecentlyViewed";
 import AnalyticsTracker from "@/components/AnalyticsTracker";
@@ -69,10 +68,6 @@ function getSafeUrl(value: string | null | undefined) {
   return null;
 }
 
-/**
- * All storage-backed public images use the verified media API.
- * This supports both Cloudflare R2 and legacy Supabase records.
- */
 async function getMediaUrl(media: MediaRecord) {
   if (media.storageKey && media.folder === "product-media") {
     return `/api/media/${encodeURIComponent(media.id)}`;
@@ -134,9 +129,9 @@ function getDescriptionContent(description: string) {
 }
 
 /**
- * Custom product code is rendered in an isolated iframe.
- * It receives no same-origin access, network access, forms,
- * object embeds or access to the parent page.
+ * Admin-created product content stays isolated in a sandboxed iframe.
+ * The custom HTML, CSS and JavaScript are not inserted into the
+ * Dimension Nexus parent page.
  */
 function createSandboxDocument(description: string) {
   const content = getDescriptionContent(description);
@@ -149,17 +144,27 @@ function createSandboxDocument(description: string) {
 <meta http-equiv="Content-Security-Policy"
 content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data: https:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'; frame-src 'none';">
 <style>
-* { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; }
+* {
+  box-sizing: border-box;
+}
+html, body {
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+}
 body {
-  padding: 18px;
+  padding: 0;
   color: #172033;
   background: #ffffff;
   font-family: Arial, sans-serif;
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
-img { max-width: 100%; height: auto; }
+img {
+  max-width: 100%;
+  height: auto;
+}
 ${escapeStyle(content.css)}
 </style>
 </head>
@@ -237,8 +242,6 @@ export default async function ProductDetailsPage({
       originalPrice: true,
       currency: true,
       fashionAffiliateUrl: true,
-      websiteUrl: true,
-      accessUrl: true,
 
       category: {
         select: {
@@ -307,16 +310,6 @@ export default async function ProductDetailsPage({
           },
         },
       },
-
-      downloadConfig: {
-        select: {
-          mode: true,
-          apkUrl: true,
-          playStoreUrl: true,
-          comingSoonMessage: true,
-          isEnabled: true,
-        },
-      },
     },
   });
 
@@ -339,151 +332,34 @@ export default async function ProductDetailsPage({
 
   const currency = product.currency || "INR";
 
-  const formattedSellingPrice = formatPrice(
-    sellingPrice,
-    currency
-  );
-
-  const formattedOriginalPrice = formatPrice(
-    originalPrice,
-    currency
-  );
-
   const discountPercent = getDiscountPercent(
     sellingPrice,
     originalPrice
   );
 
-  const config = product.downloadConfig;
-  const downloadEnabled = config
-    ? Boolean(config.isEnabled)
-    : true;
-
-  const latestApkVersion =
-    product.type === "ANDROID_APK"
-      ? await prisma.productApkVersion.findFirst({
-          where: {
-            productId: product.id,
-            status: "published",
-          },
-          orderBy: [
-            { isLatest: "desc" },
-            { versionCode: "desc" },
-            { publishedAt: "desc" },
-          ],
-          select: {
-            id: true,
-          },
-        })
-      : null;
-
-  let actionUrl: string | null = null;
-  let actionLabel = "";
-  let comingSoon = false;
-
-  if (isFashionProduct) {
-    actionUrl = getSafeUrl(product.fashionAffiliateUrl);
-    actionLabel = "Go to Shop";
-    comingSoon = !actionUrl;
-  } else if (product.type === "ANDROID_APK") {
-    const legacyApkUrl =
-      config?.mode === "APK"
-        ? getSafeUrl(config.apkUrl)
-        : null;
-
-    const apkAvailable =
-      Boolean(latestApkVersion) || Boolean(legacyApkUrl);
-
-    if (downloadEnabled && apkAvailable) {
-      actionUrl = `/api/products/${encodeURIComponent(
-        product.slug
-      )}/download`;
-    }
-
-    actionLabel = actionUrl
-      ? "Download APK"
-      : config?.comingSoonMessage || "Coming Soon";
-
-    comingSoon = !actionUrl;
-  } else if (product.type === "PLAY_STORE_APP") {
-    if (
-      downloadEnabled &&
-      config?.mode === "PLAY_STORE"
-    ) {
-      actionUrl = getSafeUrl(config.playStoreUrl);
-    }
-
-    actionLabel = actionUrl
-      ? "Get on Play Store"
-      : config?.comingSoonMessage || "Coming Soon";
-
-    comingSoon = !actionUrl;
-  } else {
-    actionUrl =
-      getSafeUrl(product.websiteUrl) ||
-      getSafeUrl(product.accessUrl);
-
-    const labels: Record<string, string> = {
-      WEBSITE: "Visit Website",
-      WEB_APP: "Open App",
-      ONLINE_TOOL: "Visit Tool",
-      DIGITAL_PRODUCT: "Get Product",
-    };
-
-    actionLabel = actionUrl
-      ? labels[product.type] || "Open Product"
-      : config?.comingSoonMessage || "Coming Soon";
-
-    comingSoon = !actionUrl && downloadEnabled;
-  }
-
-  const productStatus = comingSoon
-    ? "COMING SOON"
-    : actionUrl
-      ? "AVAILABLE"
-      : "PUBLISHED";
+  const categoryName =
+    product.category?.name ||
+    getProductTypeLabel(product.type);
 
   const description =
     product.description ||
     product.shortDescription ||
     "Product information will be updated soon.";
 
-  const categoryName =
-    product.category?.name ||
-    getProductTypeLabel(product.type);
+  const [
+    logoUrl,
+    galleryItems,
+    colorGalleryItems,
+  ] = await Promise.all([
+    product.logo
+      ? getMediaUrl(product.logo)
+      : Promise.resolve(null),
 
-  const [logoUrl, galleryItems, colorGalleryItems] =
-    await Promise.all([
-      product.logo
-        ? getMediaUrl(product.logo)
-        : Promise.resolve(null),
-
-      Promise.all(
-        product.mediaItems.map(
-          async (item): Promise<GalleryItem> => ({
-            id: item.id,
-            name: item.media.name || "Product image",
-            altText: item.media.altText,
-            mediaType: item.media.mediaType,
-            mimeType: item.media.mimeType,
-            url:
-              item.media.mediaType === "IMAGE"
-                ? await getMediaUrl(item.media)
-                : null,
-          })
-        )
-      ),
-
-      Promise.all(
-        product.fashionColorImages.map(async (item) => ({
+    Promise.all(
+      product.mediaItems.map(
+        async (item): Promise<GalleryItem> => ({
           id: item.id,
-          mediaId: item.media.id,
-          colorName: item.colorName,
-          displayOrder: item.displayOrder,
-          name:
-            item.media.name ||
-            item.colorName ||
-            "Product image",
+          name: item.media.name || "Product image",
           altText: item.media.altText,
           mediaType: item.media.mediaType,
           mimeType: item.media.mimeType,
@@ -491,9 +367,30 @@ export default async function ProductDetailsPage({
             item.media.mediaType === "IMAGE"
               ? await getMediaUrl(item.media)
               : null,
-        }))
-      ),
-    ]);
+        })
+      )
+    ),
+
+    Promise.all(
+      product.fashionColorImages.map(async (item) => ({
+        id: item.id,
+        mediaId: item.media.id,
+        colorName: item.colorName,
+        displayOrder: item.displayOrder,
+        name:
+          item.media.name ||
+          item.colorName ||
+          "Product image",
+        altText: item.media.altText,
+        mediaType: item.media.mediaType,
+        mimeType: item.media.mimeType,
+        url:
+          item.media.mediaType === "IMAGE"
+            ? await getMediaUrl(item.media)
+            : null,
+      }))
+    ),
+  ]);
 
   const imageGalleryItems = galleryItems.filter(
     (item) =>
@@ -510,6 +407,8 @@ export default async function ProductDetailsPage({
   const descriptionPreview =
     createSandboxDocument(description);
 
+  const actionUrl = getSafeUrl(product.fashionAffiliateUrl);
+
   return (
     <div className="product-details-page">
       <AnalyticsTracker
@@ -522,194 +421,68 @@ export default async function ProductDetailsPage({
       />
 
       {isFashionProduct ? (
-        <FashionProductDetails
-          name={product.name}
-          slug={product.slug}
-          typeLabel={getProductTypeLabel(product.type)}
-          categoryName={categoryName}
-          subcategoryName={product.subcategory?.name || null}
-          status={productStatus}
-          shortDescription={product.shortDescription}
-          descriptionPreview={descriptionPreview}
-          logoUrl={logoUrl}
-          logoAlt={product.logo?.altText || null}
-          imageGalleryItems={imageGalleryItems}
-          colorGalleryItems={publicColorGalleryItems}
-          videoGalleryItems={[]}
-          actionUrl={actionUrl}
-          actionLabel={actionLabel}
-          comingSoon={comingSoon}
-          sellingPrice={sellingPrice}
-          originalPrice={originalPrice}
-          currency={currency}
-          discountPercent={discountPercent}
-        />
+        <>
+          <FashionProductDetails
+            name={product.name}
+            slug={product.slug}
+            typeLabel={getProductTypeLabel(product.type)}
+            categoryName={categoryName}
+            subcategoryName={product.subcategory?.name || null}
+            status={actionUrl ? "AVAILABLE" : "COMING SOON"}
+            shortDescription={product.shortDescription}
+            descriptionPreview={descriptionPreview}
+            logoUrl={logoUrl}
+            logoAlt={product.logo?.altText || null}
+            imageGalleryItems={imageGalleryItems}
+            colorGalleryItems={publicColorGalleryItems}
+            videoGalleryItems={[]}
+            actionUrl={actionUrl}
+            actionLabel="Go to Shop"
+            comingSoon={!actionUrl}
+            sellingPrice={sellingPrice}
+            originalPrice={originalPrice}
+            currency={currency}
+            discountPercent={discountPercent}
+          />
+        </>
       ) : (
         <>
+          {/* The shared Dimension Nexus header is the only
+              pre-built page element above the admin-created page. */}
           <SiteHeader variant="back" backHref="/products" />
 
-          <main className="inner-page">
-            <header className="inner-page-header">
-              <span className="eyebrow">
-                DIMENSION NEXUS / PRODUCT DETAILS
-              </span>
-
-              <span className="product-status">
-                {productStatus}
-              </span>
-
-              <h1>{product.name}</h1>
-
-              <p>
-                {categoryName}
-                {product.subcategory?.name
-                  ? ` / ${product.subcategory.name}`
-                  : ""}
-              </p>
-            </header>
-
-            <section className="product-details-content">
-              {logoUrl && (
-                <div className="product-details-logo">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={logoUrl}
-                    alt={
-                      product.logo?.altText ||
-                      `${product.name} logo`
-                    }
-                  />
-                </div>
-              )}
-
-              {(formattedSellingPrice ||
-                formattedOriginalPrice) && (
-                <section
-                  className="product-price-section"
-                  aria-label="Product price"
-                >
-                  {formattedSellingPrice && (
-                    <div className="product-current-price">
-                      {formattedSellingPrice}
-                    </div>
-                  )}
-
-                  {formattedOriginalPrice &&
-                    originalPrice !== null &&
-                    sellingPrice !== null &&
-                    originalPrice > sellingPrice && (
-                      <div className="product-price-comparison">
-                        <span className="product-original-price">
-                          {formattedOriginalPrice}
-                        </span>
-
-                        {discountPercent !== null && (
-                          <span className="product-discount">
-                            {discountPercent}% OFF
-                          </span>
-                        )}
-                      </div>
-                    )}
-                </section>
-              )}
-
-              <h2>About this product</h2>
-
-              <div className="product-description-preview">
-                <iframe
-                  title={`${product.name} description`}
-                  srcDoc={descriptionPreview}
-                  sandbox="allow-scripts"
-                  referrerPolicy="no-referrer"
-                  loading="lazy"
-                />
-              </div>
-
-              {product.shortDescription &&
-                product.description && (
-                  <>
-                    <h2>Overview</h2>
-                    <p>{product.shortDescription}</p>
-                  </>
-                )}
-
-              {imageGalleryItems.length > 0 && (
-                <>
-                  <h2>Product Gallery</h2>
-
-                  <ProductGalleryViewer
-                    items={imageGalleryItems}
-                    productName={product.name}
-                  />
-                </>
-              )}
-
-              <h2>Product Overview</h2>
-
-              <ul>
-                <li>
-                  Product type: {getProductTypeLabel(product.type)}
-                </li>
-                <li>Category: {categoryName}</li>
-
-                {product.subcategory?.name && (
-                  <li>
-                    Subcategory: {product.subcategory.name}
-                  </li>
-                )}
-              </ul>
-
-              {actionUrl || comingSoon ? (
-                <div className="product-primary-action">
-                  {comingSoon ? (
-                    <span className="product-action-disabled">
-                      {actionLabel}
-                    </span>
-                  ) : (
-                    <a
-                      className="product-action-button"
-                      href={actionUrl!}
-                      target={
-                        product.type === "ANDROID_APK"
-                          ? "_self"
-                          : "_blank"
-                      }
-                      rel={
-                        product.type === "ANDROID_APK"
-                          ? undefined
-                          : "noopener noreferrer"
-                      }
-                    >
-                      {actionLabel}
-                    </a>
-                  )}
-                </div>
-              ) : null}
-            </section>
-
-            <footer className="inner-page-footer">
-              <a href="/">DIMENSION NEXUS</a>
-              <span>Innovating Beyond Dimensions.</span>
-            </footer>
+          <main className="custom-product-page">
+            <iframe
+              className="custom-product-frame"
+              title={`${product.name} product page`}
+              srcDoc={descriptionPreview}
+              sandbox="allow-scripts"
+              referrerPolicy="no-referrer"
+              loading="eager"
+            />
           </main>
 
-          <ProductDetailFeatures
-            slug={product.slug}
-            productName={product.name}
-            productType={product.type}
-          />
+          {/* These features will be compacted in their own component
+              updates while keeping their existing functionality. */}
+          <section className="product-features-area">
+            <ProductDetailFeatures
+              slug={product.slug}
+              productName={product.name}
+              productType={product.type}
+            />
 
-          <RecentlyViewed
-            currentProduct={{
-              id: product.id,
-              name: product.name,
-              slug: product.slug,
-              type: product.type,
-              shortDescription: product.shortDescription,
-            }}
-            title="Recently Viewed Products"
-            limit={6}
-          />
+            <RecentlyViewed
+              currentProduct={{
+                id: product.id,
+                name: product.name,
+                slug: product.slug,
+                type: product.type,
+                shortDescription: product.shortDescription,
+              }}
+              title="Recently Viewed Products"
+              limit={6}
+            />
+          </section>
         </>
       )}
 
@@ -732,238 +505,45 @@ export default async function ProductDetailsPage({
             var(--bg);
         }
 
-        .inner-page {
+        .custom-product-page {
+          width: 100%;
+          max-width: 100%;
+          margin: 0 auto;
+          padding: 0;
+          overflow: visible;
+          background: transparent;
+        }
+
+        .custom-product-frame {
+          display: block;
+          width: 100%;
+          min-height: 100vh;
+          min-height: 100dvh;
+          height: 100vh;
+          height: 100dvh;
+          margin: 0;
+          padding: 0;
+          border: 0;
+          border-radius: 0;
+          background: #ffffff;
+        }
+
+        .product-features-area {
           width: min(100%, 1050px);
           margin: 0 auto;
-          padding: 0 18px 55px;
-        }
-
-        .inner-page-header {
-          position: relative;
-          padding: 34px 10px 25px;
-          text-align: center;
-        }
-
-        .inner-page-header .eyebrow {
-          display: block;
-          color: var(--cyan);
-          font-size: 9px;
-          font-weight: 800;
-          letter-spacing: .18em;
-        }
-
-        .inner-page-header h1 {
-          margin: 13px 0 8px;
-          color: var(--text);
-          font-family: "Space Grotesk", sans-serif;
-          font-size: clamp(25px, 5vw, 38px);
-          line-height: 1.2;
-          overflow-wrap: anywhere;
-        }
-
-        .inner-page-header p {
-          margin: 0;
-          color: var(--muted);
-          font-size: 11px;
-        }
-
-        .product-status {
-          display: inline-flex;
-          margin-top: 14px;
-          padding: 6px 10px;
-          border: 1px solid rgba(76,227,160,.24);
-          border-radius: 30px;
-          background: rgba(76,227,160,.08);
-          color: var(--green);
-          font-size: 9px;
-          font-weight: 800;
-          letter-spacing: .08em;
-        }
-
-        .product-details-content {
-          width: 100%;
-          margin: 0 auto;
-          padding: clamp(17px, 4vw, 32px);
-          border: 1px solid var(--line);
-          border-radius: 16px;
-          background: var(--panel);
-        }
-
-        .product-details-content h2 {
-          margin: 25px 0 12px;
-          color: var(--text);
-          font-size: 17px;
-        }
-
-        .product-details-content p,
-        .product-details-content li {
-          color: var(--muted);
-          font-size: 12px;
-          line-height: 1.8;
-          overflow-wrap: anywhere;
-        }
-
-        .product-details-content ul {
-          padding-left: 20px;
-        }
-
-        .product-details-content li {
-          margin: 7px 0;
-        }
-
-        .product-details-logo {
-          display: grid;
-          place-items: center;
-          width: 76px;
-          height: 76px;
-          margin: 0 auto 22px;
-          overflow: hidden;
-          border: 1px solid var(--line);
-          border-radius: 18px;
-          background: var(--bg-soft);
-        }
-
-        .product-details-logo img {
-          width: 100%;
-          height: 100%;
-          object-fit: cover;
-        }
-
-        .product-price-section {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: 7px;
-          margin: 0 auto 24px;
-          padding: 17px;
-          border: 1px solid var(--line);
-          border-radius: 13px;
-          background: var(--bg-soft);
-          text-align: center;
-        }
-
-        .product-current-price {
-          color: var(--cyan);
-          font-size: clamp(24px, 5vw, 32px);
-          font-weight: 900;
-          line-height: 1.2;
-        }
-
-        .product-price-comparison {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          flex-wrap: wrap;
-          gap: 10px;
-        }
-
-        .product-original-price {
-          color: var(--muted);
-          font-size: 13px;
-          text-decoration: line-through;
-        }
-
-        .product-discount {
-          padding: 5px 9px;
-          border: 1px solid rgba(76,227,160,.24);
-          border-radius: 20px;
-          background: rgba(76,227,160,.08);
-          color: var(--green);
-          font-size: 10px;
-          font-weight: 800;
-        }
-
-        .product-description-preview {
-          width: 100%;
-          overflow: hidden;
-          border: 1px solid var(--line);
-          border-radius: 12px;
-          background: #ffffff;
-        }
-
-        .product-description-preview iframe {
-          display: block;
-          width: 100%;
-          aspect-ratio: 3 / 4;
-          min-height: 360px;
-          max-height: 900px;
-          border: 0;
-          background: #ffffff;
-        }
-
-        .product-primary-action {
-          display: flex;
-          justify-content: center;
-          margin-top: 28px;
-        }
-
-        .product-action-button,
-        .product-action-disabled {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          min-width: min(100%, 240px);
-          min-height: 48px;
-          padding: 0 22px;
-          border: 1px solid rgba(56,223,245,.4);
-          border-radius: 11px;
-          background: rgba(56,223,245,.1);
-          color: var(--cyan);
-          font-size: 12px;
-          font-weight: 850;
-          text-align: center;
-          text-decoration: none;
-        }
-
-        .product-action-disabled {
-          opacity: .7;
-          cursor: not-allowed;
-        }
-
-        .inner-page-footer {
-          display: flex;
-          justify-content: space-between;
-          flex-wrap: wrap;
-          gap: 12px;
-          margin-top: 25px;
-          padding: 18px 4px;
-          border-top: 1px solid var(--line);
-          color: var(--muted);
-          font-size: 10px;
-        }
-
-        .inner-page-footer a {
-          color: var(--cyan);
-          font-weight: 800;
-          text-decoration: none;
+          padding: 0 14px 35px;
         }
 
         @media (max-width: 600px) {
-          .inner-page {
-            padding: 0 12px 35px;
-          }
-
-          .inner-page-header {
-            padding: 25px 5px 20px;
-          }
-
-          .product-details-content {
-            padding: 15px;
-            border-radius: 13px;
-          }
-
-          .product-description-preview iframe {
-            min-height: 360px;
-          }
-
-          .inner-page-footer {
-            flex-direction: column;
+          .product-features-area {
+            padding-right: 12px;
+            padding-left: 12px;
           }
         }
 
         @media (prefers-reduced-motion: reduce) {
-          .product-action-button {
-            transition: none;
+          .custom-product-frame {
+            scroll-behavior: auto;
           }
         }
       `}</style>
