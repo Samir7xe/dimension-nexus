@@ -20,6 +20,25 @@ type SiteHeaderProps = {
   onLanguageChange?: (language: SiteLanguage) => void;
 };
 
+type NavigationItem = {
+  id: string;
+  label: string;
+  url: string | null;
+  target: "_self" | "_blank";
+  displayOrder: number;
+  children: NavigationItem[];
+};
+
+type NavigationResponse = {
+  success: boolean;
+  menu: {
+    id: string;
+    name: string;
+    location: string;
+    items: NavigationItem[];
+  } | null;
+};
+
 const languages: {
   code: SiteLanguage;
   label: string;
@@ -33,43 +52,46 @@ const languages: {
   { code: "中文", label: "中文" },
 ];
 
-const menuItems = [
-  {
-    label: "Explore Products",
-    href: "/products",
-    description: "Explore applications and digital products",
-  },
-  {
-    label: "Discover Our Vision",
-    href: "/#vision",
-    description: "Discover the vision of Dimension Nexus",
-  },
-  {
-    label: "Philosophy",
-    href: "/#philosophy",
-    description: "Our philosophy and principles",
-  },
-  {
-    label: "What's New",
-    href: "/#updates",
-    description: "Latest announcements and updates",
-  },
-  {
-    label: "About Us",
-    href: "/about",
-    description: "Learn more about Dimension Nexus",
-  },
-  {
-    label: "Help Center",
-    href: "/help",
-    description: "Find help and useful information",
-  },
-  {
-    label: "Contact & Support",
-    href: "/contact",
-    description: "Contact our support team",
-  },
-];
+function NavigationLink({
+  item,
+  onNavigate,
+}: {
+  item: NavigationItem;
+  onNavigate?: () => void;
+}) {
+  const href = item.url;
+
+  if (!href) {
+    return (
+      <span className="navigation-disabled">
+        {item.label}
+      </span>
+    );
+  }
+
+  const external = item.target === "_blank";
+
+  if (external) {
+    return (
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={onNavigate}
+      >
+        {item.label}
+        <span aria-hidden="true">›</span>
+      </a>
+    );
+  }
+
+  return (
+    <Link href={href} onClick={onNavigate}>
+      {item.label}
+      <span aria-hidden="true">›</span>
+    </Link>
+  );
+}
 
 export default function SiteHeader({
   variant = "menu",
@@ -85,10 +107,19 @@ export default function SiteHeader({
   const [menuOpen, setMenuOpen] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
 
+  const [navigationItems, setNavigationItems] = useState<
+    NavigationItem[]
+  >([]);
+
+  const [navigationLoading, setNavigationLoading] =
+    useState(true);
+
+  const [navigationError, setNavigationError] =
+    useState(false);
+
   const headerRef = useRef<HTMLElement>(null);
   const menuHistoryRef = useRef(false);
 
-  // Preserve the existing controlled mode while using global language by default.
   const language = controlledLanguage ?? globalLanguage;
 
   const { theme, toggleTheme } = useTheme();
@@ -98,6 +129,71 @@ export default function SiteHeader({
     onLanguageChange?.(nextLanguage);
     setLanguageOpen(false);
   }
+
+  // Load public navigation from the database-backed API.
+  useEffect(() => {
+    if (variant !== "menu") return;
+
+    const controller = new AbortController();
+
+    async function loadNavigation() {
+      setNavigationLoading(true);
+      setNavigationError(false);
+
+      try {
+        const response = await fetch("/api/navigation", {
+          method: "GET",
+          cache: "no-store",
+          signal: controller.signal,
+          headers: {
+            Accept: "application/json",
+          },
+        });
+
+        if (!response.ok) {
+          throw new Error("Navigation request failed");
+        }
+
+        const data =
+          (await response.json()) as NavigationResponse;
+
+        if (!data.success) {
+          throw new Error("Navigation response invalid");
+        }
+
+        setNavigationItems(
+          Array.isArray(data.menu?.items)
+            ? data.menu.items
+            : []
+        );
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          error.name === "AbortError"
+        ) {
+          return;
+        }
+
+        console.error(
+          "Could not load public navigation:",
+          error
+        );
+
+        setNavigationItems([]);
+        setNavigationError(true);
+      } finally {
+        if (!controller.signal.aborted) {
+          setNavigationLoading(false);
+        }
+      }
+    }
+
+    loadNavigation();
+
+    return () => {
+      controller.abort();
+    };
+  }, [variant]);
 
   // Browser Back and Android Back support.
   useEffect(() => {
@@ -126,7 +222,7 @@ export default function SiteHeader({
     };
   }, [menuOpen, variant]);
 
-  // Close the menu without affecting the current page history.
+  // Close drawer using its toggle, backdrop or browser Back.
   function closeMenu() {
     setMenuOpen(false);
     setLanguageOpen(false);
@@ -147,7 +243,7 @@ export default function SiteHeader({
     setMenuOpen(true);
   }
 
-  // Escape key accessibility and outside language-menu handling.
+  // Escape key and outside language-menu handling.
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
@@ -176,7 +272,10 @@ export default function SiteHeader({
 
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
-      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener(
+        "pointerdown",
+        handlePointerDown
+      );
     };
   }, [menuOpen]);
 
@@ -335,7 +434,8 @@ export default function SiteHeader({
                 "linear-gradient(145deg, var(--surface-strong), var(--bg))",
               borderRight: "1px solid var(--line)",
               boxShadow: "18px 0 55px rgba(0,0,0,.32)",
-              animation: "drawerEnter .28s cubic-bezier(.2,.8,.2,1) both",
+              animation:
+                "drawerEnter .28s cubic-bezier(.2,.8,.2,1) both",
             }}
           >
             <nav
@@ -347,41 +447,94 @@ export default function SiteHeader({
                 flex: 1,
               }}
             >
-              {menuItems.map((item, index) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  title={item.description}
-                  style={{
-                    minHeight: 46,
-                    padding: "11px 10px",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 8,
-                    borderBottom:
-                      index === menuItems.length - 1
-                        ? "none"
-                        : "1px solid var(--line)",
-                    color: "var(--text)",
-                    fontSize: 12,
-                    fontWeight: 650,
-                    textDecoration: "none",
-                  }}
+              {navigationLoading ? (
+                <div
+                  className="navigation-status"
+                  role="status"
+                  aria-live="polite"
                 >
-                  <span>{item.label}</span>
+                  <span className="navigation-spinner" />
+                  Loading navigation…
+                </div>
+              ) : navigationError ? (
+                <div
+                  className="navigation-status navigation-error"
+                  role="alert"
+                >
+                  Navigation could not be loaded. Please try again
+                  later.
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNavigationLoading(true);
+                      setNavigationError(false);
 
-                  <span
-                    aria-hidden="true"
-                    style={{
-                      color: "var(--green)",
-                      fontSize: 19,
+                      fetch("/api/navigation", {
+                        cache: "no-store",
+                        headers: {
+                          Accept: "application/json",
+                        },
+                      })
+                        .then(async (response) => {
+                          if (!response.ok) {
+                            throw new Error(
+                              "Navigation request failed"
+                            );
+                          }
+
+                          return response.json();
+                        })
+                        .then((data: NavigationResponse) => {
+                          if (!data.success) {
+                            throw new Error(
+                              "Invalid navigation response"
+                            );
+                          }
+
+                          setNavigationItems(
+                            Array.isArray(data.menu?.items)
+                              ? data.menu.items
+                              : []
+                          );
+                        })
+                        .catch(() => {
+                          setNavigationError(true);
+                        })
+                        .finally(() => {
+                          setNavigationLoading(false);
+                        });
                     }}
                   >
-                    ›
-                  </span>
-                </Link>
-              ))}
+                    Retry
+                  </button>
+                </div>
+              ) : navigationItems.length === 0 ? (
+                <div className="navigation-status">
+                  No navigation items are currently available.
+                </div>
+              ) : (
+                <div className="database-navigation">
+                  {navigationItems.map((item) => (
+                    <div
+                      className="database-navigation-group"
+                      key={item.id}
+                    >
+                      <NavigationLink item={item} />
+
+                      {item.children.length > 0 && (
+                        <div className="database-subnavigation">
+                          {item.children.map((child) => (
+                            <NavigationLink
+                              key={child.id}
+                              item={child}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
 
               <div
                 className="theme-menu-item"
@@ -529,18 +682,121 @@ export default function SiteHeader({
           scrollbar-color: var(--line) transparent;
         }
 
-        #site-navigation-panel a {
+        .database-navigation {
+          display: flex;
+          flex-direction: column;
+        }
+
+        .database-navigation-group {
+          border-bottom: 1px solid var(--line);
+        }
+
+        .database-navigation-group > a,
+        .database-navigation-group > span {
+          min-height: 46px;
+          padding: 11px 10px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          color: var(--text);
+          font-size: 12px;
+          font-weight: 650;
+          text-decoration: none;
+          overflow-wrap: anywhere;
           transition:
             color .18s ease,
             background .18s ease,
             padding .18s ease;
         }
 
-        #site-navigation-panel a:hover,
-        #site-navigation-panel a:focus-visible {
+        .database-navigation-group > a:hover,
+        .database-navigation-group > a:focus-visible,
+        .database-subnavigation a:hover,
+        .database-subnavigation a:focus-visible {
           color: var(--cyan) !important;
           background: rgba(56, 223, 245, .07);
           padding-left: 15px !important;
+        }
+
+        .database-navigation-group > a > span,
+        .database-subnavigation a > span {
+          flex-shrink: 0;
+          color: var(--green);
+          font-size: 19px;
+        }
+
+        .navigation-disabled {
+          opacity: .65;
+          cursor: default;
+        }
+
+        .database-subnavigation {
+          display: grid;
+          gap: 2px;
+          padding: 0 0 8px 12px;
+          border-left: 2px solid var(--cyan);
+          margin: 0 0 8px 10px;
+        }
+
+        .database-subnavigation a,
+        .database-subnavigation span {
+          min-height: 36px;
+          padding: 8px 9px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          border-radius: 6px;
+          color: var(--muted);
+          font-size: 11px;
+          font-weight: 550;
+          text-decoration: none;
+          overflow-wrap: anywhere;
+          transition:
+            color .18s ease,
+            background .18s ease,
+            padding .18s ease;
+        }
+
+        .navigation-status {
+          padding: 16px 10px;
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 10px;
+          color: var(--muted);
+          font-size: 11px;
+          line-height: 1.6;
+        }
+
+        .navigation-status button {
+          min-height: 34px;
+          padding: 0 12px;
+          border: 1px solid var(--line);
+          border-radius: 8px;
+          background: var(--surface-strong);
+          color: var(--cyan);
+          cursor: pointer;
+        }
+
+        .navigation-error {
+          color: #e89aa4;
+        }
+
+        .navigation-spinner {
+          width: 17px;
+          height: 17px;
+          border: 2px solid var(--line);
+          border-top-color: var(--cyan);
+          border-radius: 50%;
+          animation: navigationSpin .7s linear infinite;
+        }
+
+        @keyframes navigationSpin {
+          to {
+            transform: rotate(360deg);
+          }
         }
 
         @media (max-width: 600px) {
@@ -555,7 +811,10 @@ export default function SiteHeader({
           .menu-toggle span,
           .site-navigation-overlay,
           #site-navigation-panel,
-          #site-navigation-panel a {
+          #site-navigation-panel a,
+          .database-navigation a,
+          .database-subnavigation a,
+          .navigation-spinner {
             animation: none !important;
             transition: none !important;
           }
