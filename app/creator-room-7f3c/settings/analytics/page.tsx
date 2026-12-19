@@ -64,6 +64,7 @@ export default async function AnalyticsPage() {
     monthlyPageViews,
     totalProductViews,
     weeklyProductViews,
+    monthlyProductViews,
     totalVisitors,
     weeklyVisitors,
     monthlyVisitors,
@@ -71,14 +72,21 @@ export default async function AnalyticsPage() {
     weeklyShopClicks,
     monthlyShopClicks,
     totalApkDownloads,
+    weeklyApkDownloads,
+    monthlyApkDownloads,
     totalPlayStoreClicks,
+    weeklyPlayStoreClicks,
+    monthlyPlayStoreClicks,
     recentEvents,
     recentShopClicks,
+    recentDownloads,
     popularPaths,
     productViewGroups,
     wishlistGroups,
     fashionLikeGroups,
     shopClickGroups,
+    apkDownloadGroups,
+    playStoreGroups,
   ] = await Promise.all([
     prisma.analyticsEvent.count({
       where: { eventName: "PAGE_VIEW" },
@@ -95,10 +103,15 @@ export default async function AnalyticsPage() {
         createdAt: { gte: thirtyDaysAgo },
       },
     }),
+
     prisma.productView.count(),
     prisma.productView.count({
       where: { createdAt: { gte: sevenDaysAgo } },
     }),
+    prisma.productView.count({
+      where: { createdAt: { gte: thirtyDaysAgo } },
+    }),
+
     prisma.analyticsEvent.findMany({
       where: { visitorId: { not: null } },
       distinct: ["visitorId"],
@@ -120,6 +133,7 @@ export default async function AnalyticsPage() {
       distinct: ["visitorId"],
       select: { visitorId: true },
     }),
+
     prisma.fashionGoClick.count(),
     prisma.fashionGoClick.count({
       where: { createdAt: { gte: sevenDaysAgo } },
@@ -127,12 +141,39 @@ export default async function AnalyticsPage() {
     prisma.fashionGoClick.count({
       where: { createdAt: { gte: thirtyDaysAgo } },
     }),
+
     prisma.downloadEvent.count({
       where: { eventType: "APK_DOWNLOAD" },
     }),
     prisma.downloadEvent.count({
+      where: {
+        eventType: "APK_DOWNLOAD",
+        createdAt: { gte: sevenDaysAgo },
+      },
+    }),
+    prisma.downloadEvent.count({
+      where: {
+        eventType: "APK_DOWNLOAD",
+        createdAt: { gte: thirtyDaysAgo },
+      },
+    }),
+
+    prisma.downloadEvent.count({
       where: { eventType: "PLAY_STORE_CLICK" },
     }),
+    prisma.downloadEvent.count({
+      where: {
+        eventType: "PLAY_STORE_CLICK",
+        createdAt: { gte: sevenDaysAgo },
+      },
+    }),
+    prisma.downloadEvent.count({
+      where: {
+        eventType: "PLAY_STORE_CLICK",
+        createdAt: { gte: thirtyDaysAgo },
+      },
+    }),
+
     prisma.analyticsEvent.findMany({
       orderBy: { createdAt: "desc" },
       take: 20,
@@ -145,6 +186,7 @@ export default async function AnalyticsPage() {
         createdAt: true,
       },
     }),
+
     prisma.fashionGoClick.findMany({
       orderBy: { createdAt: "desc" },
       take: 15,
@@ -159,6 +201,23 @@ export default async function AnalyticsPage() {
         },
       },
     }),
+
+    prisma.downloadEvent.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 15,
+      select: {
+        id: true,
+        eventType: true,
+        createdAt: true,
+        product: {
+          select: {
+            name: true,
+            slug: true,
+          },
+        },
+      },
+    }),
+
     prisma.analyticsEvent.groupBy({
       by: ["path"],
       where: {
@@ -168,20 +227,36 @@ export default async function AnalyticsPage() {
       },
       _count: { _all: true },
     }),
+
     prisma.productView.groupBy({
       by: ["productId"],
       _count: { _all: true },
     }),
+
     prisma.productWishlist.groupBy({
       by: ["productId"],
       _count: { _all: true },
     }),
+
     prisma.fashionProductLike.groupBy({
       by: ["productId"],
       _count: { _all: true },
     }),
+
     prisma.fashionGoClick.groupBy({
       by: ["productId"],
+      _count: { _all: true },
+    }),
+
+    prisma.downloadEvent.groupBy({
+      by: ["productId"],
+      where: { eventType: "APK_DOWNLOAD" },
+      _count: { _all: true },
+    }),
+
+    prisma.downloadEvent.groupBy({
+      by: ["productId"],
+      where: { eventType: "PLAY_STORE_CLICK" },
       _count: { _all: true },
     }),
   ]);
@@ -192,18 +267,23 @@ export default async function AnalyticsPage() {
       ...wishlistGroups.map((item) => item.productId),
       ...fashionLikeGroups.map((item) => item.productId),
       ...shopClickGroups.map((item) => item.productId),
+      ...apkDownloadGroups.map((item) => item.productId),
+      ...playStoreGroups.map((item) => item.productId),
     ])
   );
 
   const products = productIds.length
     ? await prisma.product.findMany({
-        where: { id: { in: productIds } },
+        where: {
+          id: { in: productIds },
+          publishStatus: "published",
+          isVisible: true,
+        },
         select: {
           id: true,
           name: true,
           slug: true,
           type: true,
-          publishStatus: true,
         },
       })
     : [];
@@ -236,24 +316,41 @@ export default async function AnalyticsPage() {
     ])
   );
 
-  const productPerformance = products
-    .map((product) => ({
-      ...product,
-      views: views.get(product.id) ?? 0,
-      likes:
-        (wishlists.get(product.id) ?? 0) +
-        (fashionLikes.get(product.id) ?? 0),
-      clicks: shopClicks.get(product.id) ?? 0,
-    }));
+  const apkDownloads = new Map(
+    apkDownloadGroups.map((item) => [
+      item.productId,
+      item._count._all,
+    ])
+  );
+
+  const playStoreClicks = new Map(
+    playStoreGroups.map((item) => [
+      item.productId,
+      item._count._all,
+    ])
+  );
+
+  const productPerformance = products.map((product) => ({
+    ...product,
+    views: views.get(product.id) ?? 0,
+    likes:
+      (wishlists.get(product.id) ?? 0) +
+      (fashionLikes.get(product.id) ?? 0),
+    clicks: shopClicks.get(product.id) ?? 0,
+    downloads: apkDownloads.get(product.id) ?? 0,
+    playStore: playStoreClicks.get(product.id) ?? 0,
+  }));
 
   const maxViews = Math.max(
     1,
     ...productPerformance.map((item) => item.views)
   );
+
   const maxLikes = Math.max(
     1,
     ...productPerformance.map((item) => item.likes)
   );
+
   const maxClicks = Math.max(
     1,
     ...productPerformance.map((item) => item.clicks)
@@ -262,7 +359,6 @@ export default async function AnalyticsPage() {
   const popularProducts = productPerformance
     .map((product) => ({
       ...product,
-      // Equal normalized contribution from Views, Likes and Shop Clicks.
       score:
         (
           product.views / maxViews +
@@ -297,8 +393,9 @@ export default async function AnalyticsPage() {
             Website traffic, visitor activity, product engagement এবং
             Fashion Shop Clicks-এর পরিসংখ্যান।
           </p>
+
           <div className="hero-meta">
-            <span><i /> LIVE DATABASE RECORDS</span>
+            <span><i /> DATABASE ANALYTICS</span>
             <span>UPDATED {dateLabel(now)}</span>
           </div>
         </section>
@@ -332,7 +429,7 @@ export default async function AnalyticsPage() {
               accent="green"
             />
             <StatCard
-              label="AFFILIATE SHOP CLICKS"
+              label="FASHION SHOP CLICKS"
               value={totalShopClicks}
               detail="Fashion affiliate redirect clicks"
               accent="gold"
@@ -398,6 +495,12 @@ export default async function AnalyticsPage() {
               accent="blue"
             />
             <StatCard
+              label="PRODUCT VIEWS"
+              value={monthlyProductViews}
+              detail="ProductView records"
+              accent="green"
+            />
+            <StatCard
               label="SHOP CLICKS"
               value={monthlyShopClicks}
               detail="Fashion affiliate clicks"
@@ -420,7 +523,7 @@ export default async function AnalyticsPage() {
 
           {popularProducts.length === 0 ? (
             <EmptyState>
-              এখনো Product Performance-এর পর্যাপ্ত রেকর্ড নেই।
+              এখনো Product Performance-এর কোনো রেকর্ড নেই।
             </EmptyState>
           ) : (
             <div className="table-wrap">
@@ -431,9 +534,12 @@ export default async function AnalyticsPage() {
                     <th>VIEWS</th>
                     <th>LIKES</th>
                     <th>SHOP CLICKS</th>
+                    <th>APK DOWNLOADS</th>
+                    <th>PLAY STORE</th>
                     <th>SCORE</th>
                   </tr>
                 </thead>
+
                 <tbody>
                   {popularProducts.map((product, index) => (
                     <tr key={product.id}>
@@ -448,9 +554,13 @@ export default async function AnalyticsPage() {
                           </div>
                         </div>
                       </td>
+
                       <td>{number(product.views)}</td>
                       <td>{number(product.likes)}</td>
                       <td>{number(product.clicks)}</td>
+                      <td>{number(product.downloads)}</td>
+                      <td>{number(product.playStore)}</td>
+
                       <td>
                         <div className="score-cell">
                           <strong>
@@ -471,10 +581,11 @@ export default async function AnalyticsPage() {
               </table>
             </div>
           )}
+
           <p className="method-note">
             Score = (Normalized Views + Normalized Likes +
-            Normalized Shop Clicks) ÷ 3. এটি তুলনামূলক ranking,
-            সরাসরি বিক্রয় বা revenue-এর হিসাব নয়।
+            Normalized Shop Clicks) ÷ 3. Downloads আলাদা
+            পরিসংখ্যান; Popular Products score-এ যোগ করা হয় না।
           </p>
         </section>
 
@@ -504,6 +615,7 @@ export default async function AnalyticsPage() {
                       <strong>{item.path}</strong>
                       <b>{number(count)}</b>
                     </div>
+
                     <div className="rank-track">
                       <i style={{ width: `${width}%` }} />
                     </div>
@@ -519,11 +631,12 @@ export default async function AnalyticsPage() {
             <div>
               <span className="eyebrow">DOWNLOAD PERFORMANCE</span>
               <h3>Product Downloads</h3>
-              <p>Download records এবং Play Store redirect records।</p>
+              <p>APK download এবং Play Store redirect records।</p>
             </div>
+            <span className="period-label">ALL TIME</span>
           </div>
 
-          <div className="stats-grid two">
+          <div className="stats-grid">
             <StatCard
               label="APK DOWNLOADS"
               value={totalApkDownloads}
@@ -533,7 +646,34 @@ export default async function AnalyticsPage() {
             <StatCard
               label="PLAY STORE CLICKS"
               value={totalPlayStoreClicks}
-              detail="Recorded Play Store clicks, not confirmed installs"
+              detail="Redirect clicks, not confirmed installs"
+              accent="blue"
+            />
+            <StatCard
+              label="7-DAY APK DOWNLOADS"
+              value={weeklyApkDownloads}
+              detail="APK downloads in the last 7 days"
+              accent="green"
+            />
+            <StatCard
+              label="7-DAY PLAY STORE CLICKS"
+              value={weeklyPlayStoreClicks}
+              detail="Play Store clicks in the last 7 days"
+              accent="blue"
+            />
+          </div>
+
+          <div className="stats-grid two monthly-download-grid">
+            <StatCard
+              label="30-DAY APK DOWNLOADS"
+              value={monthlyApkDownloads}
+              detail="APK downloads in the last 30 days"
+              accent="green"
+            />
+            <StatCard
+              label="30-DAY PLAY STORE CLICKS"
+              value={monthlyPlayStoreClicks}
+              detail="Play Store clicks in the last 30 days"
               accent="blue"
             />
           </div>
@@ -563,6 +703,45 @@ export default async function AnalyticsPage() {
                     <time>{dateLabel(click.createdAt)}</time>
                   </div>
                   <span className="activity-tag">SHOP CLICK</span>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="section">
+          <div className="section-heading">
+            <div>
+              <span className="eyebrow">DOWNLOAD ACTIVITY</span>
+              <h3>Recent Downloads & Redirects</h3>
+              <p>সর্বশেষ ১৫টি APK ও Play Store event।</p>
+            </div>
+          </div>
+
+          {recentDownloads.length === 0 ? (
+            <EmptyState>
+              এখনো কোনো Download বা Play Store event পাওয়া যায়নি।
+            </EmptyState>
+          ) : (
+            <div className="activity-list">
+              {recentDownloads.map((event) => (
+                <article key={event.id}>
+                  <span className="activity-icon">
+                    {event.eventType === "APK_DOWNLOAD" ? "↓" : "↗"}
+                  </span>
+                  <div>
+                    <strong>{event.product.name}</strong>
+                    <small>{event.product.slug}</small>
+                    <time>
+                      {event.eventType === "APK_DOWNLOAD"
+                        ? "APK DOWNLOAD"
+                        : "PLAY STORE CLICK"}{" "}
+                      · {dateLabel(event.createdAt)}
+                    </time>
+                  </div>
+                  <span className="activity-tag">
+                    {event.eventType === "APK_DOWNLOAD" ? "DOWNLOAD" : "STORE"}
+                  </span>
                 </article>
               ))}
             </div>
@@ -604,16 +783,22 @@ export default async function AnalyticsPage() {
           <strong>Analytics Data Notes</strong>
           <p>
             Unique Visitors কেবল visitor ID-সহ AnalyticsEvent থেকে
-            গণনা করা হয়। Product Views কেবল ProductView table-এর
-            রেকর্ড থেকে গণনা করা হয়। Affiliate Shop Clicks বর্তমানে
-            FashionGoClick table থেকে আসে। তাই যেসব tracking
-            integration এখনো রেকর্ড তৈরি করছে না, সেগুলোর সংখ্যা
-            শূন্য বা অসম্পূর্ণ হতে পারে।
+            গণনা করা হয়। একই ব্যক্তি একাধিক browser বা device ব্যবহার
+            করলে একাধিক visitor হিসেবে গণনা হতে পারে।
           </p>
           <p>
-            একই ব্যক্তি একাধিক browser বা device ব্যবহার করলে
-            একাধিক visitor হিসেবে গণনা হতে পারে। Play Store Click
-            মানেই App Install নয়।
+            Product Views ProductView table থেকে, Fashion Shop Clicks
+            FashionGoClick table থেকে এবং APK ও Play Store activity
+            DownloadEvent table থেকে গণনা করা হয়।
+          </p>
+          <p>
+            Popular Products ranking-এ Views, Likes এবং Shop Clicks
+            সমান normalized weight পায়। Downloads আলাদা metric হিসেবে
+            দেখানো হয়। Play Store Click মানেই App Install নয়।
+          </p>
+          <p>
+            Analytics-এর কোনো tracking integration event তৈরি না করলে
+            সংশ্লিষ্ট পরিসংখ্যান শূন্য বা অসম্পূর্ণ দেখাতে পারে।
           </p>
         </section>
       </main>
@@ -720,6 +905,7 @@ export default async function AnalyticsPage() {
           font-size: 8px;
           font-weight: 800;
           letter-spacing: .8px;
+          white-space: nowrap;
         }
 
         .stats-grid {
@@ -730,6 +916,10 @@ export default async function AnalyticsPage() {
 
         .stats-grid.two {
           grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .monthly-download-grid {
+          margin-top: 10px;
         }
 
         .stat-card {
@@ -777,7 +967,7 @@ export default async function AnalyticsPage() {
 
         .table-wrap table {
           width: 100%;
-          min-width: 650px;
+          min-width: 850px;
           border-collapse: collapse;
           text-align: left;
         }
