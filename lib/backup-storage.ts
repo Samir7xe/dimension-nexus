@@ -238,6 +238,12 @@ function streamToBytes(
   });
 }
 
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
+}
+
 /**
  * Download one image from its original storage provider.
  * The image is returned as Base64 for the media backup manifest.
@@ -386,12 +392,10 @@ export async function restoreMediaObject(
   }
 
   if (provider === "supabase") {
-    // Create a dedicated ArrayBuffer to satisfy BlobPart typing.
-    const blobBuffer = new ArrayBuffer(bytes.byteLength);
-    new Uint8Array(blobBuffer).set(bytes);
-
     await uploadStorageFile(
-      new Blob([blobBuffer], { type: contentType }),
+      new Blob([toArrayBuffer(bytes)], {
+        type: contentType,
+      }),
       {
         bucket: "product-media",
         storageKey,
@@ -412,7 +416,7 @@ export async function restoreMediaObject(
       headers: {
         "Content-Type": contentType,
       },
-      body: bytes,
+      body: toArrayBuffer(bytes),
       cache: "no-store",
       redirect: "error",
     });
