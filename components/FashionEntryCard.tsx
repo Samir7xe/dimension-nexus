@@ -50,6 +50,52 @@ function FashionHangers() {
   );
 }
 
+function RainbowArc() {
+  return (
+    <svg
+      className="fashion-rainbow"
+      viewBox="0 0 350 210"
+      preserveAspectRatio="xMidYMid meet"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <defs>
+        <filter id="rainbowSoftGlow" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="7" />
+        </filter>
+      </defs>
+
+      {/* Soft natural glow behind the rainbow */}
+      <g
+        filter="url(#rainbowSoftGlow)"
+        strokeWidth="13"
+        strokeLinecap="round"
+        opacity=".15"
+      >
+        <path d="M12 190 A163 163 0 0 1 338 190" stroke="#FF4545" />
+        <path d="M19 190 A156 156 0 0 1 331 190" stroke="#FF9A42" />
+        <path d="M26 190 A149 149 0 0 1 324 190" stroke="#FFE16B" />
+        <path d="M33 190 A142 142 0 0 1 317 190" stroke="#59D98E" />
+        <path d="M40 190 A135 135 0 0 1 310 190" stroke="#55BCEB" />
+        <path d="M47 190 A128 128 0 0 1 303 190" stroke="#657BFF" />
+        <path d="M54 190 A121 121 0 0 1 296 190" stroke="#B77BFA" />
+      </g>
+
+      {/* Seven curved rainbow bands */}
+      <g strokeWidth="5.5" strokeLinecap="round" opacity=".48">
+        <path d="M12 190 A163 163 0 0 1 338 190" stroke="#FF4545" />
+        <path d="M19 190 A156 156 0 0 1 331 190" stroke="#FF9A42" />
+        <path d="M26 190 A149 149 0 0 1 324 190" stroke="#FFE16B" />
+        <path d="M33 190 A142 142 0 0 1 317 190" stroke="#59D98E" />
+        <path d="M40 190 A135 135 0 0 1 310 190" stroke="#55BCEB" />
+        <path d="M47 190 A128 128 0 0 1 303 190" stroke="#657BFF" />
+        <path d="M54 190 A121 121 0 0 1 296 190" stroke="#B77BFA" />
+      </g>
+    </svg>
+  );
+}
+
 export default function FashionEntryCard() {
   return (
     <section className="fashion-entry-section" aria-labelledby="fashion-entry-title">
@@ -60,6 +106,8 @@ export default function FashionEntryCard() {
       >
         <div className="fashion-entry-glow" aria-hidden="true" />
         <div className="fashion-entry-corner" aria-hidden="true" />
+
+        <RainbowArc />
 
         <span className="fashion-entry-eyebrow">DIMENSION NEXUS</span>
 
@@ -156,6 +204,20 @@ export default function FashionEntryCard() {
           pointer-events: none;
         }
 
+        /* Rainbow stays behind every card element */
+        .fashion-rainbow {
+          position: absolute;
+          z-index: 0;
+          top: 28px;
+          left: 50%;
+          width: 100%;
+          height: 205px;
+          max-width: 350px;
+          transform: translateX(-50%);
+          pointer-events: none;
+          overflow: visible;
+        }
+
         .fashion-entry-eyebrow {
           position: relative;
           z-index: 2;
@@ -195,7 +257,6 @@ export default function FashionEntryCard() {
           margin-top: 1px;
         }
 
-        /* Artwork: left-side area-এর মাঝখানে, সামান্য উপরে */
         .fashion-art {
           position: relative;
           display: flex;
