@@ -2,34 +2,109 @@
 import Link from "next/link";
 import FashionArtwork from "./FashionArtwork";
 
+function FashionHangers() {
+  return (
+    <svg
+      viewBox="0 0 112 150"
+      width="112"
+      height="150"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id="hangerGold" x1="0" y1="0" x2="1" y2="1">
+          <stop stopColor="#FFE9A6" />
+          <stop offset="1" stopColor="#B98235" />
+        </linearGradient>
+        <linearGradient id="jacketColor" x1="0" y1="0" x2="1" y2="1">
+          <stop stopColor="#42CFC4" />
+          <stop offset="1" stopColor="#126B78" />
+        </linearGradient>
+        <linearGradient id="dressColor" x1="0" y1="0" x2="1" y2="1">
+          <stop stopColor="#D98BAE" />
+          <stop offset="1" stopColor="#873C70" />
+        </linearGradient>
+      </defs>
+
+      <path d="M10 17H102" stroke="#D9B66C" strokeOpacity=".65" strokeWidth="1.5" />
+      <path d="M24 17V11C24 7 30 7 30 11" stroke="url(#hangerGold)" strokeWidth="1.8" />
+      <path d="M56 17V11C56 7 62 7 62 11" stroke="url(#hangerGold)" strokeWidth="1.8" />
+      <path d="M88 17V11C88 7 94 7 94 11" stroke="url(#hangerGold)" strokeWidth="1.8" />
+
+      <path d="M30 11L10 29L30 24L50 29L30 11Z" stroke="url(#hangerGold)" strokeWidth="1.4" />
+      <path d="M62 11L42 29L62 24L82 29L62 11Z" stroke="url(#hangerGold)" strokeWidth="1.4" />
+      <path d="M94 11L74 29L94 24L112 29L94 11Z" stroke="url(#hangerGold)" strokeWidth="1.4" />
+
+      <path
+        d="M13 30L20 36L17 45L20 54L15 91L45 91L40 54L43 45L40 36L47 30L37 33L30 38L23 33L13 30Z"
+        fill="#E8EAF0"
+        fillOpacity=".95"
+        stroke="#B8C5D0"
+        strokeWidth="1"
+      />
+      <path d="M25 39L30 45L35 39" stroke="#A7B4C0" strokeWidth="1.2" />
+      <path d="M30 45V87" stroke="#A7B4C0" strokeWidth="1" />
+      <path d="M23 55H37" stroke="#A7B4C0" strokeWidth="1" />
+
+      <path
+        d="M45 30L52 36L49 45L53 53L47 91H79L73 53L77 45L74 36L81 30L70 33L63 39L56 33L45 30Z"
+        fill="url(#jacketColor)"
+        stroke="#70E4D8"
+        strokeWidth="1"
+      />
+      <path d="M56 39L63 47L70 39L67 88H59L56 39Z" fill="#0B3444" />
+      <path d="M63 47V87" stroke="#B5F2E8" strokeOpacity=".8" strokeWidth="1" />
+      <path d="M52 57L60 61M74 57L66 61" stroke="#B5F2E8" strokeWidth="1" />
+      <circle cx="66" cy="58" r="1.2" fill="#F5D88F" />
+
+      <path
+        d="M78 30L85 36L82 45L87 53L79 91H109L101 53L106 45L102 36L109 30L98 33L94 38L89 33L78 30Z"
+        fill="url(#dressColor)"
+        stroke="#F0B6D0"
+        strokeWidth="1"
+      />
+      <path d="M89 39L94 46L99 39L94 43L89 39Z" fill="#F8D5E4" />
+      <path d="M84 57Q94 62 104 57" stroke="#F6C6DB" strokeWidth="1" />
+      <path d="M82 78Q94 83 107 78" stroke="#F6C6DB" strokeOpacity=".7" strokeWidth="1" />
+
+      <path d="M10 105H102" stroke="#E4C77F" strokeOpacity=".3" strokeDasharray="2 4" />
+      <path d="M18 119L21 122L18 125L15 122L18 119Z" fill="#E7C477" />
+      <path d="M96 111L99 114L96 117L93 114L96 111Z" fill="#62D9CF" />
+      <circle cx="56" cy="127" r="2" fill="#E8C77C" />
+      <path d="M56 132V139M52.5 135.5H59.5" stroke="#E8C77C" strokeOpacity=".7" />
+    </svg>
+  );
+}
+
 export default function FashionEntryCard() {
   return (
-    <section
-      className="fashion-entry-section"
-      aria-labelledby="fashion-entry-title"
-    >
+    <section className="fashion-entry-section" aria-labelledby="fashion-entry-title">
       <Link
         href="/fashion"
         className="fashion-entry-card"
         aria-label="Explore Fashion — Open Fashion collections"
       >
         <div className="fashion-entry-glow" aria-hidden="true" />
+        <div className="fashion-entry-corner" aria-hidden="true" />
 
-        <span className="fashion-entry-eyebrow">
-          DIMENSION NEXUS
-        </span>
+        <span className="fashion-entry-eyebrow">DIMENSION NEXUS</span>
 
         <h2 id="fashion-entry-title" className="fashion-entry-heading">
           FASHION
         </h2>
 
-        <div className="fashion-art">
-          <FashionArtwork />
+        <div className="fashion-entry-content">
+          <div className="fashion-art">
+            <FashionArtwork />
+          </div>
+
+          <div className="fashion-hangers">
+            <FashionHangers />
+          </div>
         </div>
 
-        <span className="fashion-entry-button">
-          Explore Fashion
-        </span>
+        <span className="fashion-entry-button">Explore Fashion</span>
       </Link>
 
       <style>{`
@@ -46,31 +121,33 @@ export default function FashionEntryCard() {
           position: relative;
           display: flex;
           flex-direction: column;
-          align-items: center;
-          justify-content: flex-start;
-          gap: 4px;
+          align-items: stretch;
           width: 350px;
           max-width: 100%;
-          height: 250px;
-          min-height: 250px;
-          padding: 13px 10px 12px;
+          height: 240px;
+          min-height: 240px;
+          padding: 12px 14px 11px;
           overflow: hidden;
           isolation: isolate;
-          border: 1px solid rgba(93, 226, 220, .3);
-          border-radius: 19px;
+          border: 1px solid rgba(110, 224, 213, .38);
+          border-radius: 18px;
           background:
-            radial-gradient(ellipse at 50% 45%, rgba(28, 143, 160, .2), transparent 62%),
+            radial-gradient(ellipse at 82% 42%, rgba(194, 148, 66, .13), transparent 38%),
+            radial-gradient(ellipse at 20% 52%, rgba(28, 143, 160, .2), transparent 62%),
             linear-gradient(120deg, #102F3B 0%, #071D29 60%, #061923 100%);
           color: inherit;
           text-decoration: none;
+          box-shadow:
+            inset 0 0 22px rgba(77, 204, 195, .055),
+            0 8px 24px rgba(0, 0, 0, .13);
           -webkit-tap-highlight-color: transparent;
           transition: border-color .25s ease, transform .25s ease, box-shadow .25s ease;
         }
 
         .fashion-entry-card:hover {
-          border-color: rgba(93, 226, 220, .6);
+          border-color: rgba(238, 202, 125, .7);
           transform: translateY(-2px);
-          box-shadow: 0 14px 35px rgba(0, 0, 0, .2);
+          box-shadow: 0 14px 32px rgba(0, 0, 0, .23);
         }
 
         .fashion-entry-card:focus-visible {
@@ -81,23 +158,44 @@ export default function FashionEntryCard() {
         .fashion-entry-glow {
           position: absolute;
           z-index: -1;
-          top: 15%;
-          left: 20%;
-          width: 60%;
+          top: 20%;
+          left: 12%;
+          width: 65%;
           height: 55%;
           border-radius: 50%;
-          background: rgba(37, 204, 196, .16);
-          filter: blur(48px);
+          background: rgba(37, 204, 196, .17);
+          filter: blur(38px);
+          pointer-events: none;
+        }
+
+        .fashion-entry-corner {
+          position: absolute;
+          z-index: -1;
+          top: -42px;
+          right: -42px;
+          width: 112px;
+          height: 112px;
+          border: 1px solid rgba(224, 190, 116, .2);
+          border-radius: 50%;
+          box-shadow:
+            0 0 0 9px rgba(224, 190, 116, .035),
+            0 0 0 19px rgba(224, 190, 116, .025);
           pointer-events: none;
         }
 
         .fashion-entry-eyebrow {
           position: relative;
           z-index: 2;
-          color: #83D9D0;
-          font-size: 9px;
-          font-weight: 850;
-          letter-spacing: .22em;
+          display: block;
+          width: 100%;
+          padding-left: 2px;
+          color: #B6EEE4;
+          font-size: 19px;
+          line-height: 1.15;
+          font-weight: 900;
+          letter-spacing: .075em;
+          text-align: left;
+          text-shadow: 0 0 13px rgba(81, 222, 208, .2);
         }
 
         .fashion-entry-heading {
@@ -112,12 +210,23 @@ export default function FashionEntryCard() {
           border: 0;
         }
 
-        .fashion-art {
+        .fashion-entry-content {
           position: relative;
           z-index: 1;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
           width: 100%;
-          height: 165px;
-          flex: 0 0 165px;
+          height: 145px;
+          min-height: 145px;
+          margin-top: 2px;
+        }
+
+        .fashion-art {
+          position: relative;
+          width: 205px;
+          height: 140px;
+          flex: 0 0 205px;
           overflow: hidden;
         }
 
@@ -126,6 +235,24 @@ export default function FashionEntryCard() {
           width: 100%;
           height: 100%;
           object-fit: contain;
+          object-position: left center;
+          background: transparent;
+        }
+
+        .fashion-hangers {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 108px;
+          height: 145px;
+          flex: 0 0 108px;
+          filter: drop-shadow(0 5px 8px rgba(0, 0, 0, .22));
+        }
+
+        .fashion-hangers svg {
+          display: block;
+          width: 100%;
+          height: 100%;
         }
 
         .fashion-entry-button {
@@ -134,22 +261,23 @@ export default function FashionEntryCard() {
           display: flex;
           align-items: center;
           justify-content: center;
-          width: 150px;
-          min-height: 34px;
-          margin-top: auto;
-          border: 1px solid rgba(91, 229, 219, .48);
-          border-radius: 8px;
-          background: rgba(67, 213, 204, .13);
-          color: #C9FFF6;
-          font-size: 10px;
-          font-weight: 850;
-          letter-spacing: .02em;
+          width: 172px;
+          min-height: 36px;
+          margin: auto auto 0;
+          border: 1px solid rgba(224, 194, 125, .58);
+          border-radius: 9px;
+          background: linear-gradient(105deg, rgba(67, 213, 204, .2), rgba(197, 157, 82, .16));
+          color: #F1E5C6;
+          font-size: 14px;
+          font-weight: 900;
+          letter-spacing: .025em;
+          box-shadow: 0 3px 13px rgba(0, 0, 0, .12);
           transition: background .2s ease, border-color .2s ease;
         }
 
         .fashion-entry-card:hover .fashion-entry-button {
-          background: rgba(67, 213, 204, .24);
-          border-color: rgba(91, 229, 219, .8);
+          background: linear-gradient(105deg, rgba(67, 213, 204, .3), rgba(197, 157, 82, .25));
+          border-color: rgba(238, 211, 151, .85);
         }
 
         @media (max-width: 600px) {
@@ -159,25 +287,51 @@ export default function FashionEntryCard() {
 
           .fashion-entry-card {
             width: 350px;
-            height: 250px;
-            min-height: 250px;
-            padding: 13px 8px 12px;
-            border-radius: 15px;
+            height: 240px;
+            min-height: 240px;
+            padding: 12px 11px 10px;
+            border-radius: 16px;
+          }
+
+          .fashion-entry-eyebrow {
+            font-size: 18px;
+          }
+
+          .fashion-entry-content {
+            height: 145px;
+            min-height: 145px;
           }
 
           .fashion-art {
-            height: 165px;
-            flex-basis: 165px;
+            width: 198px;
+            flex-basis: 198px;
+          }
+
+          .fashion-hangers {
+            width: 105px;
+            flex-basis: 105px;
           }
         }
 
         @media (max-width: 350px) {
           .fashion-entry-card {
             width: 100%;
+            padding-left: 8px;
+            padding-right: 8px;
+          }
+
+          .fashion-entry-eyebrow {
+            font-size: 16px;
           }
 
           .fashion-art {
-            width: 100%;
+            width: calc(100% - 105px);
+            flex: 1 1 auto;
+          }
+
+          .fashion-hangers {
+            width: 100px;
+            flex-basis: 100px;
           }
         }
 
