@@ -195,12 +195,16 @@ export default function FashionEntryCard() {
           margin-top: 1px;
         }
 
+        /* Artwork: left-side area-এর মাঝখানে, সামান্য উপরে */
         .fashion-art {
           position: relative;
+          display: flex;
+          align-items: center;
+          justify-content: center;
           width: 205px;
           height: 130px;
           flex: 0 0 205px;
-          overflow: hidden;
+          overflow: visible;
         }
 
         .fashion-art canvas {
@@ -208,10 +212,10 @@ export default function FashionEntryCard() {
           width: 100%;
           height: 100%;
           object-fit: contain;
-          object-position: left center;
+          object-position: center;
           background: transparent;
-          transform: scale(1.08);
-          transform-origin: left center;
+          transform: translateY(-5px) scale(1.12);
+          transform-origin: center center;
         }
 
         .fashion-hangers {
