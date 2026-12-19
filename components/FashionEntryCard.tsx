@@ -214,7 +214,7 @@ export default function FashionEntryCard() {
           object-fit: contain;
           object-position: center;
           background: transparent;
-          transform: translateY(-50px) scale(1.30);
+          transform: translateY(-35px) scale(1.30);
           transform-origin: center center;
         }
 
