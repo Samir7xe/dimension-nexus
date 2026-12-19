@@ -5,7 +5,6 @@ import { prisma } from "@/lib/prisma";
 import SiteHeader from "@/components/SiteHeader";
 import ProductDetailFeatures from "@/components/ProductDetailFeatures";
 import FashionProductDetails from "@/components/FashionProductDetails";
-import RecentlyViewed from "@/components/RecentlyViewed";
 import AnalyticsTracker from "@/components/AnalyticsTracker";
 
 export const dynamic = "force-dynamic";
@@ -181,23 +180,6 @@ ${content.html}
 </script>
 </body>
 </html>`;
-}
-
-function formatPrice(
-  value: number | null,
-  currency: string
-) {
-  if (value === null || !Number.isFinite(value)) return null;
-
-  try {
-    return new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency,
-      maximumFractionDigits: 2,
-    }).format(value);
-  } catch {
-    return `${currency} ${value.toFixed(2)}`;
-  }
 }
 
 function getDiscountPercent(
@@ -421,34 +403,30 @@ export default async function ProductDetailsPage({
       />
 
       {isFashionProduct ? (
-        <>
-          <FashionProductDetails
-            name={product.name}
-            slug={product.slug}
-            typeLabel={getProductTypeLabel(product.type)}
-            categoryName={categoryName}
-            subcategoryName={product.subcategory?.name || null}
-            status={actionUrl ? "AVAILABLE" : "COMING SOON"}
-            shortDescription={product.shortDescription}
-            descriptionPreview={descriptionPreview}
-            logoUrl={logoUrl}
-            logoAlt={product.logo?.altText || null}
-            imageGalleryItems={imageGalleryItems}
-            colorGalleryItems={publicColorGalleryItems}
-            videoGalleryItems={[]}
-            actionUrl={actionUrl}
-            actionLabel="Go to Shop"
-            comingSoon={!actionUrl}
-            sellingPrice={sellingPrice}
-            originalPrice={originalPrice}
-            currency={currency}
-            discountPercent={discountPercent}
-          />
-        </>
+        <FashionProductDetails
+          name={product.name}
+          slug={product.slug}
+          typeLabel={getProductTypeLabel(product.type)}
+          categoryName={categoryName}
+          subcategoryName={product.subcategory?.name || null}
+          status={actionUrl ? "AVAILABLE" : "COMING SOON"}
+          shortDescription={product.shortDescription}
+          descriptionPreview={descriptionPreview}
+          logoUrl={logoUrl}
+          logoAlt={product.logo?.altText || null}
+          imageGalleryItems={imageGalleryItems}
+          colorGalleryItems={publicColorGalleryItems}
+          videoGalleryItems={[]}
+          actionUrl={actionUrl}
+          actionLabel="Go to Shop"
+          comingSoon={!actionUrl}
+          sellingPrice={sellingPrice}
+          originalPrice={originalPrice}
+          currency={currency}
+          discountPercent={discountPercent}
+        />
       ) : (
         <>
-          {/* The shared Dimension Nexus header is the only
-              pre-built page element above the admin-created page. */}
           <SiteHeader variant="back" backHref="/products" />
 
           <main className="custom-product-page">
@@ -462,16 +440,11 @@ export default async function ProductDetailsPage({
             />
           </main>
 
-          {/* These features will be compacted in their own component
-              updates while keeping their existing functionality. */}
           <section className="product-features-area">
             <ProductDetailFeatures
               slug={product.slug}
               productName={product.name}
               productType={product.type}
-            />
-
-            <RecentlyViewed
               currentProduct={{
                 id: product.id,
                 name: product.name,
@@ -479,8 +452,6 @@ export default async function ProductDetailsPage({
                 type: product.type,
                 shortDescription: product.shortDescription,
               }}
-              title="Recently Viewed Products"
-              limit={6}
             />
           </section>
         </>
@@ -529,16 +500,18 @@ export default async function ProductDetailsPage({
         }
 
         .product-features-area {
-          width: min(100%, 1050px);
+          box-sizing: border-box;
+          width: 100%;
+          max-width: 1050px;
           margin: 0 auto;
-          padding: 0 14px 35px;
+          padding: 0 0 35px;
         }
 
-        @media (max-width: 600px) {
-          .product-features-area {
-            padding-right: 12px;
-            padding-left: 12px;
-          }
+        .product-features-area :global(.product-detail-features-compact) {
+          width: 100%;
+          max-width: 100%;
+          margin: 0 auto;
+          aspect-ratio: 1 / 1;
         }
 
         @media (prefers-reduced-motion: reduce) {
