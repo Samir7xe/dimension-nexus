@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -17,6 +18,19 @@ export default function CustomProductFrame({
   const [frameHeight, setFrameHeight] = useState<number | null>(null);
 
   const responsiveSrcDoc = useMemo(() => {
+    const heightStyles = `
+<style id="dn-auto-height-styles">
+html,
+body {
+  height: auto !important;
+  min-height: 0 !important;
+}
+html,
+body {
+  overflow-x: hidden;
+}
+</style>`;
+
     const heightReporter = `
 <script>
 (function () {
@@ -37,8 +51,7 @@ export default function CustomProductFrame({
         body ? body.scrollHeight : 0,
         body ? body.offsetHeight : 0,
         root ? root.scrollHeight : 0,
-        root ? root.offsetHeight : 0,
-        root ? root.clientHeight : 0
+        root ? root.offsetHeight : 0
       );
 
       height = Math.ceil(height);
@@ -56,6 +69,7 @@ export default function CustomProductFrame({
 
   function scheduleReport() {
     if (scheduled) return;
+
     scheduled = true;
     window.requestAnimationFrame(reportHeight);
   }
@@ -90,7 +104,9 @@ export default function CustomProductFrame({
     window.addEventListener("resize", scheduleReport);
 
     if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(scheduleReport).catch(function () {});
+      document.fonts.ready
+        .then(scheduleReport)
+        .catch(function () {});
     }
 
     window.setTimeout(scheduleReport, 100);
@@ -108,18 +124,36 @@ export default function CustomProductFrame({
 })();
 </script>`;
 
-    if (/<\/body\s*>/i.test(srcDoc)) {
-      return srcDoc.replace(/<\/body\s*>/i, heightReporter + "</body>");
+    let documentHtml = srcDoc;
+
+    if (/<\/head\s*>/i.test(documentHtml)) {
+      documentHtml = documentHtml.replace(
+        /<\/head\s*>/i,
+        heightStyles + "</head>"
+      );
+    } else {
+      documentHtml = heightStyles + documentHtml;
     }
 
-    return srcDoc + heightReporter;
+    if (/<\/body\s*>/i.test(documentHtml)) {
+      documentHtml = documentHtml.replace(
+        /<\/body\s*>/i,
+        heightReporter + "</body>"
+      );
+    } else {
+      documentHtml += heightReporter;
+    }
+
+    return documentHtml;
   }, [srcDoc]);
 
   useEffect(() => {
     function handleMessage(event: MessageEvent) {
       const frame = iframeRef.current;
 
-      if (!frame || event.source !== frame.contentWindow) return;
+      if (!frame || event.source !== frame.contentWindow) {
+        return;
+      }
 
       const data = event.data;
 
@@ -135,10 +169,14 @@ export default function CustomProductFrame({
 
       const nextHeight = Math.ceil(data.height);
 
-      if (nextHeight < 1 || nextHeight > 20000) return;
+      if (nextHeight < 1 || nextHeight > 20000) {
+        return;
+      }
 
       setFrameHeight((currentHeight) =>
-        currentHeight === nextHeight ? currentHeight : nextHeight
+        currentHeight === nextHeight
+          ? currentHeight
+          : nextHeight
       );
     }
 
@@ -161,8 +199,12 @@ export default function CustomProductFrame({
       style={{
         display: "block",
         width: "100%",
-        height: frameHeight ? `${frameHeight}px` : "100dvh",
-        minHeight: frameHeight ? undefined : "100dvh",
+        height: frameHeight
+          ? `${frameHeight}px`
+          : "100dvh",
+        minHeight: frameHeight
+          ? undefined
+          : "100dvh",
         margin: 0,
         padding: 0,
         border: 0,
