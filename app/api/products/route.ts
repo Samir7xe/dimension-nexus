@@ -107,14 +107,6 @@ function getDiscountPercent(
   );
 }
 
-/**
- * Public media delivery:
- * R2 and legacy Supabase assets are served through the
- * verified /api/media/[id] route.
- *
- * This keeps storage credentials and signed URLs out of
- * the public products response.
- */
 async function getAssetUrl(asset: MediaAssetInput) {
   if (asset.mediaType !== "IMAGE") {
     return "";
@@ -127,7 +119,6 @@ async function getAssetUrl(asset: MediaAssetInput) {
     return `/api/media/${encodeURIComponent(asset.id)}`;
   }
 
-  // Backward compatibility for old external image records.
   if (!asset.storageKey && isSafeHttpUrl(asset.fileUrl)) {
     return asset.fileUrl;
   }
@@ -265,6 +256,9 @@ export async function GET(request: NextRequest) {
     const verified = getParam(params, "verified");
 
     const sort = getParam(params, "sort").toLowerCase();
+
+    // Homepage can skip filter facets for faster product loading.
+    const includeFacets = getParam(params, "facets") !== "false";
 
     const requestedPage = Number(
       params.get("page") || 1
@@ -578,7 +572,9 @@ export async function GET(request: NextRequest) {
         where,
       }),
 
-      getProductFacets(selectedType, category),
+      includeFacets
+        ? getProductFacets(selectedType, category)
+        : Promise.resolve(null),
     ]);
 
     const productIds = products.map((product) => product.id);
