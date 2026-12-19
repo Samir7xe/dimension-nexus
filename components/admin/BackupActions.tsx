@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useRef, useState } from "react";
@@ -8,11 +9,13 @@ type ActionStatus = {
 };
 
 const MAX_DATABASE_FILE_SIZE = 50 * 1024 * 1024;
-const MAX_MEDIA_FILE_SIZE = 42 * 1024 * 1024;
+const MAX_MEDIA_FILE_SIZE = 4 * 1024 * 1024;
 
 function formatSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
@@ -55,10 +58,10 @@ export function BackupActions() {
   const [mediaDownloading, setMediaDownloading] = useState(false);
   const [mediaRestoring, setMediaRestoring] = useState(false);
 
-  const [databaseStatus, setDatabaseStatus] = useState<ActionStatus | null>(
-    null
-  );
-  const [mediaStatus, setMediaStatus] = useState<ActionStatus | null>(null);
+  const [databaseStatus, setDatabaseStatus] =
+    useState<ActionStatus | null>(null);
+  const [mediaStatus, setMediaStatus] =
+    useState<ActionStatus | null>(null);
 
   const busy =
     databaseDownloading ||
@@ -126,11 +129,13 @@ export function BackupActions() {
       return;
     }
 
-    const confirmed = window.confirm(
-      "আপনি কি এই Database Backup Restore করতে চান? Restore করার সময় নতুন রেকর্ড যোগ হবে। একই ID-র বিদ্যমান রেকর্ড পরিবর্তন বা মুছে ফেলা হবে না।"
-    );
-
-    if (!confirmed) return;
+    if (
+      !window.confirm(
+        "আপনি কি এই Database Backup Restore করতে চান? Restore করার সময় নতুন রেকর্ড যোগ হবে। একই ID-র বিদ্যমান রেকর্ড পরিবর্তন বা মুছে ফেলা হবে না।"
+      )
+    ) {
+      return;
+    }
 
     setDatabaseRestoring(true);
     setDatabaseStatus({
@@ -152,9 +157,7 @@ export function BackupActions() {
       const response = await fetch("/api/admin/backup", {
         method: "POST",
         credentials: "same-origin",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(backup),
       });
 
@@ -185,7 +188,6 @@ export function BackupActions() {
       });
     } finally {
       setDatabaseRestoring(false);
-
       if (databaseInputRef.current) {
         databaseInputRef.current.value = "";
       }
@@ -196,16 +198,15 @@ export function BackupActions() {
     setMediaDownloading(true);
     setMediaStatus({
       type: "info",
-      message: "Media Backup তৈরি হচ্ছে। Image-এর সংখ্যা ও Size অনুযায়ী সময় লাগতে পারে...",
+      message:
+        "Media Backup তৈরি হচ্ছে। মোট মূল Image Size 2 MB-এর মধ্যে থাকতে হবে...",
     });
 
     try {
       const response = await fetch("/api/admin/backup/media", {
         method: "POST",
         credentials: "same-origin",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "export" }),
       });
 
@@ -214,6 +215,13 @@ export function BackupActions() {
       }
 
       const blob = await response.blob();
+
+      if (blob.size > MAX_MEDIA_FILE_SIZE) {
+        throw new Error(
+          "তৈরি হওয়া Media Backup JSON 4 MB সীমা অতিক্রম করেছে।"
+        );
+      }
+
       const fileName = getFileName(
         response,
         "dimension-nexus-media-backup.json"
@@ -242,7 +250,7 @@ export function BackupActions() {
     if (file.size > MAX_MEDIA_FILE_SIZE) {
       setMediaStatus({
         type: "error",
-        message: "Media Backup JSON ফাইল সর্বোচ্চ 42 MB হতে পারবে।",
+        message: "Media Backup JSON ফাইল সর্বোচ্চ 4 MB হতে পারবে।",
       });
       return;
     }
@@ -255,11 +263,13 @@ export function BackupActions() {
       return;
     }
 
-    const confirmed = window.confirm(
-      "আপনি কি এই Media Backup Restore করতে চান? আগে সংশ্লিষ্ট Database Backup Restore করা থাকা প্রয়োজন।"
-    );
-
-    if (!confirmed) return;
+    if (
+      !window.confirm(
+        "আপনি কি এই Media Backup Restore করতে চান? আগে সংশ্লিষ্ট Database Backup Restore করা থাকা প্রয়োজন।"
+      )
+    ) {
+      return;
+    }
 
     setMediaRestoring(true);
     setMediaStatus({
@@ -289,9 +299,7 @@ export function BackupActions() {
       const response = await fetch("/api/admin/backup/media", {
         method: "POST",
         credentials: "same-origin",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...(backup as Record<string, unknown>),
           action: "restore",
@@ -331,7 +339,6 @@ export function BackupActions() {
       });
     } finally {
       setMediaRestoring(false);
-
       if (mediaInputRef.current) {
         mediaInputRef.current.value = "";
       }
@@ -374,7 +381,9 @@ export function BackupActions() {
             disabled={busy}
             className="flex min-h-12 items-center justify-center rounded-xl bg-cyan-500 px-4 py-3 text-sm font-bold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {databaseDownloading ? "Preparing Backup..." : "Download Database Backup"}
+            {databaseDownloading
+              ? "Preparing Backup..."
+              : "Download Database Backup"}
           </button>
 
           <button
@@ -383,7 +392,9 @@ export function BackupActions() {
             disabled={busy}
             className="flex min-h-12 items-center justify-center rounded-xl border border-cyan-700 bg-cyan-950/50 px-4 py-3 text-sm font-bold text-cyan-200 transition hover:bg-cyan-900 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {databaseRestoring ? "Restoring Database..." : "Restore Database Backup"}
+            {databaseRestoring
+              ? "Restoring Database..."
+              : "Restore Database Backup"}
           </button>
         </div>
 
@@ -473,11 +484,20 @@ export function BackupActions() {
           </p>
         )}
 
-        <p className="mt-3 text-xs leading-5 text-slate-400">
-          Media Restore-এর আগে Database Backup Restore করুন। সর্বোচ্চ ৫,০০০টি
-          Image এবং প্রতি Image সর্বোচ্চ ৬ MB। Media Backup-এর মোট Size API
-          দ্বারা সীমাবদ্ধ।
-        </p>
+        <div className="mt-3 space-y-1 text-xs leading-5 text-slate-400">
+          <p>
+            Media Restore-এর আগে Database Backup Restore করুন।
+          </p>
+          <p>
+            একটি Media Backup-এ সর্বোচ্চ ১,০০০টি Image এবং মোট মূল Image Size
+            সর্বোচ্চ ২ MB হতে পারবে।
+          </p>
+          <p>
+            তৈরি হওয়া বা Restore করা JSON ফাইল সর্বোচ্চ ৪ MB হতে পারবে।
+            বড় Media Library-এর সম্পূর্ণ Backup-এর জন্য পরবর্তী সময়ে
+            Chunked/Direct Storage ব্যবস্থা প্রয়োজন হবে।
+          </p>
+        </div>
       </section>
 
       {busy && (
