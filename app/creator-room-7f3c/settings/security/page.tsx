@@ -17,12 +17,39 @@ function formatDate(date: Date) {
   }).format(date);
 }
 
+function formatDuration(seconds: number) {
+  if (seconds <= 0) return "Expired";
+
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return `${minutes}m`;
+}
+
+function Status({ ready, label }: { ready: boolean; label?: string }) {
+  return (
+    <span
+      className={`rounded-full border px-3 py-1 text-[10px] font-bold ${
+        ready
+          ? "border-emerald-700/60 bg-emerald-950/40 text-emerald-300"
+          : "border-amber-700/60 bg-amber-950/40 text-amber-300"
+      }`}
+    >
+      {label || (ready ? "Configured" : "Check Required")}
+    </span>
+  );
+}
+
 export default async function SecurityCenterPage() {
   const session = await getAdminSession();
 
   if (!session) {
     redirect("/creator-room-7f3c");
   }
+
+  const now = Math.floor(Date.now() / 1000);
+  const remainingSeconds = Math.max(0, session.expiresAt - now);
 
   const sevenDaysAgo = new Date(
     Date.now() - 7 * 24 * 60 * 60 * 1000
@@ -33,6 +60,12 @@ export default async function SecurityCenterPage() {
     failedEvents,
     successfulEvents,
     events,
+    superAdmins,
+    admins,
+    editors,
+    supportUsers,
+    totalAdminAccounts,
+    activeAdminAccounts,
   ] = await Promise.all([
     prisma.securityEvent.count(),
 
@@ -61,37 +94,65 @@ export default async function SecurityCenterPage() {
         createdAt: true,
       },
     }),
+
+    prisma.adminAccount.count({
+      where: { role: "SUPER_ADMIN" },
+    }),
+
+    prisma.adminAccount.count({
+      where: { role: "ADMIN" },
+    }),
+
+    prisma.adminAccount.count({
+      where: { role: "EDITOR" },
+    }),
+
+    prisma.adminAccount.count({
+      where: { role: "SUPPORT" },
+    }),
+
+    prisma.adminAccount.count(),
+
+    prisma.adminAccount.count({
+      where: { isActive: true },
+    }),
   ]);
 
   const checks = [
     {
       name: "Admin Session Secret",
-      description: "Session signing secret must contain at least 32 characters.",
+      description:
+        "Session signing secret must contain at least 32 characters.",
       ready: (process.env.ADMIN_SESSION_SECRET || "").length >= 32,
     },
     {
       name: "Admin Email Allowlist",
-      description: "Authorized administrator email configuration.",
+      description:
+        "Authorized administrator email configuration.",
       ready: Boolean(process.env.ADMIN_EMAILS?.trim()),
     },
     {
       name: "Admin Password",
-      description: "Password required before requesting an OTP.",
+      description:
+        "Admin password configuration is present.",
       ready: Boolean(process.env.ADMIN_PASSWORD?.trim()),
     },
     {
       name: "Resend API Key",
-      description: "Email service API key required to send admin OTP.",
+      description:
+        "Email service API key is configured.",
       ready: Boolean(process.env.RESEND_API_KEY?.trim()),
     },
     {
       name: "Resend Sender Email",
-      description: "Verified sender address configured for OTP emails.",
+      description:
+        "Verified sender address is configured.",
       ready: Boolean(process.env.RESEND_FROM_EMAIL?.trim()),
     },
     {
       name: "Production Secure Cookies",
-      description: "Secure cookie policy is enabled in production.",
+      description:
+        "Production deployment enables Secure cookies.",
       ready: process.env.NODE_ENV === "production",
     },
   ];
@@ -100,145 +161,361 @@ export default async function SecurityCenterPage() {
     (item) => item.ready
   ).length;
 
+  const roles = [
+    { name: "SUPER ADMIN", count: superAdmins },
+    { name: "ADMIN", count: admins },
+    { name: "EDITOR", count: editors },
+    { name: "SUPPORT", count: supportUsers },
+  ];
+
   return (
     <AdminShell
       activeGroup="settings"
       title="Security Center"
-      description="Monitor admin login configuration and recorded security activity."
+      description="Admin security, session protection, roles and security activity."
     >
-      <main className="security-page">
-        <section className="hero">
-          <div className="hero-top">
+      <main className="mx-auto w-full max-w-5xl space-y-5 text-slate-100">
+        <section className="rounded-2xl border border-cyan-800/50 bg-gradient-to-br from-[#10243e] to-[#09182b] p-5">
+          <div className="flex items-start justify-between gap-4">
             <div>
-              <span className="eyebrow">PLATFORM SECURITY</span>
-              <h2>Security Overview</h2>
-              <p>
-                Admin login, email OTP configuration এবং
-                database-এ সংরক্ষিত Security Events পর্যবেক্ষণ করুন।
+              <p className="text-[10px] font-extrabold tracking-[1.6px] text-cyan-300">
+                PLATFORM SECURITY
+              </p>
+
+              <h2 className="mt-2 text-xl font-bold text-white">
+                Security Overview
+              </h2>
+
+              <p className="mt-2 max-w-xl text-xs leading-6 text-slate-400">
+                Admin login configuration, active session policy,
+                role distribution এবং recorded Security Events
+                পর্যবেক্ষণ করুন।
               </p>
             </div>
 
-            <div className="security-icon" aria-hidden="true">
+            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-cyan-700/60 bg-cyan-950/50 text-xs font-black text-cyan-300">
               SEC
             </div>
           </div>
 
-          <div className="overview">
-            <div className="overview-card">
-              <span className="metric-label">Configuration Checks</span>
-              <strong>{configuredCount}/{checks.length}</strong>
-              <span className="metric-caption">Checks passed</span>
+          <div className="mt-5 grid grid-cols-2 gap-3">
+            <div className="rounded-xl border border-slate-700/70 bg-slate-950/40 p-4">
+              <p className="text-[10px] text-slate-400">
+                Configuration Checks
+              </p>
+              <p className="mt-2 text-2xl font-extrabold text-cyan-300">
+                {configuredCount}/{checks.length}
+              </p>
+              <p className="mt-1 text-[10px] text-slate-500">
+                Passed checks
+              </p>
             </div>
 
-            <div className="overview-card">
-              <span className="metric-label">Recorded Events</span>
-              <strong>{totalEvents.toLocaleString("en-IN")}</strong>
-              <span className="metric-caption">All time</span>
+            <div className="rounded-xl border border-slate-700/70 bg-slate-950/40 p-4">
+              <p className="text-[10px] text-slate-400">
+                Recorded Events
+              </p>
+              <p className="mt-2 text-2xl font-extrabold text-cyan-300">
+                {totalEvents.toLocaleString("en-IN")}
+              </p>
+              <p className="mt-1 text-[10px] text-slate-500">
+                All time
+              </p>
             </div>
           </div>
         </section>
 
-        <section className="panel">
-          <div className="section-heading">
-            <span className="eyebrow">CONFIGURATION</span>
-            <h2>Security Checks</h2>
-            <p>
-              Environment Variables-এর উপস্থিতি যাচাই করা হচ্ছে।
-              কোনো Password, API Key বা Secret Value দেখানো হয় না।
-            </p>
+        <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+          <p className="text-[10px] font-extrabold tracking-widest text-cyan-300">
+            AUTHENTICATION
+          </p>
+
+          <h2 className="mt-2 text-lg font-bold text-white">
+            Current Admin Session
+          </h2>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+              <p className="text-xs text-slate-400">
+                Signed-in Admin
+              </p>
+              <p className="mt-2 break-all text-sm font-semibold text-white">
+                {session.email}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+              <p className="text-xs text-slate-400">
+                Session Remaining
+              </p>
+              <p className="mt-2 text-lg font-bold text-cyan-300">
+                {formatDuration(remainingSeconds)}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+              <p className="text-xs text-slate-400">
+                Session Issued
+              </p>
+              <p className="mt-2 text-sm text-slate-200">
+                {formatDate(new Date(session.issuedAt * 1000))}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+              <p className="text-xs text-slate-400">
+                Session Expiry
+              </p>
+              <p className="mt-2 text-sm text-slate-200">
+                {formatDate(new Date(session.expiresAt * 1000))}
+              </p>
+            </div>
           </div>
 
-          <div className="check-list">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-800/50 bg-emerald-950/20 p-4">
+            <div>
+              <p className="text-sm font-semibold text-emerald-300">
+                Session Cookie Protection
+              </p>
+              <p className="mt-1 text-xs leading-5 text-slate-400">
+                HttpOnly এবং SameSite Strict cookie policy
+                বর্তমান Admin Auth implementation-এ ব্যবহৃত।
+              </p>
+            </div>
+
+            <Status ready={true} label="Implemented" />
+          </div>
+
+          <p className="mt-3 text-xs leading-5 text-slate-400">
+            বর্তমান Session Duration: ৮ ঘণ্টা। Trusted Browser
+            Cookie-এর মেয়াদ ২৪ ঘণ্টা। Password verification
+            প্রতিটি Login-এ প্রয়োজন।
+          </p>
+        </section>
+
+        <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+          <p className="text-[10px] font-extrabold tracking-widest text-cyan-300">
+            CONFIGURATION
+          </p>
+
+          <h2 className="mt-2 text-lg font-bold text-white">
+            Security Checks
+          </h2>
+
+          <p className="mt-1 text-xs leading-6 text-slate-400">
+            Environment Variable-এর উপস্থিতি যাচাই করা হচ্ছে।
+            কোনো Password, API Key বা Secret Value প্রকাশ করা হয় না।
+          </p>
+
+          <div className="mt-4 space-y-3">
             {checks.map((check) => (
-              <article className="check-card" key={check.name}>
-                <div className="check-indicator">
-                  <span
-                    className={`indicator-dot ${
-                      check.ready ? "passed-dot" : "missing-dot"
-                    }`}
-                  />
+              <article
+                key={check.name}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4"
+              >
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-sm font-semibold text-white">
+                    {check.name}
+                  </h3>
+                  <p className="mt-1 text-xs leading-5 text-slate-400">
+                    {check.description}
+                  </p>
                 </div>
 
-                <div className="check-info">
-                  <strong>{check.name}</strong>
-                  <span>{check.description}</span>
-                </div>
-
-                <span className={`status ${check.ready ? "passed" : "missing"}`}>
-                  {check.ready ? "Configured" : "Check Required"}
-                </span>
+                <Status ready={check.ready} />
               </article>
             ))}
           </div>
         </section>
 
-        <section className="panel">
-          <div className="section-heading">
-            <span className="eyebrow">LAST 7 DAYS</span>
-            <h2>Security Activity</h2>
-            <p>Database-এ রেকর্ড করা সফল ও ব্যর্থ Security Events।</p>
+        <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+          <p className="text-[10px] font-extrabold tracking-widest text-cyan-300">
+            ROLES & PERMISSIONS
+          </p>
+
+          <h2 className="mt-2 text-lg font-bold text-white">
+            Admin Role Overview
+          </h2>
+
+          <p className="mt-1 text-xs leading-6 text-slate-400">
+            Database-এ সংরক্ষিত Admin Account এবং তাদের Role-এর
+            সংখ্যা। এটি Role Distribution; প্রতিটি API-তে
+            Permission Enforcement আলাদাভাবে যাচাই করতে হবে।
+          </p>
+
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+              <p className="text-xs text-slate-400">
+                Total Admin Accounts
+              </p>
+              <p className="mt-2 text-2xl font-bold text-white">
+                {totalAdminAccounts}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+              <p className="text-xs text-slate-400">
+                Active Accounts
+              </p>
+              <p className="mt-2 text-2xl font-bold text-emerald-300">
+                {activeAdminAccounts}
+              </p>
+            </div>
           </div>
 
-          <div className="stats-grid">
-            <article className="stat-card success-card">
-              <div className="stat-heading">
-                <span className="stat-symbol">✓</span>
-                <span>SUCCESSFUL EVENTS</span>
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            {roles.map((role) => (
+              <article
+                key={role.name}
+                className="rounded-xl border border-slate-800 bg-slate-950/60 p-4"
+              >
+                <p className="text-[10px] font-bold tracking-wider text-slate-400">
+                  {role.name}
+                </p>
+                <p className="mt-2 text-xl font-extrabold text-cyan-300">
+                  {role.count}
+                </p>
+                <p className="mt-1 text-[10px] text-slate-500">
+                  Accounts
+                </p>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+          <p className="text-[10px] font-extrabold tracking-widest text-cyan-300">
+            PROTECTION STATUS
+          </p>
+
+          <h2 className="mt-2 text-lg font-bold text-white">
+            Rate Limiting & Threat Protection
+          </h2>
+
+          <div className="mt-4 rounded-xl border border-amber-800/50 bg-amber-950/20 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-amber-300">
+                  Global API Rate Limiting
+                </p>
+                <p className="mt-1 text-xs leading-5 text-slate-400">
+                  বর্তমান repository inspection-এ সব API-এর জন্য
+                  কার্যকর Global Rate Limiter পাওয়া যায়নি।
+                </p>
               </div>
-              <strong>{successfulEvents.toLocaleString("en-IN")}</strong>
-              <small>Last 7 days</small>
+
+              <Status ready={false} label="Not Verified" />
+            </div>
+          </div>
+
+          <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+            <p className="text-sm font-semibold text-white">
+              Permission Enforcement
+            </p>
+            <p className="mt-1 text-xs leading-5 text-slate-400">
+              Role সংরক্ষণের ব্যবস্থা আছে। কিন্তু শুধু Role
+              সংরক্ষিত থাকলেই API Permission Enforcement
+              নিশ্চিত হয় না।
+            </p>
+            <div className="mt-3">
+              <Status ready={false} label="Requires API Audit" />
+            </div>
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+          <p className="text-[10px] font-extrabold tracking-widest text-cyan-300">
+            LAST 7 DAYS
+          </p>
+
+          <h2 className="mt-2 text-lg font-bold text-white">
+            Security Activity
+          </h2>
+
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            <article className="rounded-xl border border-emerald-800/50 bg-emerald-950/20 p-4">
+              <p className="text-[10px] font-bold text-emerald-300">
+                SUCCESSFUL EVENTS
+              </p>
+              <p className="mt-2 text-2xl font-extrabold text-white">
+                {successfulEvents.toLocaleString("en-IN")}
+              </p>
+              <p className="mt-1 text-[10px] text-slate-400">
+                Last 7 days
+              </p>
             </article>
 
-            <article className="stat-card warning-card">
-              <div className="stat-heading">
-                <span className="stat-symbol">!</span>
-                <span>FAILED EVENTS</span>
-              </div>
-              <strong>{failedEvents.toLocaleString("en-IN")}</strong>
-              <small>Last 7 days</small>
+            <article className="rounded-xl border border-red-800/50 bg-red-950/20 p-4">
+              <p className="text-[10px] font-bold text-red-300">
+                FAILED EVENTS
+              </p>
+              <p className="mt-2 text-2xl font-extrabold text-white">
+                {failedEvents.toLocaleString("en-IN")}
+              </p>
+              <p className="mt-1 text-[10px] text-slate-400">
+                Last 7 days
+              </p>
             </article>
           </div>
         </section>
 
-        <section className="panel">
-          <div className="section-heading">
-            <span className="eyebrow">SECURITY AUDIT</span>
-            <h2>Recent Security Events</h2>
-            <p>সর্বশেষ ৫০টি সংরক্ষিত Security Event।</p>
-          </div>
+        <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+          <p className="text-[10px] font-extrabold tracking-widest text-cyan-300">
+            SECURITY AUDIT
+          </p>
+
+          <h2 className="mt-2 text-lg font-bold text-white">
+            Recent Security Events
+          </h2>
+
+          <p className="mt-1 text-xs text-slate-400">
+            সর্বশেষ ৫০টি সংরক্ষিত Security Event।
+          </p>
 
           {events.length === 0 ? (
-            <div className="empty">
-              <div className="empty-icon">SEC</div>
-              <h3>No Security Events Yet</h3>
-              <p>এখনো কোনো Security Event database-এ রেকর্ড করা হয়নি।</p>
+            <div className="mt-4 rounded-xl border border-dashed border-slate-700 bg-slate-950/50 p-7 text-center">
+              <p className="font-semibold text-white">
+                No Security Events Yet
+              </p>
+              <p className="mt-2 text-xs text-slate-400">
+                এখনো কোনো Security Event database-এ রেকর্ড করা হয়নি।
+              </p>
             </div>
           ) : (
-            <div className="event-list">
+            <div className="mt-4 space-y-3">
               {events.map((event) => (
-                <article className="event-card" key={event.id}>
-                  <div className="event-heading">
-                    <div className="event-title">
+                <article
+                  key={event.id}
+                  className="rounded-xl border border-slate-800 bg-slate-950/60 p-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-2">
                       <span
-                        className={`event-indicator ${
-                          event.success ? "event-success" : "event-failed"
+                        className={`h-2 w-2 shrink-0 rounded-full ${
+                          event.success
+                            ? "bg-emerald-400"
+                            : "bg-red-400"
                         }`}
                       />
-                      <strong>{event.eventType}</strong>
+                      <h3 className="break-all text-sm font-semibold text-white">
+                        {event.eventType}
+                      </h3>
                     </div>
 
-                    <span className={`status ${event.success ? "passed" : "missing"}`}>
-                      {event.success ? "Success" : "Failed"}
-                    </span>
+                    <Status
+                      ready={event.success}
+                      label={event.success ? "Success" : "Failed"}
+                    />
                   </div>
 
-                  <p className="event-description">
+                  <p className="mt-3 break-words text-xs leading-6 text-slate-400">
                     {event.description || "No additional description."}
                   </p>
 
-                  <div className="event-footer">
-                    <span>Security Event</span>
-                    <time>{formatDate(event.createdAt)}</time>
+                  <div className="mt-3 border-t border-slate-800 pt-3">
+                    <time className="text-[10px] text-slate-500">
+                      {formatDate(event.createdAt)}
+                    </time>
                   </div>
                 </article>
               ))}
@@ -246,398 +523,20 @@ export default async function SecurityCenterPage() {
           )}
         </section>
 
-        <section className="notice">
-          <div className="notice-heading">
-            <span className="notice-icon">!</span>
-            <strong>Security Implementation Notice</strong>
-          </div>
-          <p>
-            এই পেজ Environment Configuration এবং database-এ
-            সংরক্ষিত Security Events পর্যবেক্ষণ করে। এটি নিজে থেকে
-            vulnerability scanning, automatic threat detection,
-            rate limiting, role management অথবা threat blocking
-            চালু করে না। এসব সুবিধার জন্য পৃথক নিরাপত্তা ব্যবস্থা
-            বাস্তবায়ন প্রয়োজন।
+        <section className="rounded-2xl border border-amber-800/50 bg-amber-950/20 p-5">
+          <h2 className="font-semibold text-amber-300">
+            Security Implementation Notice
+          </h2>
+
+          <p className="mt-2 text-xs leading-6 text-slate-300">
+            এই পেজ Configuration এবং Security Activity পর্যবেক্ষণ
+            করে। এটি নিজে থেকে Rate Limiting, Threat Blocking বা
+            Role-based API Authorization চালু করে না। এগুলোর
+            বাস্তব Enforcement-এর জন্য সংশ্লিষ্ট Server API-তে
+            নিরাপত্তা যাচাই যুক্ত করা প্রয়োজন।
           </p>
         </section>
       </main>
-
-      <style>{`
-        .security-page {
-          width: 100%;
-          max-width: 1000px;
-          margin: 0 auto;
-          color: #eaf4ff;
-        }
-
-        .hero, .panel, .notice {
-          padding: 20px;
-          border: 1px solid #243951;
-          border-radius: 18px;
-          background: #0d1c30;
-        }
-
-        .hero {
-          background:
-            radial-gradient(circle at 100% 0%, rgba(34,211,238,.12), transparent 38%),
-            linear-gradient(125deg, #10243e, #0b182b);
-          border-color: #28516a;
-        }
-
-        .hero-top {
-          display: flex;
-          align-items: flex-start;
-          justify-content: space-between;
-          gap: 15px;
-        }
-
-        .eyebrow {
-          color: #22d3ee;
-          font-size: 10px;
-          font-weight: 800;
-          letter-spacing: 1.5px;
-        }
-
-        h2 {
-          margin: 9px 0;
-          font-size: 20px;
-          font-weight: 750;
-          letter-spacing: -.4px;
-        }
-
-        .hero-top p, .section-heading p {
-          color: #91a8c2;
-          font-size: 12px;
-          line-height: 1.75;
-        }
-
-        .hero-top p {
-          max-width: 560px;
-          margin: 0;
-        }
-
-        .security-icon {
-          display: grid;
-          width: 55px;
-          height: 55px;
-          flex-shrink: 0;
-          place-items: center;
-          border: 1px solid #286079;
-          border-radius: 16px;
-          background: #0b2c40;
-          color: #67e8f9;
-          font-size: 12px;
-          font-weight: 900;
-          letter-spacing: 1px;
-        }
-
-        .overview {
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 12px;
-          margin-top: 22px;
-        }
-
-        .overview-card {
-          display: grid;
-          gap: 6px;
-          padding: 15px;
-          border: 1px solid #29445d;
-          border-radius: 13px;
-          background: rgba(5,18,34,.65);
-        }
-
-        .metric-label, .metric-caption {
-          color: #91a8c2;
-          font-size: 10px;
-        }
-
-        .overview-card strong {
-          color: #67e8f9;
-          font-size: 25px;
-          font-weight: 800;
-        }
-
-        .panel {
-          margin-top: 19px;
-        }
-
-        .section-heading {
-          margin-bottom: 17px;
-        }
-
-        .section-heading h2 {
-          margin: 8px 0 5px;
-        }
-
-        .section-heading p {
-          margin: 0;
-        }
-
-        .check-list, .event-list {
-          display: grid;
-          gap: 10px;
-        }
-
-        .check-card {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          padding: 14px;
-          border: 1px solid #263e57;
-          border-radius: 12px;
-          background: #09182a;
-        }
-
-        .check-indicator {
-          display: grid;
-          width: 30px;
-          height: 30px;
-          flex-shrink: 0;
-          place-items: center;
-          border-radius: 10px;
-          background: #132b40;
-        }
-
-        .indicator-dot, .event-indicator {
-          display: block;
-          width: 8px;
-          height: 8px;
-          border-radius: 50%;
-        }
-
-        .passed-dot, .event-success {
-          background: #4adeb0;
-          box-shadow: 0 0 10px #4adeb055;
-        }
-
-        .missing-dot, .event-failed {
-          background: #fb7185;
-          box-shadow: 0 0 10px #fb718555;
-        }
-
-        .check-info {
-          display: grid;
-          flex: 1;
-          min-width: 0;
-          gap: 5px;
-        }
-
-        .check-info strong {
-          color: #eaf4ff;
-          font-size: 12px;
-        }
-
-        .check-info span {
-          color: #91a8c2;
-          font-size: 10px;
-          line-height: 1.6;
-        }
-
-        .status {
-          flex-shrink: 0;
-          padding: 6px 9px;
-          border-radius: 20px;
-          font-size: 9px;
-          font-weight: 800;
-          text-align: center;
-        }
-
-        .passed {
-          border: 1px solid #286b5b;
-          background: #10372f;
-          color: #8af0c9;
-        }
-
-        .missing {
-          border: 1px solid #8c4554;
-          background: #4b1e2a;
-          color: #ffb3bd;
-        }
-
-        .stats-grid {
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 12px;
-        }
-
-        .stat-card {
-          display: grid;
-          gap: 9px;
-          padding: 17px;
-          border: 1px solid;
-          border-radius: 14px;
-        }
-
-        .success-card {
-          border-color: #286b5b;
-          background: linear-gradient(145deg, #10372f, #0c2927);
-        }
-
-        .warning-card {
-          border-color: #8c4554;
-          background: linear-gradient(145deg, #4b1e2a, #2b1725);
-        }
-
-        .stat-heading {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          color: #b4c8dc;
-          font-size: 9px;
-          font-weight: 800;
-          letter-spacing: .8px;
-        }
-
-        .stat-symbol {
-          font-size: 16px;
-        }
-
-        .stat-card strong {
-          color: #fff;
-          font-size: 27px;
-          font-weight: 850;
-        }
-
-        .stat-card small {
-          color: #a5b9ce;
-          font-size: 10px;
-        }
-
-        .event-card {
-          padding: 15px;
-          border: 1px solid #263e57;
-          border-radius: 13px;
-          background: #09182a;
-        }
-
-        .event-heading, .event-title, .event-footer {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 10px;
-        }
-
-        .event-title {
-          justify-content: flex-start;
-          min-width: 0;
-        }
-
-        .event-title strong {
-          overflow-wrap: anywhere;
-          color: #eaf4ff;
-          font-size: 12px;
-        }
-
-        .event-description {
-          margin: 12px 0;
-          color: #91a8c2;
-          font-size: 11px;
-          line-height: 1.7;
-          overflow-wrap: anywhere;
-        }
-
-        .event-footer {
-          padding-top: 10px;
-          border-top: 1px solid #243951;
-          color: #718ba5;
-          font-size: 9px;
-        }
-
-        .empty {
-          padding: 35px 15px;
-          text-align: center;
-          border: 1px dashed #29445d;
-          border-radius: 13px;
-          background: #09182a;
-        }
-
-        .empty-icon {
-          color: #67e8f9;
-          font-size: 13px;
-          font-weight: 900;
-          letter-spacing: 2px;
-        }
-
-        .empty h3 {
-          margin: 12px 0 6px;
-          color: #eaf4ff;
-          font-size: 14px;
-        }
-
-        .empty p {
-          margin: 0;
-          color: #91a8c2;
-          font-size: 11px;
-        }
-
-        .notice {
-          margin-top: 19px;
-          border-color: #66532d;
-          background: #292315;
-        }
-
-        .notice-heading {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-          color: #f8d98c;
-          font-size: 12px;
-        }
-
-        .notice-icon {
-          display: grid;
-          width: 24px;
-          height: 24px;
-          place-items: center;
-          border: 1px solid #8b713b;
-          border-radius: 50%;
-          font-weight: 900;
-        }
-
-        .notice p {
-          margin: 10px 0 0;
-          color: #c6b98f;
-          font-size: 11px;
-          line-height: 1.8;
-        }
-
-        @media (max-width: 560px) {
-          .hero, .panel, .notice {
-            padding: 15px;
-          }
-
-          .overview, .stats-grid {
-            gap: 8px;
-          }
-
-          .overview-card, .stat-card {
-            padding: 12px;
-          }
-
-          .overview-card strong, .stat-card strong {
-            font-size: 22px;
-          }
-
-          .check-card {
-            align-items: flex-start;
-            flex-wrap: wrap;
-            padding: 12px;
-          }
-
-          .check-info {
-            flex-basis: calc(100% - 45px);
-          }
-
-          .check-card .status {
-            margin-left: 42px;
-          }
-
-          .event-heading {
-            align-items: flex-start;
-          }
-        }
-      `}</style>
     </AdminShell>
   );
 }
