@@ -18,8 +18,11 @@ export const dynamic = "force-dynamic";
 
 const APPLICATION = "Dimension Nexus";
 const FORMAT_VERSION = 1;
-const MAX_TOTAL_BACKUP_BYTES = 40 * 1024 * 1024;
-const MAX_REQUEST_BYTES = 42 * 1024 * 1024;
+
+// Vercel request/response safety limits.
+const MAX_TOTAL_BACKUP_BYTES = 2 * 1024 * 1024;
+const MAX_REQUEST_BYTES = 4 * 1024 * 1024;
+const MAX_FILES_PER_BACKUP = 1000;
 
 type JsonRecord = Record<string, unknown>;
 
@@ -28,9 +31,7 @@ function jsonError(message: string, status = 400) {
     { success: false, message },
     {
       status,
-      headers: {
-        "Cache-Control": "private, no-store",
-      },
+      headers: { "Cache-Control": "private, no-store" },
     }
   );
 }
@@ -39,9 +40,7 @@ function jsonSuccess(data: JsonRecord) {
   return NextResponse.json(
     { success: true, ...data },
     {
-      headers: {
-        "Cache-Control": "private, no-store",
-      },
+      headers: { "Cache-Control": "private, no-store" },
     }
   );
 }
@@ -105,15 +104,13 @@ async function exportMediaBackup() {
       mimeType: true,
       fileSize: true,
     },
-    orderBy: {
-      createdAt: "asc",
-    },
+    orderBy: { createdAt: "asc" },
     take: MAX_BACKUP_MEDIA_FILES + 1,
   });
 
-  if (mediaRecords.length > MAX_BACKUP_MEDIA_FILES) {
+  if (mediaRecords.length > MAX_FILES_PER_BACKUP) {
     return jsonError(
-      `একবারে সর্বোচ্চ ${MAX_BACKUP_MEDIA_FILES}টি Image Backup করা যাবে।`,
+      `একটি Media Backup-এ সর্বোচ্চ ${MAX_FILES_PER_BACKUP}টি Image রাখা যাবে।`,
       413
     );
   }
@@ -146,7 +143,7 @@ async function exportMediaBackup() {
 
     if (totalBytes + size > MAX_TOTAL_BACKUP_BYTES) {
       return jsonError(
-        "Media Backup-এর মোট Size 40 MB ছাড়িয়েছে। ছোট ছোট অংশে Backup করতে হবে।",
+        "Media Backup-এর মোট মূল Image Size 2 MB ছাড়িয়েছে। Vercel-এর Request/Response সীমার কারণে ছোট অংশে Backup করতে হবে।",
         413
       );
     }
@@ -160,6 +157,13 @@ async function exportMediaBackup() {
     };
 
     const file = await exportMediaObject(metadata);
+
+    if (totalBytes + file.size > MAX_TOTAL_BACKUP_BYTES) {
+      return jsonError(
+        "Media Backup-এর মোট মূল Image Size 2 MB ছাড়িয়েছে।",
+        413
+      );
+    }
 
     totalBytes += file.size;
     files.push(file);
@@ -178,23 +182,26 @@ async function exportMediaBackup() {
   };
 
   const checksum = getChecksum(backup);
+  const payload = { ...backup, checksum };
+  const json = JSON.stringify(payload);
+  const responseBytes = new TextEncoder().encode(json).byteLength;
 
-  const payload = {
-    ...backup,
-    checksum,
-  };
+  if (responseBytes > MAX_REQUEST_BYTES) {
+    return jsonError(
+      "তৈরি হওয়া Media Backup JSON 4 MB সীমা অতিক্রম করেছে।",
+      413
+    );
+  }
 
   const fileName = `dimension-nexus-media-${exportedAt
     .replace(/[:.]/g, "-")}.json`;
 
-  return new NextResponse(JSON.stringify(payload), {
+  return new NextResponse(json, {
     status: 200,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Content-Disposition": `attachment; filename="${fileName}"`,
-      "Content-Length": String(
-        new TextEncoder().encode(JSON.stringify(payload)).byteLength
-      ),
+      "Content-Length": String(responseBytes),
       "Cache-Control": "private, no-store",
       "X-Backup-Checksum": checksum,
     },
@@ -212,12 +219,15 @@ async function restoreMediaBackup(body: JsonRecord) {
   }
 
   if (
-    body.files.length > MAX_BACKUP_MEDIA_FILES ||
+    body.files.length > MAX_FILES_PER_BACKUP ||
     !Number.isSafeInteger(body.totalBytes) ||
     Number(body.totalBytes) < 0 ||
     Number(body.totalBytes) > MAX_TOTAL_BACKUP_BYTES
   ) {
-    return jsonError("Media Backup-এর সীমা অতিক্রম করেছে।", 413);
+    return jsonError(
+      "Media Backup-এর সীমা অতিক্রম করেছে। সর্বোচ্চ মূল Image Size 2 MB এবং Image সংখ্যা 1000।",
+      413
+    );
   }
 
   const checksum = body.checksum;
@@ -239,12 +249,9 @@ async function restoreMediaBackup(body: JsonRecord) {
     files: body.files,
   };
 
-  const calculatedChecksum = getChecksum(backupWithoutChecksum);
-
-  if (calculatedChecksum !== checksum) {
+  if (getChecksum(backupWithoutChecksum) !== checksum) {
     return jsonError(
-      "Backup Checksum মেলেনি। ফাইলটি পরিবর্তিত বা ক্ষতিগ্রস্ত হতে পারে।",
-      400
+      "Backup Checksum মেলেনি। ফাইলটি পরিবর্তিত বা ক্ষতিগ্রস্ত হতে পারে।"
     );
   }
 
@@ -255,13 +262,11 @@ async function restoreMediaBackup(body: JsonRecord) {
     return jsonError("Backup File Count সঠিক নয়।");
   }
 
-  const files = body.files as unknown[];
-
   const seenKeys = new Set<string>();
   const validatedFiles: BackupMediaObject[] = [];
   let calculatedTotalBytes = 0;
 
-  for (const input of files) {
+  for (const input of body.files) {
     if (!isRecord(input)) {
       return jsonError("Backup-এ Invalid Media Record পাওয়া গেছে।");
     }
@@ -286,23 +291,32 @@ async function restoreMediaBackup(body: JsonRecord) {
       return jsonError("Backup-এর একটি Image Record সঠিক নয়।");
     }
 
+    if (
+      input.fileName.length > 120 ||
+      input.contentType.length > 100
+    ) {
+      return jsonError("Backup-এর Image Metadata সীমা অতিক্রম করেছে।");
+    }
+
     if (seenKeys.has(storageKey)) {
       return jsonError("Backup-এ Duplicate Storage Key পাওয়া গেছে।");
     }
 
     seenKeys.add(storageKey);
-
     calculatedTotalBytes += Number(input.size);
 
     if (calculatedTotalBytes > MAX_TOTAL_BACKUP_BYTES) {
-      return jsonError("Media Backup-এর মোট Size 40 MB ছাড়িয়েছে।", 413);
+      return jsonError(
+        "Media Backup-এর মোট মূল Image Size 2 MB ছাড়িয়েছে।",
+        413
+      );
     }
 
     validatedFiles.push({
       storageKey,
       provider,
       contentType: input.contentType,
-      fileName: input.fileName,
+      fileName: getSafeFileName(input.fileName),
       size: Number(input.size),
       data: input.data,
     });
@@ -321,8 +335,7 @@ async function restoreMediaBackup(body: JsonRecord) {
     });
   }
 
-  // A media file can only be restored when its metadata already
-  // exists in the database. Restore the database backup first.
+  // Database metadata must exist before restoring the original files.
   const databaseMedia = await prisma.mediaAsset.findMany({
     where: {
       storageKey: {
@@ -330,9 +343,7 @@ async function restoreMediaBackup(body: JsonRecord) {
       },
       mediaType: "IMAGE",
     },
-    select: {
-      storageKey: true,
-    },
+    select: { storageKey: true },
   });
 
   const databaseKeys = new Set(
@@ -362,7 +373,6 @@ async function restoreMediaBackup(body: JsonRecord) {
       restored += 1;
     } catch (error) {
       failed += 1;
-
       errors.push(
         `${file.fileName}: ${
           error instanceof Error
@@ -399,21 +409,21 @@ export async function POST(request: NextRequest) {
     (origin && origin !== request.nextUrl.origin) ||
     fetchSite === "cross-site"
   ) {
-    return jsonError(
-      "Cross-origin request is not allowed.",
-      403
-    );
+    return jsonError("Cross-origin request is not allowed.", 403);
   }
 
-  const contentLength = Number(
-    request.headers.get("content-length")
-  );
+  const contentLengthHeader = request.headers.get("content-length");
 
-  if (
-    Number.isFinite(contentLength) &&
-    contentLength > MAX_REQUEST_BYTES
-  ) {
-    return jsonError("Request body is too large.", 413);
+  if (contentLengthHeader) {
+    const contentLength = Number(contentLengthHeader);
+
+    if (
+      !Number.isFinite(contentLength) ||
+      contentLength < 0 ||
+      contentLength > MAX_REQUEST_BYTES
+    ) {
+      return jsonError("Request body 4 MB সীমা অতিক্রম করেছে।", 413);
+    }
   }
 
   let rawBody: string;
@@ -427,7 +437,7 @@ export async function POST(request: NextRequest) {
   const rawBytes = new TextEncoder().encode(rawBody).byteLength;
 
   if (rawBytes > MAX_REQUEST_BYTES) {
-    return jsonError("Request body is too large.", 413);
+    return jsonError("Request body 4 MB সীমা অতিক্রম করেছে।", 413);
   }
 
   let body: unknown;
