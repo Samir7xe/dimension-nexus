@@ -60,6 +60,13 @@ export default function FashionEntryCard() {
       >
         <div className="fashion-entry-glow" aria-hidden="true" />
         <div className="fashion-entry-corner" aria-hidden="true" />
+        <div className="fashion-entry-frame" aria-hidden="true" />
+        <div className="fashion-entry-ornament fashion-ornament-left" aria-hidden="true" />
+        <div className="fashion-entry-ornament fashion-ornament-right" aria-hidden="true" />
+        <span className="fashion-sparkle sparkle-one" aria-hidden="true">✦</span>
+        <span className="fashion-sparkle sparkle-two" aria-hidden="true">✧</span>
+        <span className="fashion-sparkle sparkle-three" aria-hidden="true">✦</span>
+        <span className="fashion-sparkle sparkle-four" aria-hidden="true">✧</span>
 
         <span className="fashion-entry-eyebrow">DIMENSION NEXUS</span>
 
@@ -117,10 +124,34 @@ export default function FashionEntryCard() {
           transition: border-color .25s ease, transform .25s ease, box-shadow .25s ease;
         }
 
+        .fashion-entry-card::before {
+          content: "";
+          position: absolute;
+          inset: 6px;
+          z-index: 0;
+          border: 1px solid rgba(224, 190, 116, .19);
+          border-radius: 13px;
+          pointer-events: none;
+        }
+
+        .fashion-entry-card::after {
+          content: "";
+          position: absolute;
+          left: 22px;
+          right: 22px;
+          bottom: 54px;
+          height: 1px;
+          background: linear-gradient(90deg, transparent, rgba(224, 190, 116, .3), rgba(88, 220, 211, .25), transparent);
+          pointer-events: none;
+        }
+
         .fashion-entry-card:hover {
           border-color: rgba(238, 202, 125, .7);
           transform: translateY(-2px);
-          box-shadow: 0 14px 32px rgba(0, 0, 0, .23);
+          box-shadow:
+            inset 0 0 26px rgba(77, 204, 195, .08),
+            0 14px 32px rgba(0, 0, 0, .23),
+            0 0 18px rgba(224, 190, 116, .08);
         }
 
         .fashion-entry-card:focus-visible {
@@ -143,17 +174,89 @@ export default function FashionEntryCard() {
 
         .fashion-entry-corner {
           position: absolute;
-          z-index: -1;
+          z-index: 0;
           top: -42px;
           right: -42px;
           width: 112px;
           height: 112px;
-          border: 1px solid rgba(224, 190, 116, .2);
+          border: 1px solid rgba(224, 190, 116, .3);
           border-radius: 50%;
           box-shadow:
-            0 0 0 9px rgba(224, 190, 116, .035),
+            0 0 0 9px rgba(224, 190, 116, .045),
             0 0 0 19px rgba(224, 190, 116, .025);
           pointer-events: none;
+        }
+
+        .fashion-entry-frame {
+          position: absolute;
+          z-index: 0;
+          top: 15px;
+          right: 15px;
+          width: 24px;
+          height: 24px;
+          border-top: 1px solid rgba(238, 202, 125, .7);
+          border-right: 1px solid rgba(238, 202, 125, .7);
+          pointer-events: none;
+        }
+
+        .fashion-entry-ornament {
+          position: absolute;
+          z-index: 0;
+          width: 15px;
+          height: 15px;
+          border: 1px solid rgba(224, 190, 116, .48);
+          transform: rotate(45deg);
+          pointer-events: none;
+        }
+
+        .fashion-ornament-left {
+          left: 13px;
+          bottom: 15px;
+          border-right: 0;
+          border-top: 0;
+        }
+
+        .fashion-ornament-right {
+          right: 13px;
+          bottom: 15px;
+          border-left: 0;
+          border-bottom: 0;
+        }
+
+        .fashion-sparkle {
+          position: absolute;
+          z-index: 2;
+          pointer-events: none;
+          line-height: 1;
+          text-shadow: 0 0 9px currentColor;
+        }
+
+        .sparkle-one {
+          top: 57px;
+          left: 13px;
+          color: #EBD18F;
+          font-size: 11px;
+        }
+
+        .sparkle-two {
+          top: 91px;
+          right: 13px;
+          color: #75E7DC;
+          font-size: 15px;
+        }
+
+        .sparkle-three {
+          right: 37px;
+          top: 34px;
+          color: #EBD18F;
+          font-size: 9px;
+        }
+
+        .sparkle-four {
+          left: 46%;
+          bottom: 59px;
+          color: #75E7DC;
+          font-size: 10px;
         }
 
         .fashion-entry-eyebrow {
@@ -195,7 +298,6 @@ export default function FashionEntryCard() {
           margin-top: 1px;
         }
 
-        /* Artwork: left-side area-এর মাঝখানে, সামান্য উপরে */
         .fashion-art {
           position: relative;
           display: flex;
@@ -245,20 +347,24 @@ export default function FashionEntryCard() {
           width: 172px;
           min-height: 36px;
           transform: translateX(-50%);
-          border: 1px solid rgba(224, 194, 125, .58);
+          border: 1px solid rgba(224, 194, 125, .7);
           border-radius: 9px;
-          background: linear-gradient(105deg, rgba(67, 213, 204, .2), rgba(197, 157, 82, .16));
+          background:
+            linear-gradient(105deg, rgba(67, 213, 204, .23), rgba(197, 157, 82, .22));
           color: #F1E5C6;
           font-size: 14px;
           font-weight: 900;
           letter-spacing: .025em;
-          box-shadow: 0 3px 13px rgba(0, 0, 0, .12);
-          transition: background .2s ease, border-color .2s ease;
+          box-shadow:
+            0 3px 13px rgba(0, 0, 0, .16),
+            inset 0 0 10px rgba(255, 224, 157, .06);
+          transition: background .2s ease, border-color .2s ease, box-shadow .2s ease;
         }
 
         .fashion-entry-card:hover .fashion-entry-button {
-          background: linear-gradient(105deg, rgba(67, 213, 204, .3), rgba(197, 157, 82, .25));
-          border-color: rgba(238, 211, 151, .85);
+          background: linear-gradient(105deg, rgba(67, 213, 204, .34), rgba(197, 157, 82, .3));
+          border-color: rgba(238, 211, 151, .9);
+          box-shadow: 0 0 15px rgba(224, 190, 116, .13);
         }
 
         @media (max-width: 600px) {
