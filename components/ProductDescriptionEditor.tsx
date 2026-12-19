@@ -68,7 +68,7 @@ function readDocument(value: string): DescriptionDocument {
 
 function tokenizeCode(code: string, tab: EditorTab): HighlightToken[] {
   const pattern =
-    /(<!--[\\s\\S]*?-->|\\/\\*[\\s\\S]*?\\*\\/|\\/\\/[^\\n]*|\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|`(?:\\\\.|[^`\\\\])*`|<\\/?[A-Za-z][^>]*>|#[0-9a-fA-F]{3,8}\\b|\\b(?:const|let|var|function|return|if|else|for|while|new|class|extends|import|export|from|async|await|try|catch|throw|true|false|null|undefined|this|typeof|instanceof|document|window)\\b|\\b\\d+(?:\\.\\d+)?\\b)/g;
+    /(<!--[\\s\\S]*?-->|\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|<\/?[A-Za-z][^>]*>|#[0-9a-fA-F]{3,8}\b|\b(?:const|let|var|function|return|if|else|for|while|new|class|extends|import|export|from|async|await|try|catch|throw|true|false|null|undefined|this|typeof|instanceof|document|window)\b|\b\d+(?:\.\d+)?\b)/g;
 
   const tokens: HighlightToken[] = [];
   let lastIndex = 0;
