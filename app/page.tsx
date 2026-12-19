@@ -287,7 +287,7 @@ export default function Home() {
         setProductsLoading(true);
         setProductsError(false);
 
-        const response = await fetch("/api/products", {
+        const response = await fetch("/api/products?facets=false", {
           method: "GET",
           cache: "no-store",
           signal: controller.signal,
