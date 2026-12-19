@@ -246,6 +246,7 @@ export async function exportMediaObject(
   metadata: BackupMediaMetadata
 ): Promise<BackupMediaObject> {
   const provider = metadata.provider;
+
   const storageKey = validateStorageKey(
     metadata.storageKey,
     provider
@@ -385,8 +386,12 @@ export async function restoreMediaObject(
   }
 
   if (provider === "supabase") {
+    // Create a dedicated ArrayBuffer to satisfy BlobPart typing.
+    const blobBuffer = new ArrayBuffer(bytes.byteLength);
+    new Uint8Array(blobBuffer).set(bytes);
+
     await uploadStorageFile(
-      new Blob([bytes], { type: contentType }),
+      new Blob([blobBuffer], { type: contentType }),
       {
         bucket: "product-media",
         storageKey,
