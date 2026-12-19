@@ -1,0 +1,85 @@
+'use client';
+
+import { useEffect, useRef } from 'react';
+
+export default function FashionArtwork() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    let artworkImage: HTMLImageElement | null = null;
+
+    async function loadArtwork() {
+      try {
+        const response = await fetch(
+          '/fashion-artwork.txt/1000174989-base64.txt',
+          { cache: 'force-cache' }
+        );
+
+        if (!response.ok) {
+          throw new Error('Fashion artwork could not be loaded.');
+        }
+
+        const imageData = (await response.text()).trim();
+
+        if (!imageData.startsWith('data:image/')) {
+          throw new Error('Invalid fashion artwork data.');
+        }
+
+        const image = new Image();
+        artworkImage = image;
+
+        image.onload = () => {
+          if (cancelled) return;
+
+          const canvas = canvasRef.current;
+          const context = canvas?.getContext('2d');
+
+          if (!canvas || !context) return;
+
+          canvas.width = image.naturalWidth;
+          canvas.height = image.naturalHeight;
+
+          context.imageSmoothingEnabled = true;
+          context.imageSmoothingQuality = 'high';
+
+          context.clearRect(0, 0, canvas.width, canvas.height);
+          context.drawImage(image, 0, 0);
+        };
+
+        image.onerror = () => {
+          artworkImage = null;
+        };
+
+        image.src = imageData;
+      } catch {
+        // Keep the canvas empty if the artwork cannot be loaded.
+      }
+    }
+
+    void loadArtwork();
+
+    return () => {
+      cancelled = true;
+
+      if (artworkImage) {
+        artworkImage.onload = null;
+        artworkImage.onerror = null;
+      }
+    };
+  }, []);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      role="img"
+      aria-label="Dimension Nexus Fashion artwork"
+      style={{
+        display: 'block',
+        width: '100%',
+        height: '100%',
+        objectFit: 'contain',
+      }}
+    />
+  );
+}
