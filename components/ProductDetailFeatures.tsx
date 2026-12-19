@@ -1,6 +1,7 @@
 
 "use client";
 
+import { useState } from "react";
 import ProductEngagement from "@/components/ProductEngagement";
 import ProductUpdates from "@/components/ProductUpdates";
 import RecentlyViewed, {
@@ -14,46 +15,94 @@ type ProductDetailFeaturesProps = {
   currentProduct: Omit<RecentProduct, "viewedAt">;
 };
 
+type FeatureTab = "updates" | "community" | "recent";
+
 export default function ProductDetailFeatures({
   slug,
   productName,
   productType,
   currentProduct,
 }: ProductDetailFeaturesProps) {
+  const [activeTab, setActiveTab] = useState<FeatureTab>("updates");
+
   return (
     <section
       className="product-detail-features-compact"
-      aria-label="Product community and additional features"
+      aria-label="Product features"
     >
-      <div className="compact-features-heading">
-        <span className="compact-feature-icon" aria-hidden="true">
-          ✦
-        </span>
-        <span>PRODUCT COMMUNITY</span>
-      </div>
+      <nav className="compact-feature-nav" aria-label="Product features">
+        <button
+          type="button"
+          className={activeTab === "updates" ? "active" : ""}
+          onClick={() => setActiveTab("updates")}
+          aria-label="Product updates and follow"
+          aria-pressed={activeTab === "updates"}
+          title="Updates"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 7v5h-5M4 17v-5h5" />
+            <path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3" />
+          </svg>
+        </button>
 
-      <div className="compact-features-content">
-        <ProductUpdates
-          slug={slug}
-          productType={productType}
-        />
+        <button
+          type="button"
+          className={activeTab === "community" ? "active" : ""}
+          onClick={() => setActiveTab("community")}
+          aria-label="Reviews, rating and community"
+          aria-pressed={activeTab === "community"}
+          title="Reviews and community"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z" />
+          </svg>
+        </button>
 
-        <ProductEngagement
-          slug={slug}
-          productName={productName}
-        />
+        <button
+          type="button"
+          className={activeTab === "recent" ? "active" : ""}
+          onClick={() => setActiveTab("recent")}
+          aria-label="Recently viewed products"
+          aria-pressed={activeTab === "recent"}
+          title="Recently viewed"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7v5l3.5 2" />
+          </svg>
+        </button>
+      </nav>
 
-        <RecentlyViewed
-          currentProduct={currentProduct}
-          title="Recently Viewed Products"
-          limit={6}
-        />
+      <div className="compact-features-content" key={activeTab}>
+        {activeTab === "updates" && (
+          <ProductUpdates
+            slug={slug}
+            productType={productType}
+          />
+        )}
+
+        {activeTab === "community" && (
+          <ProductEngagement
+            slug={slug}
+            productName={productName}
+          />
+        )}
+
+        {activeTab === "recent" && (
+          <RecentlyViewed
+            currentProduct={currentProduct}
+            title="Recently Viewed Products"
+            limit={6}
+          />
+        )}
       </div>
 
       <style jsx>{`
         .product-detail-features-compact {
           box-sizing: border-box;
-          width: min(100%, 350px);
+          width: 100%;
+          max-width: 100%;
+          min-width: 0;
           aspect-ratio: 1 / 1;
           height: auto;
           margin: 0 auto;
@@ -61,29 +110,62 @@ export default function ProductDetailFeatures({
           display: flex;
           flex-direction: column;
           border: 1px solid var(--line);
-          border-radius: 15px;
+          border-radius: 14px;
           color: var(--text);
           background: var(--panel);
           box-shadow: 0 8px 28px rgba(0, 0, 0, 0.12);
         }
 
-        .compact-features-heading {
-          min-height: 34px;
-          flex: 0 0 34px;
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          padding: 0 11px;
+        .compact-feature-nav {
+          box-sizing: border-box;
+          flex: 0 0 52px;
+          min-height: 52px;
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
           border-bottom: 1px solid var(--line);
-          color: var(--muted);
-          font-size: 9px;
-          font-weight: 800;
-          letter-spacing: 1.2px;
+          background: var(--panel);
         }
 
-        .compact-feature-icon {
+        .compact-feature-nav button {
+          min-width: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          border: 0;
+          border-right: 1px solid var(--line);
+          color: var(--muted);
+          background: transparent;
+          cursor: pointer;
+          transition: color 0.2s ease, background 0.2s ease;
+        }
+
+        .compact-feature-nav button:last-child {
+          border-right: 0;
+        }
+
+        .compact-feature-nav button svg {
+          width: 21px;
+          height: 21px;
+          fill: none;
+          stroke: currentColor;
+          stroke-width: 1.8;
+          stroke-linecap: round;
+          stroke-linejoin: round;
+        }
+
+        .compact-feature-nav button:hover,
+        .compact-feature-nav button.active {
           color: var(--cyan);
-          font-size: 16px;
+          background: var(--bg-soft);
+        }
+
+        .compact-feature-nav button.active {
+          box-shadow: inset 0 -2px 0 var(--cyan);
+        }
+
+        .compact-feature-nav button:focus-visible {
+          outline: 2px solid var(--cyan);
+          outline-offset: -3px;
         }
 
         .compact-features-content {
@@ -96,7 +178,7 @@ export default function ProductDetailFeatures({
           overscroll-behavior: contain;
           scrollbar-width: thin;
           scrollbar-color: var(--cyan) transparent;
-          padding: 0 9px 9px;
+          padding: 0 10px 10px;
         }
 
         .compact-features-content::-webkit-scrollbar {
@@ -115,7 +197,7 @@ export default function ProductDetailFeatures({
           width: 100%;
           max-width: 100%;
           margin: 0;
-          padding: 9px 0;
+          padding: 10px 0;
           border: 0;
           border-radius: 0;
           box-shadow: none;
@@ -156,6 +238,8 @@ export default function ProductDetailFeatures({
         .compact-features-content :global(.version-item),
         .compact-features-content :global(.review-card),
         .compact-features-content :global(.engagement-form) {
+          box-sizing: border-box;
+          max-width: 100%;
           padding: 9px;
           border-radius: 9px;
         }
@@ -169,6 +253,7 @@ export default function ProductDetailFeatures({
 
         .compact-features-content :global(.updates-button),
         .compact-features-content :global(.engagement-button) {
+          box-sizing: border-box;
           min-height: 34px;
           padding: 6px 9px;
           border-radius: 7px;
@@ -185,6 +270,9 @@ export default function ProductDetailFeatures({
         .compact-features-content :global(.engagement-form input),
         .compact-features-content :global(.engagement-form textarea),
         .compact-features-content :global(.engagement-form select) {
+          box-sizing: border-box;
+          width: 100%;
+          min-width: 0;
           min-height: 33px;
           padding: 7px;
           border-radius: 6px;
@@ -217,6 +305,7 @@ export default function ProductDetailFeatures({
 
         .compact-features-content :global(.engagement-actions > *) {
           min-width: 0;
+          max-width: 100%;
         }
 
         .compact-features-content :global(.review-area),
@@ -279,8 +368,7 @@ export default function ProductDetailFeatures({
         }
 
         .compact-features-content :global(.recent-section) {
-          padding: 9px 0;
-          border-top: 1px solid var(--line);
+          padding: 10px 0;
         }
 
         .compact-features-content :global(.recent-heading) {
@@ -297,9 +385,14 @@ export default function ProductDetailFeatures({
         }
 
         @media (max-width: 380px) {
-          .compact-features-heading {
-            min-height: 30px;
-            flex-basis: 30px;
+          .compact-feature-nav {
+            flex-basis: 46px;
+            min-height: 46px;
+          }
+
+          .compact-feature-nav button svg {
+            width: 19px;
+            height: 19px;
           }
 
           .compact-features-content {
@@ -309,8 +402,8 @@ export default function ProductDetailFeatures({
         }
 
         @media (prefers-reduced-motion: reduce) {
-          .compact-features-content {
-            scroll-behavior: auto;
+          .compact-feature-nav button {
+            transition: none;
           }
         }
       `}</style>
