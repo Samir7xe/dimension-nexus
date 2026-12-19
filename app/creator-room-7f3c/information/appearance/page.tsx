@@ -5,13 +5,16 @@ import { prisma } from "../../../../lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
 import { AdminShell } from "../../admin-shell";
 
+export const dynamic = "force-dynamic";
+
 const PAGE_PATH = "/creator-room-7f3c/information/appearance";
 
 const BRAND = {
-  primary: "#04131b",
-  accent: "#38dff5",
+  navy: "#04131b",
+  cyan: "#38dff5",
   blue: "#168fbd",
   green: "#4ce3a0",
+  gold: "#ffd25c",
 };
 
 async function requireAdmin() {
@@ -30,7 +33,7 @@ function validateUrl(value: string) {
   try {
     const url = new URL(value);
 
-    if (!["https:", "http:"].includes(url.protocol)) {
+    if (url.protocol !== "https:" && url.protocol !== "http:") {
       throw new Error("Invalid URL");
     }
 
@@ -63,8 +66,8 @@ async function saveAppearance(formData: FormData) {
   const settings = [
     { key: "siteName", value: siteName },
     { key: "siteTagline", value: siteTagline },
-    { key: "primaryColor", value: BRAND.primary },
-    { key: "accentColor", value: BRAND.accent },
+    { key: "primaryColor", value: BRAND.navy },
+    { key: "accentColor", value: BRAND.cyan },
     { key: "footerText", value: footerText },
     { key: "siteLogoUrl", value: siteLogoUrl },
     { key: "faviconUrl", value: faviconUrl },
@@ -128,20 +131,25 @@ export default async function AppearancePage({
     <AdminShell
       activeGroup="information"
       title="Appearance & Theme"
-      description="Manage website identity, brand assets and appearance preferences."
+      description="Website identity, brand assets and visual presentation."
     >
       <main className="appearance-page">
         <section className="appearance-hero">
           <div className="hero-glow" />
           <span className="eyebrow">DIMENSION NEXUS / BRAND SYSTEM</span>
-          <h1>Appearance <span>&</span> Theme</h1>
+          <h1>
+            Appearance <span>&</span> Theme
+          </h1>
           <p>
-            Website identity, brand assets এবং visual presentation
-            একটি জায়গা থেকে পরিচালনা করুন।
+            Website-এর পরিচয়, Brand Assets এবং নির্ধারিত Visual System
+            পরিচালনা করুন।
           </p>
 
           <div className="hero-meta">
-            <span><i /> BRAND SYSTEM</span>
+            <span>
+              <i />
+              BRAND SYSTEM
+            </span>
             <span>DARK DEFAULT / LIGHT SUPPORTED</span>
           </div>
         </section>
@@ -151,7 +159,7 @@ export default async function AppearancePage({
             {params.error === "url"
               ? "Logo অথবা Favicon-এর সঠিক HTTP/HTTPS URL দিন।"
               : params.error === "invalid"
-                ? "সব তথ্য সঠিকভাবে পূরণ করুন।"
+                ? "তথ্যগুলো সঠিকভাবে পূরণ করুন।"
                 : "Settings সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।"}
           </div>
         )}
@@ -165,15 +173,16 @@ export default async function AppearancePage({
         <section className="panel">
           <div className="section-heading">
             <div>
-              <span className="eyebrow">BRAND PREVIEW</span>
+              <span className="eyebrow">LIVE PREVIEW</span>
               <h2>Website Identity</h2>
-              <p>আপনার বর্তমান Brand Information-এর Preview।</p>
+              <p>আপনার Website Brand Information-এর Preview।</p>
             </div>
             <span className="status-label">BRAND IDENTITY</span>
           </div>
 
           <div className="brand-preview">
             <div className="preview-aurora" />
+
             <div className="preview-content">
               {siteLogoUrl ? (
                 <img
@@ -193,7 +202,7 @@ export default async function AppearancePage({
 
             <div className="preview-divider" />
 
-            <div className="preview-colors">
+            <div className="preview-colors" aria-label="Brand colors">
               <span className="swatch navy" />
               <span className="swatch cyan" />
               <span className="swatch blue" />
@@ -213,6 +222,7 @@ export default async function AppearancePage({
               <div>
                 <span className="eyebrow">WEBSITE IDENTITY</span>
                 <h2>Basic Information</h2>
+                <p>Website-এর নাম এবং Tagline নির্ধারণ করুন।</p>
               </div>
               <span className="section-number">01</span>
             </div>
@@ -246,49 +256,52 @@ export default async function AppearancePage({
               <div>
                 <span className="eyebrow">BRAND ASSETS</span>
                 <h2>Logo & Favicon</h2>
+                <p>Brand Asset-এর URL সংরক্ষণ ও Preview করুন।</p>
               </div>
               <span className="section-number">02</span>
             </div>
 
-            <p className="hint">
+            <div className="asset-information">
               Existing coded SVG Brand Logo অপরিবর্তিত থাকবে।
-              এখানে দেওয়া Logo URL শুধুমাত্র এই Settings-এর Brand Preview
-              এবং সংরক্ষিত Asset Information-এর জন্য।
-            </p>
+              এই Settings-এ দেওয়া Logo URL শুধুমাত্র Brand Preview এবং
+              Asset Information হিসেবে সংরক্ষিত হবে।
+            </div>
 
-            <label>
-              Logo Image URL
-              <input
-                name="siteLogoUrl"
-                type="url"
-                defaultValue={siteLogoUrl}
-                placeholder="https://example.com/logo.png"
-              />
-            </label>
+            <div className="asset-fields">
+              <label>
+                Logo Image URL
+                <input
+                  name="siteLogoUrl"
+                  type="url"
+                  defaultValue={siteLogoUrl}
+                  placeholder="https://example.com/logo.png"
+                />
+              </label>
 
-            {siteLogoUrl && (
-              <div className="asset-preview">
-                <img src={siteLogoUrl} alt="Current logo preview" />
-                <span>Current Logo Preview</span>
-              </div>
-            )}
+              {siteLogoUrl && (
+                <div className="asset-preview">
+                  <img src={siteLogoUrl} alt="Current logo preview" />
+                  <span>Current Logo Preview</span>
+                </div>
+              )}
 
-            <label>
-              Favicon URL
-              <input
-                name="faviconUrl"
-                type="url"
-                defaultValue={faviconUrl}
-                placeholder="https://example.com/favicon.ico"
-              />
-            </label>
+              <label>
+                Favicon URL
+                <input
+                  name="faviconUrl"
+                  type="url"
+                  defaultValue={faviconUrl}
+                  placeholder="https://example.com/favicon.ico"
+                />
+              </label>
 
-            {faviconUrl && (
-              <div className="asset-preview favicon-preview">
-                <img src={faviconUrl} alt="Current favicon preview" />
-                <span>Current Favicon Preview</span>
-              </div>
-            )}
+              {faviconUrl && (
+                <div className="asset-preview favicon-preview">
+                  <img src={faviconUrl} alt="Current favicon preview" />
+                  <span>Current Favicon Preview</span>
+                </div>
+              )}
+            </div>
           </section>
 
           <section className="panel">
@@ -306,7 +319,7 @@ export default async function AppearancePage({
                 <span className="palette-color navy" />
                 <div>
                   <strong>Dark Navy</strong>
-                  <small>{BRAND.primary}</small>
+                  <small>{BRAND.navy}</small>
                 </div>
               </div>
 
@@ -314,7 +327,7 @@ export default async function AppearancePage({
                 <span className="palette-color cyan" />
                 <div>
                   <strong>Electric Cyan</strong>
-                  <small>{BRAND.accent}</small>
+                  <small>{BRAND.cyan}</small>
                 </div>
               </div>
 
@@ -348,9 +361,9 @@ export default async function AppearancePage({
               <div>
                 <strong>Dark & Light Theme</strong>
                 <p>
-                  Dark Theme ডিফল্ট থাকবে। Light Theme-ও সমর্থিত।
-                  উভয় Theme-এ Golden Aurora Glow থাকবে, তবে কোনো
-                  Solid Yellow Background ব্যবহার করা হবে না।
+                  Dark Theme ডিফল্ট থাকবে এবং Light Theme সমর্থিত থাকবে।
+                  উভয় Theme-এ Soft Golden Aurora Glow ব্যবহার হবে।
+                  কোনো Solid Yellow Background ব্যবহার করা হবে না।
                   Theme পরিবর্তনের জন্য Website-এর বিদ্যমান Theme Toggle
                   ব্যবহার করা হবে।
                 </p>
@@ -363,6 +376,7 @@ export default async function AppearancePage({
               <div>
                 <span className="eyebrow">FOOTER CONTENT</span>
                 <h2>Website Footer</h2>
+                <p>Website-এর Footer Text সংরক্ষণ করুন।</p>
               </div>
               <span className="section-number">04</span>
             </div>
@@ -380,7 +394,10 @@ export default async function AppearancePage({
           </section>
 
           <div className="save-area">
-            <button type="submit">Save Appearance Settings</button>
+            <button type="submit">
+              <span aria-hidden="true">✓</span>
+              Save Appearance Settings
+            </button>
             <p>
               Settings Database-এ সংরক্ষিত হবে। Public Website-এ
               প্রয়োগের জন্য সংশ্লিষ্ট Frontend Integration প্রয়োজন।
@@ -391,7 +408,6 @@ export default async function AppearancePage({
 
       <style>{`
         .appearance-page {
-          --ap-bg: var(--bg, #04131b);
           --ap-panel: var(--panel, #0a2631);
           --ap-text: var(--text, #f0fbfa);
           --ap-muted: var(--muted, #9bb4b9);
@@ -418,8 +434,16 @@ export default async function AppearancePage({
 
         .appearance-hero {
           background:
-            radial-gradient(ellipse at 90% 5%, var(--aurora-one), transparent 38%),
-            radial-gradient(ellipse at 5% 100%, var(--aurora-two), transparent 42%),
+            radial-gradient(
+              ellipse at 90% 5%,
+              var(--aurora-one),
+              transparent 38%
+            ),
+            radial-gradient(
+              ellipse at 5% 100%,
+              var(--aurora-two),
+              transparent 42%
+            ),
             var(--ap-panel);
         }
 
@@ -455,7 +479,6 @@ export default async function AppearancePage({
         }
 
         .appearance-hero > p,
-        .hint,
         .section-heading p {
           color: var(--ap-muted);
           font-size: 11px;
@@ -486,8 +509,8 @@ export default async function AppearancePage({
           width: 7px;
           height: 7px;
           border-radius: 50%;
-          background: var(--green);
-          box-shadow: 0 0 10px var(--green);
+          background: var(--green, #4ce3a0);
+          box-shadow: 0 0 10px var(--green, #4ce3a0);
         }
 
         .section-heading {
@@ -589,7 +612,12 @@ export default async function AppearancePage({
           height: 3px;
           margin: 20px 0 15px;
           border-radius: 5px;
-          background: linear-gradient(90deg,#38dff5,#168fbd,#4ce3a0);
+          background: linear-gradient(
+            90deg,
+            #38dff5,
+            #168fbd,
+            #4ce3a0
+          );
         }
 
         .preview-colors {
@@ -623,18 +651,18 @@ export default async function AppearancePage({
           overflow-wrap: anywhere;
         }
 
-        form {
-          display: grid;
-          gap: 0;
-        }
-
         .field-grid {
           display: grid;
           grid-template-columns: repeat(2, minmax(0,1fr));
           gap: 14px;
         }
 
-        label {
+        .asset-fields {
+          display: grid;
+          gap: 15px;
+        }
+
+        .appearance-page label {
           display: grid;
           gap: 8px;
           color: var(--ap-text);
@@ -642,8 +670,8 @@ export default async function AppearancePage({
           font-weight: 650;
         }
 
-        input:not([type="checkbox"]),
-        textarea {
+        .appearance-page input,
+        .appearance-page textarea {
           width: 100%;
           min-width: 0;
           box-sizing: border-box;
@@ -657,26 +685,32 @@ export default async function AppearancePage({
           font-size: 12px;
         }
 
-        input:focus,
-        textarea:focus {
+        .appearance-page input:focus,
+        .appearance-page textarea:focus {
           border-color: var(--ap-cyan);
           box-shadow: 0 0 0 3px rgba(56,223,245,.08);
         }
 
-        textarea {
+        .appearance-page textarea {
           resize: vertical;
           line-height: 1.7;
         }
 
-        .hint {
-          margin: -3px 0 14px;
+        .asset-information {
+          padding: 12px;
+          margin-bottom: 15px;
+          border: 1px solid var(--ap-line);
+          border-radius: 10px;
+          color: var(--ap-muted);
+          background: var(--bg-soft, #071d27);
+          font-size: 10px;
+          line-height: 1.8;
         }
 
         .asset-preview {
           display: flex;
           align-items: center;
           gap: 12px;
-          margin: 10px 0 17px;
           padding: 10px;
           border: 1px solid var(--ap-line);
           border-radius: 10px;
@@ -771,11 +805,20 @@ export default async function AppearancePage({
         }
 
         .save-area button {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 9px;
           width: 100%;
           min-height: 47px;
           border: 0;
           border-radius: 10px;
-          background: linear-gradient(110deg,#38dff5,#168fbd,#4ce3a0);
+          background: linear-gradient(
+            110deg,
+            #38dff5,
+            #168fbd,
+            #4ce3a0
+          );
           color: #04131b;
           font-size: 12px;
           font-weight: 900;
@@ -784,6 +827,11 @@ export default async function AppearancePage({
 
         .save-area button:hover {
           filter: brightness(1.06);
+        }
+
+        .save-area button:focus-visible {
+          outline: 3px solid rgba(56,223,245,.45);
+          outline-offset: 3px;
         }
 
         .save-area p {
@@ -801,13 +849,13 @@ export default async function AppearancePage({
           line-height: 1.6;
         }
 
-        .error {
+        .notice.error {
           color: #ffb3bd;
           background: rgba(150,35,55,.14);
           border: 1px solid rgba(220,90,110,.35);
         }
 
-        .success {
+        .notice.success {
           color: #4ce3a0;
           background: rgba(30,150,105,.12);
           border: 1px solid rgba(76,227,160,.3);
