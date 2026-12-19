@@ -6,6 +6,7 @@ import SiteHeader from "@/components/SiteHeader";
 import ProductDetailFeatures from "@/components/ProductDetailFeatures";
 import FashionProductDetails from "@/components/FashionProductDetails";
 import AnalyticsTracker from "@/components/AnalyticsTracker";
+import CustomProductFrame from "@/components/CustomProductFrame";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -430,13 +431,9 @@ export default async function ProductDetailsPage({
           <SiteHeader variant="back" backHref="/products" />
 
           <main className="custom-product-page">
-            <iframe
-              className="custom-product-frame"
+            <CustomProductFrame
               title={`${product.name} product page`}
               srcDoc={descriptionPreview}
-              sandbox="allow-scripts"
-              referrerPolicy="no-referrer"
-              loading="eager"
             />
           </main>
 
@@ -485,20 +482,6 @@ export default async function ProductDetailsPage({
           background: transparent;
         }
 
-        .custom-product-frame {
-          display: block;
-          width: 100%;
-          min-height: 100vh;
-          min-height: 100dvh;
-          height: 100vh;
-          height: 100dvh;
-          margin: 0;
-          padding: 0;
-          border: 0;
-          border-radius: 0;
-          background: #ffffff;
-        }
-
         .product-features-area {
           box-sizing: border-box;
           width: 100%;
@@ -512,12 +495,6 @@ export default async function ProductDetailsPage({
           max-width: 100%;
           margin: 0 auto;
           aspect-ratio: 1 / 1;
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-          .custom-product-frame {
-            scroll-behavior: auto;
-          }
         }
       `}</style>
     </div>
