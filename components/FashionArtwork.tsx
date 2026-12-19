@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useEffect, useRef } from 'react';
@@ -33,7 +34,9 @@ export default function FashionArtwork() {
           if (cancelled) return;
 
           const canvas = canvasRef.current;
-          const context = canvas?.getContext('2d');
+          const context = canvas?.getContext('2d', {
+            willReadFrequently: true,
+          });
 
           if (!canvas || !context) return;
 
@@ -45,6 +48,32 @@ export default function FashionArtwork() {
 
           context.clearRect(0, 0, canvas.width, canvas.height);
           context.drawImage(image, 0, 0);
+
+          const imagePixels = context.getImageData(
+            0,
+            0,
+            canvas.width,
+            canvas.height
+          );
+
+          const pixels = imagePixels.data;
+
+          for (let i = 0; i < pixels.length; i += 4) {
+            const red = pixels[i];
+            const green = pixels[i + 1];
+            const blue = pixels[i + 2];
+
+            const brightness = Math.max(red, green, blue);
+
+            if (brightness <= 28) {
+              pixels[i + 3] = 0;
+            } else if (brightness < 64) {
+              const opacity = (brightness - 28) / (64 - 28);
+              pixels[i + 3] = Math.round(pixels[i + 3] * opacity);
+            }
+          }
+
+          context.putImageData(imagePixels, 0, 0);
         };
 
         image.onerror = () => {
@@ -79,6 +108,7 @@ export default function FashionArtwork() {
         width: '100%',
         height: '100%',
         objectFit: 'contain',
+        background: 'transparent',
       }}
     />
   );
