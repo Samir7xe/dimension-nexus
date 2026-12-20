@@ -22,8 +22,17 @@ async function login(form: FormData) {
 
   try {
     requiresOtp = await requestAdminOtp(email, password);
-  } catch {
-    redirect("/creator-room-7f3c?error=credentials");
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "";
+
+    console.error("[admin-login] Login request failed:", error);
+
+    if (message === "Email or password is incorrect.") {
+      redirect("/creator-room-7f3c?error=credentials");
+    }
+
+    redirect("/creator-room-7f3c?error=unavailable");
   }
 
   if (!requiresOtp) {
@@ -40,7 +49,8 @@ async function verifyOtp(form: FormData) {
 
   try {
     await verifyAdminOtp(code);
-  } catch {
+  } catch (error) {
+    console.error("[admin-login] OTP verification failed:", error);
     redirect("/creator-room-7f3c?step=verify&error=otp");
   }
 
@@ -52,7 +62,8 @@ async function resendOtp() {
 
   try {
     await resendAdminOtp();
-  } catch {
+  } catch (error) {
+    console.error("[admin-login] OTP resend failed:", error);
     redirect("/creator-room-7f3c?step=verify&error=resend");
   }
 
@@ -170,6 +181,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 15,
     outline: "none",
     boxSizing: "border-box",
+    transition: "border-color .2s ease, box-shadow .2s ease",
   },
   error: {
     color: "#ff9ca9",
@@ -189,6 +201,7 @@ const styles: Record<string, React.CSSProperties> = {
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
+    gap: 10,
     border: 0,
     borderRadius: 14,
     marginTop: 22,
@@ -202,6 +215,10 @@ const styles: Record<string, React.CSSProperties> = {
   secondaryButton: {
     width: "100%",
     minHeight: 48,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 9,
     border: "1px solid #31516a",
     borderRadius: 13,
     marginTop: 12,
@@ -227,7 +244,7 @@ function VerificationLock() {
     <div
       className="verification-lock"
       role="img"
-      aria-label="Secure verification in progress"
+      aria-label="Email verification"
     >
       <svg
         width="58"
@@ -253,7 +270,6 @@ function VerificationLock() {
           stroke="#70e8dc"
           strokeWidth="4"
           strokeLinecap="round"
-          transform="rotate(0 32 28)"
         />
         <circle cx="32" cy="39" r="4" fill="#70e8dc" />
         <path
@@ -263,7 +279,7 @@ function VerificationLock() {
           strokeLinecap="round"
         />
       </svg>
-      <span>SECURE VERIFICATION</span>
+      <span>EMAIL VERIFICATION</span>
     </div>
   );
 }
@@ -361,10 +377,7 @@ export default async function AdminPage({
             >
               <VerificationLock />
 
-              <label
-                style={styles.label}
-                htmlFor="admin-otp"
-              >
+              <label style={styles.label} htmlFor="admin-otp">
                 VERIFICATION CODE
               </label>
 
@@ -442,10 +455,7 @@ export default async function AdminPage({
               pendingLabel="Signing in..."
               buttonStyle={styles.button}
             >
-              <label
-                style={styles.label}
-                htmlFor="admin-email"
-              >
+              <label style={styles.label} htmlFor="admin-email">
                 EMAIL ADDRESS
               </label>
 
@@ -459,10 +469,7 @@ export default async function AdminPage({
                 style={styles.input}
               />
 
-              <label
-                style={styles.label}
-                htmlFor="admin-password"
-              >
+              <label style={styles.label} htmlFor="admin-password">
                 PASSWORD
               </label>
 
@@ -478,17 +485,16 @@ export default async function AdminPage({
 
               {params.error === "credentials" && (
                 <p role="alert" style={styles.error}>
-                  Email অথবা Password সঠিক নয়,
-                  অথবা OTP পাঠানো যায়নি।
-                  আবার চেষ্টা করুন।
+                  Email/Password সঠিক নয়..! আবার চেষ্টা করুন।
+                </p>
+              )}
+
+              {params.error === "unavailable" && (
+                <p role="alert" style={styles.error}>
+                  লগইন যাচাই করা যাচ্ছে না। কিছুক্ষণ পরে আবার চেষ্টা করুন।
                 </p>
               )}
             </AdminActionForm>
-
-            <p style={styles.subtitle}>
-              Trusted Browser-এ OTP ছাড়াই প্রবেশ করা যাবে।
-              নতুন Browser হলে Email Verification লাগবে।
-            </p>
           </>
         )}
 
@@ -531,6 +537,7 @@ export default async function AdminPage({
 
         button:disabled {
           transform: none;
+          filter: saturate(.85);
         }
 
         .verification-lock {
