@@ -70,11 +70,15 @@ export async function enforceRateLimit(options: {
   const now = Math.floor(Date.now() / 1000);
 
   return prisma.$transaction(async (tx) => {
-    // Serialize updates to the same rate-limit record.
+    // Acquire the transaction lock without returning PostgreSQL's void value.
     await tx.$queryRaw`
-      SELECT pg_advisory_xact_lock(
-        hashtextextended(${key}, 0)
+      WITH lock_result AS MATERIALIZED (
+        SELECT pg_advisory_xact_lock(
+          hashtextextended(${key}, 0)
+        )
       )
+      SELECT 1 AS locked
+      FROM lock_result
     `;
 
     const existing = await tx.siteSetting.findUnique({
