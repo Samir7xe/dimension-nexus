@@ -1,7 +1,9 @@
 
 import { redirect } from "next/navigation";
 import BrandLogo from "@/components/BrandLogo";
-import AdminActionForm from "@/components/admin/AdminLoginForm";
+import AdminActionForm, {
+  type AdminActionState,
+} from "@/components/admin/AdminLoginForm";
 import {
   getAdminSession,
   requestAdminOtp,
@@ -9,7 +11,10 @@ import {
   resendAdminOtp,
 } from "@/lib/admin-auth";
 
-async function login(form: FormData) {
+async function login(
+  _previousState: AdminActionState,
+  form: FormData
+): Promise<AdminActionState> {
   "use server";
 
   const email = String(form.get("email") || "")
@@ -18,56 +23,77 @@ async function login(form: FormData) {
 
   const password = String(form.get("password") || "");
 
-  let requiresOtp: boolean;
-
   try {
-    requiresOtp = await requestAdminOtp(email, password);
+    const requiresOtp = await requestAdminOtp(email, password);
+
+    return {
+      status: "success",
+      destination: requiresOtp
+        ? "/creator-room-7f3c?step=verify&sent=1"
+        : "/creator-room-7f3c/dashboard",
+    };
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "";
 
     console.error("[admin-login] Login request failed:", error);
 
-    if (message === "Email or password is incorrect.") {
-      redirect("/creator-room-7f3c?error=credentials");
-    }
-
-    redirect("/creator-room-7f3c?error=unavailable");
+    return {
+      status: "error",
+      errorCode:
+        message === "Email or password is incorrect."
+          ? "credentials"
+          : "unavailable",
+    };
   }
-
-  if (!requiresOtp) {
-    redirect("/creator-room-7f3c/dashboard");
-  }
-
-  redirect("/creator-room-7f3c?step=verify&sent=1");
 }
 
-async function verifyOtp(form: FormData) {
+async function verifyOtp(
+  _previousState: AdminActionState,
+  form: FormData
+): Promise<AdminActionState> {
   "use server";
 
   const code = String(form.get("code") || "").trim();
 
   try {
     await verifyAdminOtp(code);
+
+    return {
+      status: "success",
+      destination: "/creator-room-7f3c/dashboard",
+    };
   } catch (error) {
     console.error("[admin-login] OTP verification failed:", error);
-    redirect("/creator-room-7f3c?step=verify&error=otp");
-  }
 
-  redirect("/creator-room-7f3c/dashboard");
+    return {
+      status: "error",
+      errorCode: "otp",
+    };
+  }
 }
 
-async function resendOtp() {
+async function resendOtp(
+  _previousState: AdminActionState,
+  _form: FormData
+): Promise<AdminActionState> {
   "use server";
 
   try {
     await resendAdminOtp();
+
+    return {
+      status: "success",
+      destination: "/creator-room-7f3c?step=verify&sent=1",
+    };
   } catch (error) {
     console.error("[admin-login] OTP resend failed:", error);
-    redirect("/creator-room-7f3c?step=verify&error=resend");
-  }
 
-  redirect("/creator-room-7f3c?step=verify&sent=1");
+    return {
+      status: "error",
+      errorCode: "resend",
+    };
+  }
 }
 
 const styles: Record<string, React.CSSProperties> = {
