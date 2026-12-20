@@ -265,51 +265,6 @@ const styles: Record<string, React.CSSProperties> = {
   },
 };
 
-function VerificationLock() {
-  return (
-    <div
-      className="verification-lock"
-      role="img"
-      aria-label="Email verification"
-    >
-      <svg
-        width="58"
-        height="58"
-        viewBox="0 0 64 64"
-        fill="none"
-        aria-hidden="true"
-      >
-        <rect
-          x="12"
-          y="27"
-          width="40"
-          height="30"
-          rx="8"
-          fill="#70e8dc"
-          fillOpacity=".13"
-          stroke="#70e8dc"
-          strokeWidth="2"
-        />
-        <path
-          className="admin-lock-shackle"
-          d="M21 28V20C21 13.925 25.925 9 32 9C38.075 9 43 13.925 43 20V28"
-          stroke="#70e8dc"
-          strokeWidth="4"
-          strokeLinecap="round"
-        />
-        <circle cx="32" cy="39" r="4" fill="#70e8dc" />
-        <path
-          d="M32 43V48"
-          stroke="#70e8dc"
-          strokeWidth="3"
-          strokeLinecap="round"
-        />
-      </svg>
-      <span>EMAIL VERIFICATION</span>
-    </div>
-  );
-}
-
 export default async function AdminPage({
   searchParams,
 }: {
@@ -401,8 +356,6 @@ export default async function AdminPage({
               pendingLabel="Verifying..."
               buttonStyle={styles.button}
             >
-              <VerificationLock />
-
               <label style={styles.label} htmlFor="admin-otp">
                 VERIFICATION CODE
               </label>
@@ -564,30 +517,6 @@ export default async function AdminPage({
         button:disabled {
           transform: none;
           filter: saturate(.85);
-        }
-
-        .verification-lock {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          flex-direction: column;
-          gap: 8px;
-          width: 100%;
-          padding: 12px 0 18px;
-          color: #80cfcf;
-          font-size: 9px;
-          font-weight: 700;
-          letter-spacing: 2px;
-        }
-
-        .admin-lock-shackle {
-          transform-box: view-box;
-          transform-origin: 32px 28px;
-          transition: transform .65s cubic-bezier(.2,.8,.2,1);
-        }
-
-        form:has(button:disabled) .admin-lock-shackle {
-          transform: rotate(-38deg) translateY(-3px);
         }
 
         @media (prefers-reduced-motion: reduce) {
