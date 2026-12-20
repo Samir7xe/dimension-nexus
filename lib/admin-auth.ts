@@ -405,8 +405,10 @@ async function issueOtp(email: string): Promise<void> {
   let previousLastSentAt = 0;
 
   await prisma.$transaction(async (tx) => {
+    // Acquire the transaction-level lock without returning PostgreSQL's void value.
     await tx.$queryRaw`
-      SELECT pg_advisory_xact_lock(hashtextextended(${reservationKey}, 0))
+      SELECT 1 AS locked
+      FROM pg_advisory_xact_lock(hashtextextended(${reservationKey}, 0))
     `;
 
     const existing = await tx.siteSetting.findUnique({
@@ -478,8 +480,10 @@ async function issueOtp(email: string): Promise<void> {
   }
 
   await prisma.$transaction(async (tx) => {
+    // Acquire the same transaction-level lock without selecting the void result.
     await tx.$queryRaw`
-      SELECT pg_advisory_xact_lock(hashtextextended(${reservationKey}, 0))
+      SELECT 1 AS locked
+      FROM pg_advisory_xact_lock(hashtextextended(${reservationKey}, 0))
     `;
 
     const current = await tx.siteSetting.findUnique({
