@@ -9,6 +9,7 @@ import {
   randomInt,
   timingSafeEqual,
 } from "node:crypto";
+import { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { enforceRateLimit, getRequestIdentifier } from "@/lib/rate-limit";
 
@@ -390,6 +391,31 @@ async function sendOtpEmail(email: string, code: string): Promise<void> {
   }
 }
 
+async function withSerializableTransaction<T>(
+  work: (tx: Prisma.TransactionClient) => Promise<T>
+): Promise<T> {
+  const maxAttempts = 3;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      return await prisma.$transaction(work, {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      });
+    } catch (error) {
+      const code =
+        typeof error === "object" && error !== null && "code" in error
+          ? (error as { code?: string }).code
+          : undefined;
+
+      if (code !== "P2034" || attempt === maxAttempts) {
+        throw error;
+      }
+    }
+  }
+
+  throw new Error("Could not complete the admin OTP transaction.");
+}
+
 async function issueOtp(email: string): Promise<void> {
   const normalizedEmail = email.trim().toLowerCase();
 
@@ -404,18 +430,7 @@ async function issueOtp(email: string): Promise<void> {
   const pendingUntil = now + 120;
   let previousLastSentAt = 0;
 
-  await prisma.$transaction(async (tx) => {
-    // The CTE keeps PostgreSQL's void result out of Prisma's returned columns.
-    await tx.$queryRaw`
-      WITH lock_result AS MATERIALIZED (
-        SELECT pg_advisory_xact_lock(
-          hashtextextended(${reservationKey}, 0)
-        )
-      )
-      SELECT 1 AS locked
-      FROM lock_result
-    `;
-
+  await withSerializableTransaction(async (tx) => {
     const existing = await tx.siteSetting.findUnique({
       where: { key: reservationKey },
       select: { value: true },
@@ -484,18 +499,7 @@ async function issueOtp(email: string): Promise<void> {
     throw error;
   }
 
-  await prisma.$transaction(async (tx) => {
-    // Reuse the same transaction-level lock for the OTP challenge update.
-    await tx.$queryRaw`
-      WITH lock_result AS MATERIALIZED (
-        SELECT pg_advisory_xact_lock(
-          hashtextextended(${reservationKey}, 0)
-        )
-      )
-      SELECT 1 AS locked
-      FROM lock_result
-    `;
-
+  await withSerializableTransaction(async (tx) => {
     const current = await tx.siteSetting.findUnique({
       where: { key: reservationKey },
       select: { value: true },
