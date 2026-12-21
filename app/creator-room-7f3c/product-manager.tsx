@@ -2236,7 +2236,10 @@ export default function ProductManager({
           {form.logoMediaId && (
             <div className="pm-selected-logo">
               <strong>Selected Main Image</strong>
-              <span>{mediaName(form.logoMediaId)}</span>
+              <span>
+  {media.find((item) => item.id === form.logoMediaId)?.name ||
+    "Selected image"}
+</span>
               <button
                 type="button"
                 onClick={() => updateField("logoMediaId", "")}
@@ -2405,7 +2408,7 @@ export default function ProductManager({
 
               {editingId && form.type === "ANDROID_APK" && (
                 <div className="pm-apk-manager">
-                  <AdminApkManager productId={editingId} />
+                  <AdminApkManager />
                 </div>
               )}
 
