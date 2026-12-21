@@ -454,6 +454,8 @@ export async function GET(request: NextRequest) {
           description: true,
           shortDescription: true,
           type: true,
+          customType: true,
+          packageName: true,
           isFeatured: true,
           isVerified: true,
           displayOrder: true,
