@@ -24,13 +24,20 @@ type FashionProduct = {
   displayOrder: number;
 };
 
-type FashionCollection = {
+type FashionSection = {
   id: string;
   name: string;
   slug: string;
   description: string | null;
   displayOrder: number;
   products: FashionProduct[];
+};
+
+type FashionApiResponse = {
+  success: boolean;
+  collections?: FashionSection[];
+  categories?: FashionSection[];
+  products?: FashionProduct[];
 };
 
 const FASHION_TRANSLATIONS: Record<SiteLanguage, Record<string, string>> = {
@@ -195,12 +202,11 @@ function FashionCarousel({
   collection,
   t,
 }: {
-  collection: FashionCollection;
+  collection: FashionSection;
   t: Record<string, string>;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
-
   const products = collection.products;
 
   const updateActiveIndex = useCallback(() => {
@@ -213,9 +219,7 @@ function FashionCarousel({
 
     if (!cards.length) return;
 
-    const trackCenter =
-      track.scrollLeft + track.clientWidth / 2;
-
+    const trackCenter = track.scrollLeft + track.clientWidth / 2;
     let closestIndex = 0;
     let closestDistance = Infinity;
 
@@ -254,14 +258,15 @@ function FashionCarousel({
   if (!products.length) return null;
 
   return (
-    <section className="fashion-collection">
+    <section
+      className="fashion-collection"
+      id={`fashion-category-${collection.slug}`}
+    >
       <div className="fashion-collection-heading">
         <h2>{collection.name}</h2>
 
         <Link
-          href={`/fashion/collections/${encodeURIComponent(
-            collection.slug
-          )}`}
+          href={`/fashion/collections/${encodeURIComponent(collection.slug)}`}
           className="fashion-category-arrow"
           aria-label={`${t.viewAll} ${collection.name}`}
         >
@@ -371,9 +376,7 @@ function FashionCarousel({
             <button
               type="button"
               key={product.id}
-              className={
-                activeIndex === index ? "active" : ""
-              }
+              className={activeIndex === index ? "active" : ""}
               onClick={() => scrollToProduct(index)}
               aria-label={`${t.showProduct} ${index + 1}`}
             />
@@ -388,10 +391,7 @@ export default function FashionPage() {
   const { language } = useLanguage();
   const t = FASHION_TRANSLATIONS[language];
 
-  const [collections, setCollections] = useState<
-    FashionCollection[]
-  >([]);
-
+  const [collections, setCollections] = useState<FashionSection[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
@@ -408,18 +408,28 @@ export default function FashionPage() {
         throw new Error("Fashion collections could not be loaded.");
       }
 
-      const data = await response.json();
+      const data: FashionApiResponse = await response.json();
 
-      if (!data.success || !Array.isArray(data.collections)) {
+      if (!data.success) {
         throw new Error("Invalid collections response.");
       }
 
+      // Category sections are preferred when returned by the API.
+      // Existing collection data remains the fallback for compatibility.
+      const sections = Array.isArray(data.categories)
+        ? data.categories
+        : Array.isArray(data.collections)
+          ? data.collections
+          : [];
+
       setCollections(
-        data.collections.filter(
-          (collection: FashionCollection) =>
-            Array.isArray(collection.products) &&
-            collection.products.length > 0
-        )
+        sections
+          .filter(
+            (section) =>
+              Array.isArray(section.products) &&
+              section.products.length > 0
+          )
+          .sort((a, b) => a.displayOrder - b.displayOrder)
       );
     } catch {
       setError(true);
@@ -440,10 +450,7 @@ export default function FashionPage() {
 
       <section className="fashion-main">
         <header className="fashion-page-heading">
-          <span className="fashion-eyebrow">
-            {t.discover}
-          </span>
-
+          <span className="fashion-eyebrow">{t.discover}</span>
           <h1>{t.heading}</h1>
         </header>
 
@@ -526,6 +533,7 @@ export default function FashionPage() {
 
         .fashion-collection {
           margin-top: 38px;
+          scroll-margin-top: 90px;
         }
 
         .fashion-collection-heading {
@@ -535,7 +543,7 @@ export default function FashionPage() {
           gap: 15px;
           margin-bottom: 17px;
           padding-bottom: 13px;
-          border-bottom: 1px solid var(--line);
+          border-bottom: 2px solid var(--line);
         }
 
         .fashion-collection-heading h2 {
