@@ -102,6 +102,7 @@ type DescriptionVersion = {
 type ProductDepartment =
   | "ALL"
   | "FASHION"
+  | "APPLICATION_PRODUCT"
   | "ANDROID_APK"
   | "PLAY_STORE_APP"
   | "WEBSITE"
@@ -115,13 +116,13 @@ type ProductManagerProps = {
 const DEPARTMENT_DEFAULT_TYPES: Record<ProductDepartment, string> = {
   ALL: "DIGITAL_PRODUCT",
   FASHION: "FASHION",
+  APPLICATION_PRODUCT: "DIGITAL_PRODUCT",
   ANDROID_APK: "ANDROID_APK",
   PLAY_STORE_APP: "PLAY_STORE_APP",
   WEBSITE: "WEBSITE",
   OTHER_TOOLS: "ONLINE_TOOL",
   DIGITAL_PRODUCTS: "DIGITAL_PRODUCT",
 };
-
 const PRODUCT_TYPES = [
   ["FASHION", "Fashion"],
   ["ANDROID_APK", "APK Application"],
@@ -351,13 +352,15 @@ function formatVersionDate(value: string) {
 
 function getProductDepartment(type: string): ProductDepartment {
   if (type === "FASHION") return "FASHION";
-  if (type === "ANDROID_APK") return "ANDROID_APK";
-  if (type === "PLAY_STORE_APP") return "PLAY_STORE_APP";
-  if (type === "WEBSITE") return "WEBSITE";
-
+  if (type === "ANDROID_APK") return "APPLICATION_PRODUCT";
+  if (type === "PLAY_STORE_APP") return "APPLICATION_PRODUCT";
+  if (type === "WEBSITE") return "APPLICATION_PRODUCT";
   if (["WEB_APP", "ONLINE_TOOL"].includes(type)) {
-    return "OTHER_TOOLS";
+    return "APPLICATION_PRODUCT";
   }
+
+  return "APPLICATION_PRODUCT";
+}
 
   return "DIGITAL_PRODUCTS";
 }
@@ -405,28 +408,37 @@ export default function ProductManager({
   const isFashionForm = form.type === "FASHION";
 
   const departmentTypeOptions = useMemo(() => {
-    if (department === "OTHER_TOOLS") {
-      return PRODUCT_TYPES.filter(([value]) =>
-        ["WEB_APP", "ONLINE_TOOL"].includes(value)
-      );
-    }
+  if (department === "FASHION") {
+    return PRODUCT_TYPES.filter(([value]) => value === "FASHION");
+  }
 
-    if (department === "DIGITAL_PRODUCTS") {
-      return PRODUCT_TYPES.filter(
-        ([value]) => value === "DIGITAL_PRODUCT"
-      );
-    }
+  if (department === "APPLICATION_PRODUCT") {
+    return PRODUCT_TYPES.filter(([value]) => value !== "FASHION");
+  }
 
-    if (department === "ALL") {
-      return PRODUCT_TYPES;
-    }
-
-    return PRODUCT_TYPES.filter(
-      ([value]) => value === DEPARTMENT_DEFAULT_TYPES[department]
+  if (department === "OTHER_TOOLS") {
+    return PRODUCT_TYPES.filter(([value]) =>
+      ["WEB_APP", "ONLINE_TOOL"].includes(value)
     );
-  }, [department]);
+  }
 
-  const showTypeSelector = department === "ALL";
+  if (department === "DIGITAL_PRODUCTS") {
+    return PRODUCT_TYPES.filter(
+      ([value]) => value === "DIGITAL_PRODUCT"
+    );
+  }
+
+  if (department === "ALL") {
+    return PRODUCT_TYPES;
+  }
+
+  return PRODUCT_TYPES.filter(
+    ([value]) => value === DEPARTMENT_DEFAULT_TYPES[department]
+  );
+}, [department]);
+
+  const showTypeSelector =
+  department === "ALL" || department === "APPLICATION_PRODUCT";
 
   const showCustomType =
     department === "ALL" ||
@@ -2580,15 +2592,22 @@ export default function ProductManager({
             onChange={(event) => setTypeFilter(event.target.value)}
           >
             <option value="all">All Types</option>
-            {PRODUCT_TYPES.filter(([value]) =>
-              department === "ALL"
-                ? true
-                : department === "OTHER_TOOLS"
-                  ? ["WEB_APP", "ONLINE_TOOL"].includes(value)
-                  : department === "DIGITAL_PRODUCTS"
-                    ? value === "DIGITAL_PRODUCT"
-                    : value === department
-            ).map(([value, label]) => (
+            {PRODUCT_TYPES.filter(([value]) => {
+  if (department === "ALL") return true;
+  if (department === "FASHION") return value === "FASHION";
+  if (department === "APPLICATION_PRODUCT") return value !== "FASHION";
+  if (department === "OTHER_TOOLS") {
+    return ["WEB_APP", "ONLINE_TOOL"].includes(value);
+  }
+  if (department === "DIGITAL_PRODUCTS") {
+    return value === "DIGITAL_PRODUCT";
+  }
+  return value === department;
+}).map(([value, label]) => (
+  <option value={value} key={value}>
+    {label}
+  </option>
+))}
               <option value={value} key={value}>
                 {label}
               </option>
