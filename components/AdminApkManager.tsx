@@ -6,6 +6,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type FormEvent,
 } from "react";
 
 type Product = {
@@ -154,10 +155,7 @@ function uploadPart(
     setActiveXhr(xhr);
 
     xhr.open("PUT", url);
-    xhr.setRequestHeader(
-      "Content-Type",
-      APK_CONTENT_TYPE
-    );
+    xhr.setRequestHeader("Content-Type", APK_CONTENT_TYPE);
 
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) {
@@ -193,7 +191,6 @@ function uploadPart(
 
     xhr.onerror = () => {
       setActiveXhr(null);
-
       reject(
         new Error(
           "R2-এর সঙ্গে সংযোগ করা যায়নি। Network অথবা CORS পরীক্ষা করুন।"
@@ -208,9 +205,7 @@ function uploadPart(
 
     xhr.ontimeout = () => {
       setActiveXhr(null);
-      reject(
-        new Error("Upload connection timed out.")
-      );
+      reject(new Error("Upload connection timed out."));
     };
 
     xhr.timeout = 0;
@@ -224,9 +219,7 @@ export default function AdminApkManager() {
   const [versions, setVersions] = useState<ApkVersion[]>([]);
 
   const [loading, setLoading] = useState(true);
-  const [versionsLoading, setVersionsLoading] =
-    useState(false);
-
+  const [versionsLoading, setVersionsLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
 
@@ -245,21 +238,16 @@ export default function AdminApkManager() {
   const [status, setStatus] = useState("draft");
   const [file, setFile] = useState<File | null>(null);
 
-  const activeUploadRef = useRef<ActiveUpload | null>(
-    null
-  );
+  const activeUploadRef = useRef<ActiveUpload | null>(null);
+  const versionsRequestRef = useRef(0);
 
   const selectedProduct =
-    products.find((item) => item.id === productId) ??
-    null;
+    products.find((item) => item.id === productId) ?? null;
 
   const loadProducts = useCallback(async () => {
-    const response = await fetch(
-      "/api/admin/products",
-      {
-        cache: "no-store",
-      }
-    );
+    const response = await fetch("/api/admin/products", {
+      cache: "no-store",
+    });
 
     const data = await readApiResponse(response);
 
@@ -285,47 +273,46 @@ export default function AdminApkManager() {
 
       return apkProducts[0]?.id || "";
     });
+
+    return apkProducts;
   }, []);
 
-  const loadVersions = useCallback(
-    async (id: string) => {
-      if (!id) {
-        setVersions([]);
-        return;
-      }
+  const loadVersions = useCallback(async (id: string) => {
+    if (!id) {
+      setVersions([]);
+      return;
+    }
 
-      const response = await fetch(
-        `/api/admin/products/${encodeURIComponent(id)}/versions`,
-        {
-          cache: "no-store",
-        }
+    const requestId = ++versionsRequestRef.current;
+
+    const response = await fetch(
+      `/api/admin/products/${encodeURIComponent(id)}/versions`,
+      {
+        cache: "no-store",
+      }
+    );
+
+    const data = await readApiResponse(response);
+
+    if (!response.ok || !data.success) {
+      throw new Error(
+        data.message || "Version History load করা যায়নি।"
       );
+    }
 
-      const data = await readApiResponse(response);
-
-      if (!response.ok || !data.success) {
-        throw new Error(
-          data.message ||
-            "Version History load করা যায়নি।"
-        );
-      }
-
+    if (requestId === versionsRequestRef.current) {
       setVersions(data.versions ?? []);
-    },
-    []
-  );
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
 
     async function initialize() {
       try {
-        const response = await fetch(
-          "/api/admin/products",
-          {
-            cache: "no-store",
-          }
-        );
+        const response = await fetch("/api/admin/products", {
+          cache: "no-store",
+        });
 
         const data = await readApiResponse(response);
 
@@ -360,16 +347,12 @@ export default function AdminApkManager() {
   }, []);
 
   useEffect(() => {
-    if (!selectedProduct) {
-      setPackageName("");
-      return;
-    }
-
-    setPackageName(selectedProduct.packageName || "");
-  }, [selectedProduct]);
+    setPackageName(selectedProduct?.packageName || "");
+  }, [productId, selectedProduct?.packageName]);
 
   useEffect(() => {
     if (!productId) {
+      versionsRequestRef.current++;
       setVersions([]);
       setVersionsLoading(false);
       return;
@@ -382,25 +365,7 @@ export default function AdminApkManager() {
       setError("");
 
       try {
-        const response = await fetch(
-          `/api/admin/products/${encodeURIComponent(productId)}/versions`,
-          {
-            cache: "no-store",
-          }
-        );
-
-        const data = await readApiResponse(response);
-
-        if (!response.ok || !data.success) {
-          throw new Error(
-            data.message ||
-              "Version History load করা যায়নি।"
-          );
-        }
-
-        if (active) {
-          setVersions(data.versions ?? []);
-        }
+        await loadVersions(productId);
       } catch (err) {
         if (active) {
           setError(getErrorMessage(err));
@@ -416,8 +381,9 @@ export default function AdminApkManager() {
 
     return () => {
       active = false;
+      versionsRequestRef.current++;
     };
-  }, [productId]);
+  }, [productId, loadVersions]);
 
   useEffect(() => {
     return () => {
@@ -431,9 +397,10 @@ export default function AdminApkManager() {
   }, []);
 
   async function refresh() {
-    if (!productId) return;
+    if (!productId || versionsLoading) return;
 
     setVersionsLoading(true);
+    setError("");
 
     try {
       await loadVersions(productId);
@@ -444,9 +411,7 @@ export default function AdminApkManager() {
     }
   }
 
-  async function abortRemoteUpload(
-    active: ActiveUpload
-  ) {
+  async function abortRemoteUpload(active: ActiveUpload) {
     if (!active.key || !active.uploadId) return;
 
     try {
@@ -466,9 +431,7 @@ export default function AdminApkManager() {
   function cancelUpload() {
     const active = activeUploadRef.current;
 
-    if (!active || !uploading || active.cancelled) {
-      return;
-    }
+    if (!active || !uploading || active.cancelled) return;
 
     active.cancelled = true;
     setUploadStatus("Upload বাতিল করা হচ্ছে...");
@@ -476,7 +439,7 @@ export default function AdminApkManager() {
   }
 
   async function uploadVersion(
-    event: React.FormEvent<HTMLFormElement>
+    event: FormEvent<HTMLFormElement>
   ) {
     event.preventDefault();
 
@@ -498,9 +461,7 @@ export default function AdminApkManager() {
     }
 
     if (file.size <= 0 || file.size > MAX_APK_SIZE) {
-      setError(
-        "APK File-এর Size ৩০০ MB-এর মধ্যে হতে হবে।"
-      );
+      setError("APK File-এর Size ৩০০ MB-এর মধ্যে হতে হবে।");
       return;
     }
 
@@ -677,9 +638,7 @@ export default function AdminApkManager() {
             setUploadProgress(
               Math.min(
                 99,
-                Math.floor(
-                  (totalLoaded / file.size) * 100
-                )
+                Math.floor((totalLoaded / file.size) * 100)
               )
             );
           },
@@ -694,19 +653,13 @@ export default function AdminApkManager() {
           throw new Error("UPLOAD_CANCELLED");
         }
 
-        uploadedParts.push({
-          partNumber,
-          etag,
-        });
-
+        uploadedParts.push({ partNumber, etag });
         completedBytes += chunk.size;
 
         setUploadProgress(
           Math.min(
             99,
-            Math.floor(
-              (completedBytes / file.size) * 100
-            )
+            Math.floor((completedBytes / file.size) * 100)
           )
         );
       }
@@ -852,9 +805,7 @@ export default function AdminApkManager() {
             "Content-Type": "application/json",
           },
           cache: "no-store",
-          body: JSON.stringify({
-            versionId,
-          }),
+          body: JSON.stringify({ versionId }),
         }
       );
 
@@ -933,10 +884,7 @@ export default function AdminApkManager() {
               disabled={busy}
             >
               {products.map((product) => (
-                <option
-                  key={product.id}
-                  value={product.id}
-                >
+                <option key={product.id} value={product.id}>
                   {product.name}
                 </option>
               ))}
@@ -1041,8 +989,7 @@ export default function AdminApkManager() {
               )}
 
               <label htmlFor="apk-minimum-version">
-                Minimum Supported Version Code
-                (Optional)
+                Minimum Supported Version Code (Optional)
               </label>
 
               <input
@@ -1098,13 +1045,8 @@ export default function AdminApkManager() {
                 }
                 disabled={busy}
               >
-                <option value="draft">
-                  Save as Draft
-                </option>
-
-                <option value="published">
-                  Publish Version
-                </option>
+                <option value="draft">Save as Draft</option>
+                <option value="published">Publish Version</option>
               </select>
 
               {uploading && (
@@ -1169,9 +1111,7 @@ export default function AdminApkManager() {
                   onClick={refresh}
                   disabled={busy || versionsLoading}
                 >
-                  {versionsLoading
-                    ? "Loading..."
-                    : "Refresh"}
+                  {versionsLoading ? "Loading..." : "Refresh"}
                 </button>
               </div>
 
@@ -1230,8 +1170,7 @@ export default function AdminApkManager() {
                       Package: {version.packageName}
                     </p>
 
-                    {version.minSupportedVersionCode !==
-                      null && (
+                    {version.minSupportedVersionCode !== null && (
                       <p>
                         Minimum Supported Version:{" "}
                         {version.minSupportedVersionCode}
