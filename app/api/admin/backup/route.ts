@@ -85,6 +85,7 @@ const TABLE_TO_DELEGATE: Record<string, string> = {
   navigationMenus: "navigationMenu",
   navigationItems: "navigationItem",
   siteSettings: "siteSetting",
+  adminAccounts: "adminAccount",
   activityLogs: "activityLog",
   securityEvents: "securityEvent",
   downloadEvents: "downloadEvent",
@@ -420,6 +421,7 @@ export async function GET() {
     });
   } catch (error) {
     console.error("Database backup export failed:", error);
+
     return jsonError(
       "Database backup could not be generated. Check the server logs.",
       500
@@ -518,10 +520,11 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  // Admin accounts are deliberately excluded from restore.
-  // The current administrator login remains unchanged.
+  // These tables are validated but deliberately not imported.
+  // Admin login credentials and local backup history remain unchanged.
   const excludedTables = new Set([
     "adminAccounts",
+    "backupRecords",
   ]);
 
   let restored = 0;
