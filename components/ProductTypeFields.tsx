@@ -25,8 +25,6 @@ type Props = {
   accessUrl: string;
   onChange: (field: ChangeField, value: string) => void;
   disabled?: boolean;
-
-  // These fields are connected to Product Manager in Roadmap #13.
   downloadMode?: DownloadMode;
   apkUrl?: string;
   playStoreUrl?: string;
@@ -46,35 +44,28 @@ const FIELD_CONFIG: Partial<Record<ProductType, UrlFieldConfig>> = {
     field: "websiteUrl",
     label: "Website URL",
     placeholder: "https://example.com",
-    description:
-      "ব্যবহারকারী Visit Website চাপলে এই ঠিকানায় যাবে।",
+    description: "ব্যবহারকারী Visit Website চাপলে এই ঠিকানায় যাবে।",
     required: true,
   },
-
   WEB_APP: {
     field: "accessUrl",
     label: "Web Application URL",
     placeholder: "https://app.example.com",
-    description:
-      "ব্যবহারকারী Open App চাপলে এই ঠিকানায় যাবে।",
+    description: "ব্যবহারকারী Open App চাপলে এই ঠিকানায় যাবে।",
     required: true,
   },
-
   ONLINE_TOOL: {
     field: "accessUrl",
     label: "Online Tool URL",
     placeholder: "https://tool.example.com",
-    description:
-      "ব্যবহারকারী Online Tool খুললে এই ঠিকানায় যাবে।",
+    description: "ব্যবহারকারী Online Tool খুললে এই ঠিকানায় যাবে।",
     required: true,
   },
-
   DIGITAL_PRODUCT: {
     field: "accessUrl",
     label: "Digital Product Access URL",
     placeholder: "https://example.com/product",
-    description:
-      "Digital Product দেখার বা ব্যবহারের ঠিকানা দিন।",
+    description: "Digital Product দেখার বা ব্যবহারের ঠিকানা দিন।",
     required: true,
   },
 };
@@ -86,8 +77,7 @@ function validateHttpUrl(value: string): boolean {
     const parsed = new URL(value.trim());
 
     return (
-      (parsed.protocol === "https:" ||
-        parsed.protocol === "http:") &&
+      (parsed.protocol === "https:" || parsed.protocol === "http:") &&
       Boolean(parsed.hostname) &&
       !parsed.username &&
       !parsed.password
@@ -127,44 +117,26 @@ export default function ProductTypeFields({
   accessUrl,
   onChange,
   disabled = false,
-  downloadMode,
-  apkUrl,
-  playStoreUrl,
-  comingSoonMessage,
+  downloadMode = "",
+  apkUrl = "",
+  playStoreUrl = "",
+  comingSoonMessage = "",
 }: Props) {
   const config = FIELD_CONFIG[type];
 
-  const hasDownloadConfiguration =
-    downloadMode !== undefined;
-
-  const hasPlayStoreConfiguration =
-    playStoreUrl !== undefined;
-
-  const hasApkConfiguration =
-    apkUrl !== undefined;
-
   const value =
-    config?.field === "websiteUrl"
-      ? websiteUrl
-      : accessUrl;
+    config?.field === "websiteUrl" ? websiteUrl : accessUrl;
 
-  const urlValid =
-    !config || validateHttpUrl(value);
-
+  const urlValid = !config || validateHttpUrl(value);
   const apkMode = downloadMode === "APK";
+  const playStoreMode = downloadMode === "PLAY_STORE";
   const comingSoonMode = downloadMode === "COMING_SOON";
 
-  const apkUrlValid =
-    !apkMode || validateHttpUrl(apkUrl || "");
-
+  const apkUrlValid = !apkMode || validateHttpUrl(apkUrl);
   const playStoreUrlValid =
-    !hasPlayStoreConfiguration ||
-    validatePlayStoreUrl(playStoreUrl || "");
+    !playStoreMode || validatePlayStoreUrl(playStoreUrl);
 
-  if (
-    type === "ANDROID_APK" &&
-    hasDownloadConfiguration
-  ) {
+  if (type === "ANDROID_APK") {
     return (
       <section className="ptf-root">
         <div className="ptf-heading">
@@ -175,14 +147,13 @@ export default function ProductTypeFields({
           <h3>Android APK Configuration</h3>
 
           <p>
-            নিজের APK Version Manager অথবা Affiliate APK
-            Download Link ব্যবহার করুন।
+            নিজের APK Version Manager, Affiliate APK Download Link
+            অথবা Coming Soon ব্যবস্থা নির্বাচন করুন।
           </p>
         </div>
 
         <label className="ptf-label" htmlFor="ptf-apk-mode">
           APK Delivery Mode
-          <span aria-hidden="true">*</span>
         </label>
 
         <select
@@ -191,31 +162,23 @@ export default function ProductTypeFields({
           value={downloadMode}
           disabled={disabled}
           onChange={(event) =>
-            onChange(
-              "downloadMode",
-              event.target.value
-            )
+            onChange("downloadMode", event.target.value)
           }
         >
           <option value="">
             Own APK — Version Manager
           </option>
-
           <option value="APK">
             Affiliate APK Download URL
           </option>
-
           <option value="COMING_SOON">
             Coming Soon
           </option>
         </select>
 
-        {apkMode && hasApkConfiguration && (
+        {apkMode && (
           <>
-            <label
-              className="ptf-label"
-              htmlFor="ptf-apk-url"
-            >
+            <label className="ptf-label" htmlFor="ptf-apk-url">
               Affiliate APK URL
               <span aria-hidden="true">*</span>
             </label>
@@ -228,12 +191,13 @@ export default function ProductTypeFields({
               type="url"
               inputMode="url"
               autoComplete="url"
-              value={apkUrl || ""}
+              value={apkUrl}
               onChange={(event) =>
                 onChange("apkUrl", event.target.value)
               }
               placeholder="https://example.com/app.apk"
               maxLength={2000}
+              required
               disabled={disabled}
               aria-invalid={!apkUrlValid}
             />
@@ -245,9 +209,9 @@ export default function ProductTypeFields({
             )}
 
             <p className="ptf-help">
-              এটি Affiliate বা External APK Download Link।
-              নিজের APK File Upload করতে Own APK Version Manager
-              ব্যবহার করুন।
+              এটি External বা Affiliate APK Download Link।
+              নিজের APK File Upload এবং Version Management করতে
+              Own APK Version Manager ব্যবহার করুন।
             </p>
           </>
         )}
@@ -264,12 +228,9 @@ export default function ProductTypeFields({
             <textarea
               id="ptf-coming-soon"
               className="ptf-input ptf-textarea"
-              value={comingSoonMessage || ""}
+              value={comingSoonMessage}
               onChange={(event) =>
-                onChange(
-                  "comingSoonMessage",
-                  event.target.value
-                )
+                onChange("comingSoonMessage", event.target.value)
               }
               maxLength={500}
               rows={3}
@@ -281,7 +242,7 @@ export default function ProductTypeFields({
 
         {!apkMode && !comingSoonMode && (
           <div className="ptf-info">
-            নিজের APK File, Version, Release Notes ও Publishing
+            নিজের APK File, Version, Release Notes এবং Publishing
             নিয়ন্ত্রণ করতে APK Version Manager ব্যবহার করুন।
           </div>
         )}
@@ -291,10 +252,7 @@ export default function ProductTypeFields({
     );
   }
 
-  if (
-    type === "PLAY_STORE_APP" &&
-    hasPlayStoreConfiguration
-  ) {
+  if (type === "PLAY_STORE_APP") {
     return (
       <section className="ptf-root">
         <div className="ptf-heading">
@@ -326,7 +284,7 @@ export default function ProductTypeFields({
           type="url"
           inputMode="url"
           autoComplete="url"
-          value={playStoreUrl || ""}
+          value={playStoreUrl}
           onChange={(event) =>
             onChange("playStoreUrl", event.target.value)
           }
@@ -344,8 +302,8 @@ export default function ProductTypeFields({
         )}
 
         <p className="ptf-help">
-          Play Store Application-এর জন্য APK File বা
-          Affiliate APK URL ব্যবহার করা যাবে না।
+          Play Store Application-এর জন্য APK File বা Affiliate
+          APK URL ব্যবহার করা যাবে না।
         </p>
 
         <style jsx>{styles}</style>
@@ -353,61 +311,7 @@ export default function ProductTypeFields({
     );
   }
 
-  if (!config) {
-    if (type === "ANDROID_APK") {
-      return (
-        <section className="ptf-root">
-          <div className="ptf-heading">
-            <span className="ptf-eyebrow">
-              PRODUCT TYPE CONFIGURATION
-            </span>
-
-            <h3>Android APK Configuration</h3>
-
-            <p>
-              নিজের APK Version Manager অথবা Affiliate APK
-              Download Configuration ব্যবহার করা হবে।
-            </p>
-          </div>
-
-          <div className="ptf-info">
-            APK Version Manager থেকে নিজের APK File Upload
-            এবং Version Management করা যাবে।
-          </div>
-
-          <style jsx>{styles}</style>
-        </section>
-      );
-    }
-
-    if (type === "PLAY_STORE_APP") {
-      return (
-        <section className="ptf-root">
-          <div className="ptf-heading">
-            <span className="ptf-eyebrow">
-              PRODUCT TYPE CONFIGURATION
-            </span>
-
-            <h3>Google Play Store Configuration</h3>
-
-            <p>
-              Google Play Store Application-এর জন্য
-              Play Store URL প্রয়োজন।
-            </p>
-          </div>
-
-          <div className="ptf-info">
-            Product Manager-এর Play Store URL configuration
-            ব্যবহার করা হচ্ছে।
-          </div>
-
-          <style jsx>{styles}</style>
-        </section>
-      );
-    }
-
-    return null;
-  }
+  if (!config) return null;
 
   const invalid = Boolean(value.trim()) && !urlValid;
 
