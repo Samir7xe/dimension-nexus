@@ -26,7 +26,14 @@ type Props = {
 
 type HighlightToken = {
   text: string;
-  type: "tag" | "string" | "comment" | "keyword" | "number" | "symbol" | "plain";
+  type:
+    | "tag"
+    | "string"
+    | "comment"
+    | "keyword"
+    | "number"
+    | "symbol"
+    | "plain";
 };
 
 const FORMAT = "dimension-nexus-description-v1";
@@ -57,7 +64,7 @@ function readDocument(value: string): DescriptionDocument {
       };
     }
   } catch {
-    // Keep compatibility with existing plain-text descriptions.
+    // Existing plain-text descriptions remain supported.
   }
 
   return {
@@ -190,11 +197,15 @@ function validateCss(css: string, errors: string[]) {
   }
 
   if (parentheses > 0) {
-    errors.push("CSS-এর একটি বা একাধিক opening parenthesis বন্ধ করা হয়নি।");
+    errors.push(
+      "CSS-এর একটি বা একাধিক opening parenthesis বন্ধ করা হয়নি।"
+    );
   }
 
   if (brackets > 0) {
-    errors.push("CSS-এর একটি বা একাধিক opening square bracket বন্ধ করা হয়নি।");
+    errors.push(
+      "CSS-এর একটি বা একাধিক opening square bracket বন্ধ করা হয়নি।"
+    );
   }
 }
 
@@ -306,7 +317,7 @@ export default function ProductDescriptionEditor({
   );
 
   function updateDocument(
-    key: "html" | "css" | "javascript",
+    key: EditorTab,
     nextValue: string
   ) {
     const nextDocument = {
@@ -319,7 +330,9 @@ export default function ProductDescriptionEditor({
     onChange(JSON.stringify(nextDocument));
   }
 
-  function handleCodeKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+  function handleCodeKeyDown(
+    event: KeyboardEvent<HTMLTextAreaElement>
+  ) {
     if (event.key !== "Tab") return;
 
     event.preventDefault();
@@ -327,6 +340,7 @@ export default function ProductDescriptionEditor({
     const textarea = event.currentTarget;
     const start = textarea.selectionStart;
     const end = textarea.selectionEnd;
+
     const nextValue =
       activeCode.slice(0, start) +
       "  " +
@@ -335,7 +349,10 @@ export default function ProductDescriptionEditor({
     updateDocument(tab, nextValue);
 
     requestAnimationFrame(() => {
-      textareaRef.current?.setSelectionRange(start + 2, start + 2);
+      textareaRef.current?.setSelectionRange(
+        start + 2,
+        start + 2
+      );
       textareaRef.current?.focus();
     });
   }
@@ -343,8 +360,11 @@ export default function ProductDescriptionEditor({
   function syncEditorScroll() {
     if (!textareaRef.current || !highlightRef.current) return;
 
-    highlightRef.current.scrollTop = textareaRef.current.scrollTop;
-    highlightRef.current.scrollLeft = textareaRef.current.scrollLeft;
+    highlightRef.current.scrollTop =
+      textareaRef.current.scrollTop;
+
+    highlightRef.current.scrollLeft =
+      textareaRef.current.scrollLeft;
   }
 
   const previewDocument = useMemo(() => {
@@ -452,16 +472,16 @@ ${document.html}
   console.log("Welcome clicked");
 });`;
 
-  function selectTab(nextTab: EditorTab) {
-    setTab(nextTab);
-  }
-
   return (
     <div className="pde-root">
       <div className="pde-heading">
         <div>
-          <span className="pde-eyebrow">DESCRIPTION WORKSPACE</span>
+          <span className="pde-eyebrow">
+            DESCRIPTION WORKSPACE
+          </span>
+
           <h3>Code & Text Editor</h3>
+
           <p>
             সাধারণ লেখা, HTML, CSS এবং JavaScript দিয়ে
             Product Description তৈরি করুন।
@@ -471,13 +491,17 @@ ${document.html}
         <span className="pde-version">EDITOR V2</span>
       </div>
 
-      <div className="pde-tabs" role="tablist" aria-label="Code language">
+      <div
+        className="pde-tabs"
+        role="tablist"
+        aria-label="Code language"
+      >
         <button
           type="button"
           role="tab"
           aria-selected={tab === "html"}
           className={tab === "html" ? "active" : ""}
-          onClick={() => selectTab("html")}
+          onClick={() => setTab("html")}
           disabled={disabled}
         >
           HTML + Text
@@ -488,7 +512,7 @@ ${document.html}
           role="tab"
           aria-selected={tab === "css"}
           className={tab === "css" ? "active" : ""}
-          onClick={() => selectTab("css")}
+          onClick={() => setTab("css")}
           disabled={disabled}
         >
           CSS
@@ -499,7 +523,7 @@ ${document.html}
           role="tab"
           aria-selected={tab === "javascript"}
           className={tab === "javascript" ? "active" : ""}
-          onClick={() => selectTab("javascript")}
+          onClick={() => setTab("javascript")}
           disabled={disabled}
         >
           JavaScript
@@ -529,7 +553,10 @@ ${document.html}
         >
           <code>
             {highlightedTokens.map((token, index) => (
-              <span className={`token-${token.type}`} key={index}>
+              <span
+                className={`token-${token.type}`}
+                key={`${token.type}-${index}`}
+              >
                 {token.text}
               </span>
             ))}
@@ -541,7 +568,9 @@ ${document.html}
           ref={textareaRef}
           className="pde-code"
           value={activeCode}
-          onChange={(event) => updateDocument(tab, event.target.value)}
+          onChange={(event) =>
+            updateDocument(tab, event.target.value)
+          }
           onKeyDown={handleCodeKeyDown}
           onScroll={syncEditorScroll}
           placeholder={placeholder}
@@ -630,7 +659,9 @@ ${document.html}
         <div className="pde-preview-actions">
           <button
             type="button"
-            onClick={() => setPreviewKey((current) => current + 1)}
+            onClick={() =>
+              setPreviewKey((current) => current + 1)
+            }
             disabled={disabled || hasErrors}
           >
             Refresh Preview
@@ -638,7 +669,9 @@ ${document.html}
 
           <button
             type="button"
-            onClick={() => setShowPreview((current) => !current)}
+            onClick={() =>
+              setShowPreview((current) => !current)
+            }
           >
             {showPreview ? "Hide Preview" : "Show Preview"}
           </button>
@@ -666,6 +699,7 @@ ${document.html}
 
       <div className="pde-security-note">
         <strong>Isolated Preview</strong>
+
         <p>
           Preview আলাদা Sandbox-এ চলে। এই Description-এর
           JavaScript মূল Dimension Nexus Admin Panel বা
