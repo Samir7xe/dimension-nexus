@@ -60,6 +60,7 @@ const PUBLIC_PRODUCT_FILTER: Prisma.ProductWhereInput = {
   category: {
     is: {
       slug: "fashion",
+      scope: "FASHION",
       isVisible: true,
     },
   },
@@ -202,7 +203,12 @@ async function serializeProduct(
 
 export async function GET() {
   try {
-    const [collections, allProducts] = await Promise.all([
+    const [
+      collections,
+      allProducts,
+      fashionCategory,
+    ] = await Promise.all([
+      // Existing Fashion Collection system remains unchanged.
       prisma.fashionCollection.findMany({
         where: {
           isActive: true,
@@ -245,6 +251,7 @@ export async function GET() {
         ],
       }),
 
+      // Existing all-products response remains available.
       prisma.product.findMany({
         where: PUBLIC_PRODUCT_FILTER,
         select: PUBLIC_PRODUCT_SELECT,
@@ -253,9 +260,76 @@ export async function GET() {
           { createdAt: "asc" },
         ],
       }),
+
+      // Fashion categories and subcategories use the saved admin order.
+      prisma.category.findFirst({
+        where: {
+          slug: "fashion",
+          scope: "FASHION",
+          isVisible: true,
+        },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          displayOrder: true,
+
+          products: {
+            where: {
+              ...PUBLIC_PRODUCT_FILTER,
+              subcategoryId: null,
+            },
+            select: PUBLIC_PRODUCT_SELECT,
+            orderBy: [
+              { displayOrder: "asc" },
+              { createdAt: "asc" },
+            ],
+          },
+
+          subcategories: {
+            where: {
+              isVisible: true,
+              products: {
+                some: {
+                  isVisible: true,
+                  publishStatus: "published",
+                  category: {
+                    is: {
+                      slug: "fashion",
+                      scope: "FASHION",
+                      isVisible: true,
+                    },
+                  },
+                },
+              },
+            },
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              description: true,
+              displayOrder: true,
+
+              products: {
+                where: PUBLIC_PRODUCT_FILTER,
+                select: PUBLIC_PRODUCT_SELECT,
+                orderBy: [
+                  { displayOrder: "asc" },
+                  { createdAt: "asc" },
+                ],
+              },
+            },
+            orderBy: [
+              { displayOrder: "asc" },
+              { createdAt: "asc" },
+            ],
+          },
+        },
+      }),
     ]);
 
-    const result = await Promise.all(
+    // Keep the existing collection response for older consumers.
+    const collectionResult = await Promise.all(
       collections.map(async (collection) => {
         const products = await Promise.all(
           collection.products.map((item) =>
@@ -286,10 +360,55 @@ export async function GET() {
       )
     );
 
+    // Convert the Fashion category and its subcategories into
+    // the category sections consumed by the Fashion page.
+    const categorySections = fashionCategory
+      ? await Promise.all([
+          ...(fashionCategory.products.length > 0
+            ? [
+                {
+                  id: fashionCategory.id,
+                  name: fashionCategory.name,
+                  slug: fashionCategory.slug,
+                  description: null,
+                  displayOrder: fashionCategory.displayOrder,
+                  products: await Promise.all(
+                    fashionCategory.products.map((product) =>
+                      serializeProduct(
+                        product,
+                        product.displayOrder
+                      )
+                    )
+                  ),
+                },
+              ]
+            : []),
+
+          ...await Promise.all(
+            fashionCategory.subcategories.map(async (subcategory) => ({
+              id: subcategory.id,
+              name: subcategory.name,
+              slug: subcategory.slug,
+              description: subcategory.description,
+              displayOrder: subcategory.displayOrder,
+              products: await Promise.all(
+                subcategory.products.map((product) =>
+                  serializeProduct(
+                    product,
+                    product.displayOrder
+                  )
+                )
+              ),
+            }))
+          ),
+        ])
+      : [];
+
     return NextResponse.json(
       {
         success: true,
-        collections: result,
+        collections: collectionResult,
+        categories: categorySections,
         products,
       },
       {
@@ -311,6 +430,7 @@ export async function GET() {
         success: false,
         message: "Fashion products could not be loaded.",
         collections: [],
+        categories: [],
         products: [],
       },
       {
