@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { Script } from "node:vm";
 import { Prisma } from "@/app/generated/prisma/client";
@@ -14,6 +15,7 @@ const PRODUCT_TYPES = [
   "WEB_APP",
   "ONLINE_TOOL",
   "DIGITAL_PRODUCT",
+  "FASHION",
 ] as const;
 
 const CUSTOM_TYPE_ALLOWED_TYPES = [
@@ -65,6 +67,11 @@ type ProductInput = {
   apkUrl: string;
   playStoreUrl: string;
   comingSoonMessage: string;
+  fashionGender: "MALE" | "FEMALE" | "";
+  fashionAgeGroup: "CHILD" | "TEENAGER" | "ADULT" | "ELDERLY" | "";
+  fashionAffiliateUrl: string;
+  fashionAvailability: string;
+  fashionSeason: string;
 };
 
 function text(value: unknown): string {
@@ -364,10 +371,28 @@ function parseProductInput(
   const websiteUrl = text(value.websiteUrl);
   const accessUrl = text(value.accessUrl);
 
-  const downloadMode = text(value.downloadMode);
-  const apkUrl = text(value.apkUrl);
-  const playStoreUrl = text(value.playStoreUrl);
-  const comingSoonMessage = text(value.comingSoonMessage);
+  const downloadConfig =
+    value.downloadConfig &&
+    typeof value.downloadConfig === "object" &&
+    !Array.isArray(value.downloadConfig)
+      ? (value.downloadConfig as Record<string, unknown>)
+      : {};
+
+  // Support the current nested payload and legacy top-level API fields.
+  const downloadMode = text(downloadConfig.mode ?? value.downloadMode);
+  const apkUrl = text(downloadConfig.apkUrl ?? value.apkUrl);
+  const playStoreUrl = text(
+    downloadConfig.playStoreUrl ?? value.playStoreUrl
+  );
+  const comingSoonMessage = text(
+    downloadConfig.comingSoonMessage ?? value.comingSoonMessage
+  );
+
+  const fashionGender = text(value.fashionGender);
+  const fashionAgeGroup = text(value.fashionAgeGroup);
+  const fashionAffiliateUrl = text(value.fashionAffiliateUrl);
+  const fashionAvailability = text(value.fashionAvailability);
+  const fashionSeason = text(value.fashionSeason);
 
   const displayOrder = Number(value.displayOrder ?? 0);
   const priority = Number(value.priority ?? 0);
@@ -468,6 +493,64 @@ function parseProductInput(
 
   if (!PRODUCT_TYPES.includes(type as ProductType)) {
     return { success: false, message: "Invalid product type." };
+  }
+
+  if (fashionGender && !["MALE", "FEMALE"].includes(fashionGender)) {
+    return {
+      success: false,
+      message: "Fashion Gender অবশ্যই Male অথবা Female হতে হবে।",
+    };
+  }
+
+  if (
+    fashionAgeGroup &&
+    !["CHILD", "TEENAGER", "ADULT", "ELDERLY"].includes(fashionAgeGroup)
+  ) {
+    return {
+      success: false,
+      message: "Fashion Age Group সঠিক নয়।",
+    };
+  }
+
+  if (type === "FASHION") {
+    if (!fashionGender || !fashionAgeGroup) {
+      return {
+        success: false,
+        message: "Fashion Product-এর Gender এবং Age Group নির্বাচন করুন।",
+      };
+    }
+
+    if (
+      !fashionAffiliateUrl ||
+      !validLength(fashionAffiliateUrl, 2000) ||
+      !validHttpUrl(fashionAffiliateUrl)
+    ) {
+      return {
+        success: false,
+        message: "Fashion Product-এর সঠিক Affiliate URL দিন।",
+      };
+    }
+  } else if (
+    fashionGender ||
+    fashionAgeGroup ||
+    fashionAffiliateUrl ||
+    fashionAvailability ||
+    fashionSeason
+  ) {
+    return {
+      success: false,
+      message: "Fashion-specific fields শুধু Fashion Product-এর জন্য ব্যবহার করা যাবে।",
+    };
+  }
+
+  if (
+    !validLength(fashionAvailability, 120) ||
+    !validLength(fashionSeason, 120)
+  ) {
+    return {
+      success: false,
+      message: "Fashion information অনুমোদিত character limit অতিক্রম করেছে।",
+    };
   }
 
   if (customType !== null) {
@@ -687,6 +770,11 @@ function parseProductInput(
       apkUrl,
       playStoreUrl,
       comingSoonMessage,
+      fashionGender: fashionGender as ProductInput["fashionGender"],
+      fashionAgeGroup: fashionAgeGroup as ProductInput["fashionAgeGroup"],
+      fashionAffiliateUrl,
+      fashionAvailability,
+      fashionSeason,
     },
   };
 }
@@ -697,14 +785,29 @@ async function isAdmin(): Promise<boolean> {
 }
 
 async function validateSelections(data: ProductInput): Promise<string | null> {
+  // Fashion must always use a Fashion-scoped category. For older API clients,
+  // a missing category remains accepted for non-Fashion products as before.
+  if (data.type === "FASHION" && !data.categoryId) {
+    return "Fashion Product-এর জন্য Fashion Category নির্বাচন করুন।";
+  }
+
   if (data.categoryId) {
     const category = await prisma.category.findUnique({
       where: { id: data.categoryId },
-      select: { id: true },
+      select: { id: true, scope: true },
     });
 
     if (!category) {
       return "Selected category was not found.";
+    }
+
+    const expectedScope =
+      data.type === "FASHION" ? "FASHION" : "APPLICATION_PRODUCT";
+
+    if (category.scope !== expectedScope) {
+      return data.type === "FASHION"
+        ? "Fashion Product-এর জন্য Fashion Category নির্বাচন করুন।"
+        : "Application Product-এর জন্য Application Product Category নির্বাচন করুন।";
     }
   }
 
@@ -810,6 +913,14 @@ function productData(data: ProductInput) {
         ? null
         : new Prisma.Decimal(data.originalPrice),
     currency: data.currency,
+    fashionGender: data.type === "FASHION" ? data.fashionGender || null : null,
+    fashionAgeGroup: data.type === "FASHION" ? data.fashionAgeGroup || null : null,
+    fashionAffiliateUrl:
+      data.type === "FASHION" ? data.fashionAffiliateUrl || null : null,
+    fashionAvailability:
+      data.type === "FASHION" ? data.fashionAvailability || null : null,
+    fashionSeason:
+      data.type === "FASHION" ? data.fashionSeason || null : null,
   };
 }
 
