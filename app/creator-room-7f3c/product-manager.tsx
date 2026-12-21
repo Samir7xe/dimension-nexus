@@ -1,4 +1,3 @@
-
 "use client";
 
 import {
@@ -8,6 +7,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
+
 import ProductDescriptionEditor from "@/components/ProductDescriptionEditor";
 import ProductTypeFields from "@/components/ProductTypeFields";
 import AdminApkManager from "@/components/AdminApkManager";
@@ -26,6 +26,8 @@ type MediaAsset = {
 type Category = {
   id: string;
   name: string;
+  scope?: "FASHION" | "APPLICATION_PRODUCT";
+  displayOrder?: number;
   subcategories: {
     id: string;
     name: string;
@@ -43,6 +45,11 @@ type Product = {
   customType: string | null;
   websiteUrl: string | null;
   accessUrl: string | null;
+  fashionAffiliateUrl?: string | null;
+  fashionGender?: string | null;
+  fashionAgeGroup?: string | null;
+  fashionAvailability?: string | null;
+  fashionSeason?: string | null;
   status: string;
   publishStatus: string;
   isFeatured: boolean;
@@ -94,6 +101,7 @@ type DescriptionVersion = {
 
 type ProductDepartment =
   | "ALL"
+  | "FASHION"
   | "ANDROID_APK"
   | "PLAY_STORE_APP"
   | "WEBSITE"
@@ -106,6 +114,7 @@ type ProductManagerProps = {
 
 const DEPARTMENT_DEFAULT_TYPES: Record<ProductDepartment, string> = {
   ALL: "DIGITAL_PRODUCT",
+  FASHION: "FASHION",
   ANDROID_APK: "ANDROID_APK",
   PLAY_STORE_APP: "PLAY_STORE_APP",
   WEBSITE: "WEBSITE",
@@ -114,12 +123,13 @@ const DEPARTMENT_DEFAULT_TYPES: Record<ProductDepartment, string> = {
 };
 
 const PRODUCT_TYPES = [
-  ["ANDROID_APK", "Android APK"],
+  ["FASHION", "Fashion"],
+  ["ANDROID_APK", "APK Application"],
   ["PLAY_STORE_APP", "Play Store App"],
   ["WEBSITE", "Website"],
   ["WEB_APP", "Web App"],
   ["ONLINE_TOOL", "Online Tool"],
-  ["DIGITAL_PRODUCT", "Other Digital Product"],
+  ["DIGITAL_PRODUCT", "Digital Product"],
 ] as const;
 
 const DOWNLOAD_MODES = [
@@ -134,6 +144,18 @@ const PUBLISH_STATUSES = [
   ["archived", "Archived"],
 ] as const;
 
+const FASHION_GENDERS = [
+  ["MALE", "Male"],
+  ["FEMALE", "Female"],
+] as const;
+
+const FASHION_AGE_GROUPS = [
+  ["CHILD", "Child"],
+  ["TEENAGER", "Teenager"],
+  ["ADULT", "Adult"],
+  ["ELDERLY", "Elderly"],
+] as const;
+
 const MAX_FILE_SIZE = 6 * 1024 * 1024;
 const MAX_FILES_PER_UPLOAD = 10;
 const MAX_GALLERY_ITEMS = 30;
@@ -145,6 +167,11 @@ const EMPTY_FORM = {
   customType: "",
   websiteUrl: "",
   accessUrl: "",
+  fashionAffiliateUrl: "",
+  fashionGender: "",
+  fashionAgeGroup: "",
+  fashionAvailability: "",
+  fashionSeason: "",
   description: "",
   shortDescription: "",
   categoryId: "",
@@ -170,7 +197,6 @@ const EMPTY_FORM = {
 };
 
 type FormState = typeof EMPTY_FORM;
-
 function isImageMedia(media: MediaAsset | null | undefined) {
   if (!media) return false;
 
@@ -315,9 +341,7 @@ function formatPrice(
 function formatVersionDate(value: string) {
   const date = new Date(value);
 
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
+  if (Number.isNaN(date.getTime())) return value;
 
   return new Intl.DateTimeFormat("en-IN", {
     dateStyle: "medium",
@@ -325,6 +349,18 @@ function formatVersionDate(value: string) {
   }).format(date);
 }
 
+function getProductDepartment(type: string): ProductDepartment {
+  if (type === "FASHION") return "FASHION";
+  if (type === "ANDROID_APK") return "ANDROID_APK";
+  if (type === "PLAY_STORE_APP") return "PLAY_STORE_APP";
+  if (type === "WEBSITE") return "WEBSITE";
+
+  if (["WEB_APP", "ONLINE_TOOL"].includes(type)) {
+    return "OTHER_TOOLS";
+  }
+
+  return "DIGITAL_PRODUCTS";
+}
 
 export default function ProductManager({
   department = "ALL",
@@ -353,36 +389,6 @@ export default function ProductManager({
   const [showSeo, setShowSeo] = useState(false);
   const [showMedia, setShowMedia] = useState(false);
   const [form, setForm] = useState<FormState>({ ...EMPTY_FORM });
-  
-  const departmentDefaultType = DEPARTMENT_DEFAULT_TYPES[department];
-
-const departmentTypeOptions = useMemo(() => {
-  if (department === "OTHER_TOOLS") {
-    return PRODUCT_TYPES.filter(
-      ([value]) => value === "ONLINE_TOOL"
-    );
-  }
-
-  if (department === "DIGITAL_PRODUCTS") {
-    return PRODUCT_TYPES.filter(
-      ([value]) => value === "DIGITAL_PRODUCT"
-    );
-  }
-
-  if (department === "ALL") {
-    return PRODUCT_TYPES;
-  }
-
-  return PRODUCT_TYPES.filter(
-    ([value]) => value === department
-  );
-}, [department]);
-
-const showTypeSelector = department === "ALL";
-
-const showCustomType =
-  department === "ALL" ||
-  department === "DIGITAL_PRODUCTS";
 
   const [descriptionVersions, setDescriptionVersions] = useState<
     DescriptionVersion[]
@@ -393,7 +399,58 @@ const showCustomType =
   const [showVersionHistory, setShowVersionHistory] = useState(false);
   const [versionChangeNote, setVersionChangeNote] = useState("");
 
-  const selectedCategory = categories.find(
+  const departmentDefaultType = DEPARTMENT_DEFAULT_TYPES[department];
+
+  const isFashionDepartment = department === "FASHION";
+  const isFashionForm = form.type === "FASHION";
+
+  const departmentTypeOptions = useMemo(() => {
+    if (department === "OTHER_TOOLS") {
+      return PRODUCT_TYPES.filter(([value]) =>
+        ["WEB_APP", "ONLINE_TOOL"].includes(value)
+      );
+    }
+
+    if (department === "DIGITAL_PRODUCTS") {
+      return PRODUCT_TYPES.filter(
+        ([value]) => value === "DIGITAL_PRODUCT"
+      );
+    }
+
+    if (department === "ALL") {
+      return PRODUCT_TYPES;
+    }
+
+    return PRODUCT_TYPES.filter(
+      ([value]) => value === DEPARTMENT_DEFAULT_TYPES[department]
+    );
+  }, [department]);
+
+  const showTypeSelector = department === "ALL";
+
+  const showCustomType =
+    department === "ALL" ||
+    department === "DIGITAL_PRODUCTS";
+
+  const categoryScope = isFashionForm
+    ? "FASHION"
+    : "APPLICATION_PRODUCT";
+
+  const scopedCategories = useMemo(
+    () =>
+      categories
+        .filter(
+          (category) =>
+            !category.scope || category.scope === categoryScope
+        )
+        .sort(
+          (a, b) =>
+            (a.displayOrder ?? 0) - (b.displayOrder ?? 0)
+        ),
+    [categories, categoryScope]
+  );
+
+  const selectedCategory = scopedCategories.find(
     (category) => category.id === form.categoryId
   );
 
@@ -416,17 +473,12 @@ const showCustomType =
     );
   }, [galleryMedia, mediaSearch]);
 
-  
   const departmentProducts = useMemo(
     () =>
       products.filter((product) => {
         return (
           department === "ALL" ||
-          product.type === department ||
-          (department === "OTHER_TOOLS" &&
-            ["WEB_APP", "ONLINE_TOOL"].includes(product.type)) ||
-          (department === "DIGITAL_PRODUCTS" &&
-            product.type === "DIGITAL_PRODUCT")
+          getProductDepartment(product.type) === department
         );
       }),
     [products, department]
@@ -447,19 +499,11 @@ const showCustomType =
     }),
     [departmentProducts]
   );
-  
+
   const filteredProducts = useMemo(() => {
     const query = search.trim().toLowerCase();
 
-    return products.filter((product) => {
-      const matchesDepartment =
-        department === "ALL" ||
-        product.type === department ||
-        (department === "OTHER_TOOLS" &&
-          ["WEB_APP", "ONLINE_TOOL"].includes(product.type)) ||
-        (department === "DIGITAL_PRODUCTS" &&
-          product.type === "DIGITAL_PRODUCT");
-
+    return departmentProducts.filter((product) => {
       const matchesSearch =
         !query ||
         [
@@ -476,21 +520,19 @@ const showCustomType =
           .includes(query);
 
       return (
-        matchesDepartment &&
         matchesSearch &&
         (statusFilter === "all" ||
           product.publishStatus === statusFilter) &&
         (typeFilter === "all" || product.type === typeFilter)
       );
     });
-  }, [products, search, statusFilter, typeFilter, department]);
-  
+  }, [departmentProducts, search, statusFilter, typeFilter]);
+
   const descriptionErrors = useMemo(
     () => validateDescription(form.description),
     [form.description]
   );
-
-  const refreshPreviews = useCallback(async (mediaIds: string[]) => {
+    const refreshPreviews = useCallback(async (mediaIds: string[]) => {
     const uniqueIds = [...new Set(mediaIds)].filter(Boolean);
     if (uniqueIds.length === 0) return;
 
@@ -637,7 +679,7 @@ const showCustomType =
       setShowVersionHistory(false);
     }
   }, [editingId, loadDescriptionVersions]);
-  
+
   useEffect(() => {
     if (editingId) return;
 
@@ -647,7 +689,7 @@ const showCustomType =
       customType: "",
     }));
   }, [departmentDefaultType, editingId]);
-  
+
   function updateField<K extends keyof FormState>(
     key: K,
     value: FormState[K]
@@ -671,7 +713,6 @@ const showCustomType =
     }));
   }
 
-  
   function resetForm() {
     setEditingId("");
     setForm({
@@ -693,7 +734,7 @@ const showCustomType =
     const imageIds = (product.mediaItems || [])
       .filter((item) => isImageMedia(item.media))
       .map((item) => item.mediaId);
-    
+
     setForm({
       name: product.name,
       slug: product.slug,
@@ -701,6 +742,11 @@ const showCustomType =
       customType: product.customType || "",
       websiteUrl: product.websiteUrl || "",
       accessUrl: product.accessUrl || "",
+      fashionAffiliateUrl: product.fashionAffiliateUrl || "",
+      fashionGender: product.fashionGender || "",
+      fashionAgeGroup: product.fashionAgeGroup || "",
+      fashionAvailability: product.fashionAvailability || "",
+      fashionSeason: product.fashionSeason || "",
       description: product.description || "",
       shortDescription: product.shortDescription || "",
       categoryId: product.categoryId || product.category?.id || "",
@@ -712,8 +758,6 @@ const showCustomType =
       priority: String(product.priority ?? 0),
       isFeatured: Boolean(product.isFeatured),
       isVisible: product.isVisible !== false,
-
-      // Existing prices and currency are loaded into the edit form.
       sellingPrice:
         product.sellingPrice === null ||
         product.sellingPrice === undefined
@@ -725,7 +769,6 @@ const showCustomType =
           ? ""
           : String(product.originalPrice),
       currency: (product.currency || "INR").toUpperCase(),
-
       downloadMode: product.downloadConfig?.mode || "",
       apkUrl: product.downloadConfig?.apkUrl || "",
       playStoreUrl: product.downloadConfig?.playStoreUrl || "",
@@ -970,27 +1013,26 @@ const showCustomType =
         }
 
         const uploadUrl = new URL(signData.signedUrl);
+        const isR2 = signData.storageProvider === "r2";
 
-const isR2 = signData.storageProvider === "r2";
+        if (!isR2 && signData.token) {
+          uploadUrl.searchParams.set("token", signData.token);
+        }
 
-// R2 Presigned URL-এর query পরিবর্তন করলে Signature Invalid হতে পারে।
-if (!isR2 && signData.token) {
-  uploadUrl.searchParams.set("token", signData.token);
-}
+        const uploadHeaders: Record<string, string> =
+          signData.uploadHeaders &&
+          typeof signData.uploadHeaders === "object"
+            ? signData.uploadHeaders
+            : {
+                "Content-Type": file.type,
+              };
 
-const uploadHeaders: Record<string, string> =
-  signData.uploadHeaders &&
-  typeof signData.uploadHeaders === "object"
-    ? signData.uploadHeaders
-    : {
-        "Content-Type": file.type,
-      };
+        const uploadResponse = await fetch(uploadUrl.toString(), {
+          method: "PUT",
+          headers: uploadHeaders,
+          body: file,
+        });
 
-const uploadResponse = await fetch(uploadUrl.toString(), {
-  method: "PUT",
-  headers: uploadHeaders,
-  body: file,
-});
         if (!uploadResponse.ok) {
           throw new Error(
             `${file.name}: Storage-এ Upload ব্যর্থ হয়েছে।`
@@ -1078,9 +1120,131 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
       setUploadProgress("");
     }
   }
-
-  async function saveProduct(event: FormEvent<HTMLFormElement>) {
+    async function saveProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    if (saving || uploading) return;
+
+    const firstInvalidField = (
+      id: string,
+      messageText: string
+    ) => {
+      setMessage(messageText);
+      setMessageType("error");
+      document.getElementById(id)?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+      document.getElementById(id)?.focus();
+    };
+
+    if (!form.name.trim()) {
+      firstInvalidField("pm-name", "Product Name লিখুন।");
+      return;
+    }
+
+    if (!form.slug.trim()) {
+      firstInvalidField("pm-slug", "Product Slug লিখুন।");
+      return;
+    }
+
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(form.slug.trim())) {
+      firstInvalidField(
+        "pm-slug",
+        "Slug-এ শুধু ছোট হাতের ইংরেজি অক্ষর, সংখ্যা এবং hyphen ব্যবহার করুন।"
+      );
+      return;
+    }
+
+    if (!form.categoryId) {
+      firstInvalidField("pm-category", "একটি Category নির্বাচন করুন।");
+      return;
+    }
+
+    if (isFashionForm) {
+      if (!form.fashionGender) {
+        firstInvalidField("pm-fashion-gender", "Gender নির্বাচন করুন।");
+        return;
+      }
+
+      if (!form.fashionAgeGroup) {
+        firstInvalidField(
+          "pm-fashion-age",
+          "Age Group নির্বাচন করুন।"
+        );
+        return;
+      }
+
+      if (!form.fashionAffiliateUrl.trim()) {
+        firstInvalidField(
+          "pm-fashion-affiliate",
+          "Fashion Product-এর Affiliate URL লিখুন।"
+        );
+        return;
+      }
+
+      if (!isValidHttpUrl(form.fashionAffiliateUrl)) {
+        firstInvalidField(
+          "pm-fashion-affiliate",
+          "সঠিক HTTP বা HTTPS Affiliate URL দিন।"
+        );
+        return;
+      }
+    }
+
+    if (
+      form.type === "WEBSITE" &&
+      !form.websiteUrl.trim()
+    ) {
+      firstInvalidField("pm-website-url", "Website URL লিখুন।");
+      return;
+    }
+
+    if (
+      form.type === "WEBSITE" &&
+      !isValidHttpUrl(form.websiteUrl)
+    ) {
+      firstInvalidField("pm-website-url", "সঠিক Website URL দিন।");
+      return;
+    }
+
+    if (
+      form.accessUrl.trim() &&
+      !isValidHttpUrl(form.accessUrl)
+    ) {
+      firstInvalidField("pm-access-url", "সঠিক Access URL দিন।");
+      return;
+    }
+
+    if (
+      form.sellingPrice.trim() &&
+      (!Number.isFinite(Number(form.sellingPrice)) ||
+        Number(form.sellingPrice) < 0)
+    ) {
+      firstInvalidField("pm-selling-price", "সঠিক Selling Price লিখুন।");
+      return;
+    }
+
+    if (
+      form.originalPrice.trim() &&
+      (!Number.isFinite(Number(form.originalPrice)) ||
+        Number(form.originalPrice) < 0)
+    ) {
+      firstInvalidField("pm-original-price", "সঠিক Original Price লিখুন।");
+      return;
+    }
+
+    if (
+      form.sellingPrice.trim() &&
+      form.originalPrice.trim() &&
+      Number(form.originalPrice) < Number(form.sellingPrice)
+    ) {
+      firstInvalidField(
+        "pm-original-price",
+        "Original Price Selling Price-এর চেয়ে কম হতে পারবে না।"
+      );
+      return;
+    }
 
     if (descriptionErrors.length > 0) {
       setMessage(
@@ -1094,171 +1258,106 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
       return;
     }
 
-    if (
-      form.type === "WEBSITE" &&
-      !form.websiteUrl.trim()
-    ) {
-      setMessage("Website URL দিন।");
-      setMessageType("error");
-      return;
-    }
+    const logoMedia = media.find(
+      (item) => item.id === form.logoMediaId
+    );
 
-    if (
-      ["WEB_APP", "ONLINE_TOOL", "DIGITAL_PRODUCT"].includes(form.type) &&
-      !form.accessUrl.trim()
-    ) {
-      setMessage("Product Access URL দিন।");
-      setMessageType("error");
-      return;
-    }
-
-    if (
-      form.type === "WEBSITE" &&
-      !isValidHttpUrl(form.websiteUrl)
-    ) {
-      setMessage("সঠিক Website URL লিখুন।");
-      setMessageType("error");
-      return;
-    }
-
-    if (
-      ["WEB_APP", "ONLINE_TOOL", "DIGITAL_PRODUCT"].includes(form.type) &&
-      !isValidHttpUrl(form.accessUrl)
-    ) {
-      setMessage("সঠিক Product Access URL লিখুন।");
-      setMessageType("error");
-      return;
-    }
-    
-    const normalizedCustomType = form.customType.trim();
-
-    if (
-      normalizedCustomType.length > 80 ||
-      (normalizedCustomType &&
-        !["WEB_APP", "ONLINE_TOOL", "DIGITAL_PRODUCT"].includes(form.type))
-    ) {
-      setMessage("Custom Type সর্বোচ্চ 80 অক্ষরের হতে হবে এবং শুধু অনুমোদিত Product Type-এ ব্যবহার করা যাবে।");
-      setMessageType("error");
-      return;
-    }
-
-        if (
-      form.type === "PLAY_STORE_APP" &&
-      !form.playStoreUrl.trim()
-    ) {
-      setMessage("Google Play Store URL দিন।");
-      setMessageType("error");
-      return;
-    }
-
-    if (
-      form.type === "PLAY_STORE_APP" &&
-      !isValidHttpUrl(form.playStoreUrl)
-    ) {
-      setMessage("সঠিক Google Play Store URL লিখুন।");
-      setMessageType("error");
-      return;
-    }
-
-    const sellingValue = form.sellingPrice.trim();
-    const originalValue = form.originalPrice.trim();
-
-    if (Boolean(sellingValue) !== Boolean(originalValue)) {
-      setMessage(
-        "Selling Price এবং Original Price দুটোই পূরণ করুন, অথবা দুটোই ফাঁকা রাখুন।"
+    if (form.logoMediaId && !isImageMedia(logoMedia)) {
+      firstInvalidField(
+        "pm-media-section",
+        "Logo হিসেবে Media Library থেকে একটি Image নির্বাচন করুন।"
       );
-      setMessageType("error");
       return;
     }
 
-    if (sellingValue && originalValue) {
-      const selling = Number(sellingValue);
-      const original = Number(originalValue);
+    const selectedGallery = form.mediaIds
+      .map((id) => media.find((item) => item.id === id))
+      .filter((item): item is MediaAsset => Boolean(item));
 
-      if (
-        !Number.isFinite(selling) ||
-        !Number.isFinite(original) ||
-        selling < 0 ||
-        original < 0
-      ) {
-        setMessage("সঠিক Price লিখুন।");
-        setMessageType("error");
-        return;
-      }
-
-      if (original < selling) {
-        setMessage(
-          "Original Price, Selling Price-এর সমান বা বেশি হতে হবে।"
-        );
-        setMessageType("error");
-        return;
-      }
-
-      if (
-        !/^\d{1,10}(\.\d{1,2})?$/.test(sellingValue) ||
-        !/^\d{1,10}(\.\d{1,2})?$/.test(originalValue)
-      ) {
-        setMessage("Price সর্বোচ্চ 2 decimal place পর্যন্ত লিখুন।");
-        setMessageType("error");
-        return;
-      }
-    }
-
-    const currency = form.currency.trim().toUpperCase();
-
-    if (!/^[A-Z]{3}$/.test(currency)) {
-      setMessage(
-        "Currency অবশ্যই 3 অক্ষরের Code হতে হবে, যেমন INR বা USD।"
+    if (
+      selectedGallery.length !== form.mediaIds.length ||
+      selectedGallery.some((item) => !isImageMedia(item))
+    ) {
+      firstInvalidField(
+        "pm-media-section",
+        "Gallery-তে থাকা সব Media Image হতে হবে।"
       );
-      setMessageType("error");
       return;
     }
 
-    if (
-      form.logoMediaId &&
-      !galleryMedia.some((item) => item.id === form.logoMediaId)
-    ) {
-      setMessage("Product Logo হিসেবে একটি Image নির্বাচন করুন।");
-      setMessageType("error");
-      return;
-    }
-
-    if (
-      form.mediaIds.some(
-        (id) => !galleryMedia.some((item) => item.id === id)
-      )
-    ) {
-      setMessage("Gallery-তে শুধু Image নির্বাচন করা যাবে।");
-      setMessageType("error");
+    if (form.mediaIds.length > MAX_GALLERY_ITEMS) {
+      firstInvalidField(
+        "pm-media-section",
+        `সর্বোচ্চ ${MAX_GALLERY_ITEMS}টি Gallery Image যোগ করা যাবে।`
+      );
       return;
     }
 
     setSaving(true);
     setMessage("");
 
-        const payload = {
-      ...(editingId ? { id: editingId } : {}),
-      ...form,
-      customType: normalizedCustomType || null,
+    const payload = {
+      id: editingId || undefined,
+      name: form.name.trim(),
+      slug: form.slug.trim(),
+      type: form.type,
+      customType: form.customType.trim() || null,
+      websiteUrl: form.websiteUrl.trim() || null,
+      accessUrl: form.accessUrl.trim() || null,
 
-      downloadMode:
-        form.type === "PLAY_STORE_APP" ? "PLAY_STORE" : "",
+      fashionGender: isFashionForm
+        ? form.fashionGender
+        : null,
+      fashionAgeGroup: isFashionForm
+        ? form.fashionAgeGroup
+        : null,
+      fashionAffiliateUrl: isFashionForm
+        ? form.fashionAffiliateUrl.trim()
+        : null,
+      fashionAvailability: isFashionForm
+        ? form.fashionAvailability || null
+        : null,
+      fashionSeason: isFashionForm
+        ? form.fashionSeason.trim() || null
+        : null,
 
-      apkUrl: "",
-      playStoreUrl:
-        form.type === "PLAY_STORE_APP"
-          ? form.playStoreUrl.trim()
-          : "",
-      comingSoonMessage: "",
+      description: form.description || null,
+      shortDescription: form.shortDescription.trim() || null,
+      categoryId: form.categoryId,
+      subcategoryId: form.subcategoryId || null,
+      publishStatus: form.publishStatus,
+      status: form.publishStatus,
+      displayOrder: Number(form.displayOrder) || 0,
+      priority: Number(form.priority) || 0,
+      isFeatured: form.isFeatured,
+      isVisible: form.isVisible,
+      sellingPrice: form.sellingPrice.trim()
+        ? Number(form.sellingPrice)
+        : null,
+      originalPrice: form.originalPrice.trim()
+        ? Number(form.originalPrice)
+        : null,
+      currency: form.currency || "INR",
+      logoMediaId: form.logoMediaId || null,
+      mediaIds: form.mediaIds,
 
-      displayOrder: Number(form.displayOrder),
-      priority: Number(form.priority),
-      sellingPrice: sellingValue ? Number(sellingValue) : null,
-      originalPrice: originalValue ? Number(originalValue) : null,
-      currency,
-      mediaIds: form.mediaIds.filter((id) =>
-        galleryMedia.some((item) => item.id === id)
-      ),
+      downloadConfig:
+        !isFashionForm &&
+        ["ANDROID_APK", "PLAY_STORE_APP"].includes(form.type)
+          ? {
+              mode: form.downloadMode || "COMING_SOON",
+              isEnabled: true,
+              apkUrl: form.apkUrl.trim() || null,
+              playStoreUrl: form.playStoreUrl.trim() || null,
+              comingSoonMessage:
+                form.comingSoonMessage.trim() || null,
+            }
+          : null,
+
+      seoTitle: form.seoTitle.trim() || null,
+      seoDescription: form.seoDescription.trim() || null,
+      seoKeywords: form.seoKeywords.trim() || null,
+      canonicalUrl: form.canonicalUrl.trim() || null,
     };
 
     try {
@@ -1271,22 +1370,89 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
 
       const data = await response.json();
 
-      if (!response.ok) {
-        throw new Error(data.message || "Product could not be saved.");
+      if (!response.ok || !data.success) {
+        const fieldErrors = data.errors;
+
+        if (fieldErrors && typeof fieldErrors === "object") {
+          const fieldMap: Record<string, string> = {
+            name: "pm-name",
+            slug: "pm-slug",
+            categoryId: "pm-category",
+            fashionGender: "pm-fashion-gender",
+            fashionAgeGroup: "pm-fashion-age",
+            fashionAffiliateUrl: "pm-fashion-affiliate",
+          };
+
+          const firstErrorKey = Object.keys(fieldErrors)[0];
+          const targetId = fieldMap[firstErrorKey];
+
+          if (targetId) {
+            firstInvalidField(
+              targetId,
+              String(fieldErrors[firstErrorKey])
+            );
+            return;
+          }
+        }
+
+        throw new Error(
+          data.message ||
+            (editingId
+              ? "Product Update করা যায়নি।"
+              : "Product Create করা যায়নি।")
+        );
       }
 
-      await loadProducts();
-      resetForm();
+      const savedProduct = data.product as Product | undefined;
+
+      if (savedProduct) {
+        setProducts((current) => {
+          const exists = current.some(
+            (product) => product.id === savedProduct.id
+          );
+
+          return exists
+            ? current.map((product) =>
+                product.id === savedProduct.id
+                  ? savedProduct
+                  : product
+              )
+            : [savedProduct, ...current];
+        });
+      } else {
+        await loadProducts();
+      }
 
       setMessage(
-        editingId
-          ? "Product successfully updated."
-          : "Product successfully created."
+        data.message ||
+          (editingId
+            ? "Product সফলভাবে Update হয়েছে।"
+            : form.publishStatus === "published"
+              ? "Product সফলভাবে Publish হয়েছে।"
+              : "Product Draft হিসেবে Save হয়েছে।")
       );
       setMessageType("success");
+
+      resetForm();
+
+      window.setTimeout(() => {
+        setMessage((current) =>
+          current ===
+          (data.message ||
+            (editingId
+              ? "Product সফলভাবে Update হয়েছে।"
+              : form.publishStatus === "published"
+                ? "Product সফলভাবে Publish হয়েছে।"
+                : "Product Draft হিসেবে Save হয়েছে।"))
+            ? ""
+            : current
+        );
+      }, 1800);
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : "Something went wrong."
+        error instanceof Error
+          ? error.message
+          : "Product Save করা যায়নি।"
       );
       setMessageType("error");
     } finally {
@@ -1295,13 +1461,13 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
   }
 
   async function deleteProduct(product: Product) {
-    if (
-      !window.confirm(
-        `Permanently delete "${product.name}"? This action cannot be undone.`
-      )
-    ) {
-      return;
-    }
+    if (deletingId) return;
+
+    const confirmed = window.confirm(
+      `"${product.name}" Product Delete করতে চান? এই কাজটি Undo করা যাবে না।`
+    );
+
+    if (!confirmed) return;
 
     setDeletingId(product.id);
     setMessage("");
@@ -1316,23 +1482,27 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
 
       const data = await response.json();
 
-      if (!response.ok) {
-        throw new Error(data.message || "Product deletion failed.");
+      if (!response.ok || !data.success) {
+        throw new Error(
+          data.message || "Product Delete করা যায়নি।"
+        );
       }
 
       setProducts((current) =>
         current.filter((item) => item.id !== product.id)
       );
 
-      if (editingId === product.id) resetForm();
+      if (editingId === product.id) {
+        resetForm();
+      }
 
-      setMessage("Product deleted successfully.");
+      setMessage(data.message || "Product Delete হয়েছে।");
       setMessageType("success");
     } catch (error) {
       setMessage(
         error instanceof Error
           ? error.message
-          : "Could not delete product."
+          : "Product Delete করা যায়নি।"
       );
       setMessageType("error");
     } finally {
@@ -1340,15 +1510,92 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
     }
   }
 
-  function statusLabel(status: string) {
+  async function changePublishStatus(
+    product: Product,
+    nextStatus: "draft" | "published"
+  ) {
+    if (saving || deletingId) return;
+
+    if (
+      nextStatus === "published" &&
+      product.type === "FASHION" &&
+      (!product.fashionGender ||
+        !product.fashionAgeGroup ||
+        !product.fashionAffiliateUrl)
+    ) {
+      setMessage(
+        "Fashion Product Publish করার আগে Gender, Age Group এবং Affiliate URL সম্পূর্ণ করুন।"
+      );
+      setMessageType("error");
+      startEditing(product);
+      return;
+    }
+
+    setSaving(true);
+    setMessage("");
+
+    try {
+      const response = await fetch("/api/admin/products", {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: product.id,
+          publishStatus: nextStatus,
+          status: nextStatus,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(
+          data.message || "Publish Status পরিবর্তন করা যায়নি।"
+        );
+      }
+
+      if (data.product) {
+        setProducts((current) =>
+          current.map((item) =>
+            item.id === product.id ? data.product : item
+          )
+        );
+      } else {
+        setProducts((current) =>
+          current.map((item) =>
+            item.id === product.id
+              ? {
+                  ...item,
+                  publishStatus: nextStatus,
+                  status: nextStatus,
+                }
+              : item
+          )
+        );
+      }
+
+      setMessage(
+        nextStatus === "published"
+          ? "Product Published হয়েছে।"
+          : "Product Draft-এ সরানো হয়েছে।"
+      );
+      setMessageType("success");
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Publish Status পরিবর্তন করা যায়নি।"
+      );
+      setMessageType("error");
+    } finally {
+      setSaving(false);
+    }
+  }
+    function statusLabel(status: string) {
     return (
       PUBLISH_STATUSES.find(([value]) => value === status)?.[1] ||
       status
     );
-  }
-
-  function mediaName(id: string) {
-    return media.find((item) => item.id === id)?.name || "Selected image";
   }
 
   function renderImagePreview(
@@ -1381,10 +1628,11 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
       <div className="pm-heading">
         <div>
           <span className="pm-eyebrow">PRODUCT DATABASE</span>
-          <h2>Product Management</h2>
+          <h2>{isFashionDepartment ? "Fashion Management" : "Product Management"}</h2>
           <p>
-            এক জায়গা থেকে আপনার সব Digital Product তৈরি, সম্পাদনা
-            এবং পরিচালনা করুন।
+            {isFashionDepartment
+              ? "Fashion Product তৈরি, সম্পাদনা এবং পরিচালনা করুন।"
+              : "আপনার Application ও Digital Product এক জায়গা থেকে পরিচালনা করুন।"}
           </p>
         </div>
 
@@ -1406,7 +1654,6 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
             <small>Total Products</small>
           </div>
         </div>
-
         <div className="pm-stat">
           <span className="pm-stat-icon published">✓</span>
           <div>
@@ -1414,7 +1661,6 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
             <small>Published</small>
           </div>
         </div>
-
         <div className="pm-stat">
           <span className="pm-stat-icon draft">D</span>
           <div>
@@ -1422,7 +1668,6 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
             <small>Drafts</small>
           </div>
         </div>
-
         <div className="pm-stat">
           <span className="pm-stat-icon featured">★</span>
           <div>
@@ -1454,7 +1699,6 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
                 আপনার পরিবর্তনগুলো এই Product-এর তথ্যেই সংরক্ষিত হবে।
               </small>
             </div>
-
             <button type="button" onClick={resetForm}>
               Cancel Editing
             </button>
@@ -1475,6 +1719,7 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
             <label>
               Product Name <b>*</b>
               <input
+                id="pm-name"
                 required
                 maxLength={120}
                 value={form.name}
@@ -1486,6 +1731,7 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
             <label>
               Unique URL Slug <b>*</b>
               <input
+                id="pm-slug"
                 required
                 maxLength={140}
                 pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
@@ -1493,26 +1739,25 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
                 onChange={(event) =>
                   updateField("slug", event.target.value.toLowerCase())
                 }
-                placeholder="my-digital-product"
+                placeholder="my-product-name"
               />
             </label>
 
-            
-            <label>
-              Product Type <b>*</b>
-
-              {showTypeSelector ? (
+            {showTypeSelector ? (
+              <label>
+                Product Type <b>*</b>
                 <select
                   value={form.type}
                   onChange={(event) => {
                     const nextType = event.target.value;
-
                     setForm((current) => ({
                       ...current,
                       type: nextType,
                       customType: "",
                       websiteUrl: "",
                       accessUrl: "",
+                      categoryId: "",
+                      subcategoryId: "",
                     }));
                   }}
                 >
@@ -1522,17 +1767,19 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
                     </option>
                   ))}
                 </select>
-              ) : (
+              </label>
+            ) : (
+              <label>
+                Product Type
                 <input
                   value={
-                    PRODUCT_TYPES.find(
-                      ([value]) => value === form.type
-                    )?.[1] || "Product"
+                    PRODUCT_TYPES.find(([value]) => value === form.type)?.[1] ||
+                    "Product"
                   }
                   readOnly
                 />
-              )}
-            </label>
+              </label>
+            )}
 
             {showCustomType &&
               ["WEB_APP", "ONLINE_TOOL", "DIGITAL_PRODUCT"].includes(
@@ -1541,7 +1788,6 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
                 <label>
                   Custom Type (Optional)
                   <input
-                    type="text"
                     value={form.customType}
                     maxLength={80}
                     onChange={(event) =>
@@ -1553,23 +1799,103 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
                 </label>
               )}
 
-            <div className="pm-full">
-              <ProductTypeFields
-                type={
-                  form.type as
-                    | "ANDROID_APK"
-                    | "PLAY_STORE_APP"
-                    | "WEBSITE"
-                    | "WEB_APP"
-                    | "ONLINE_TOOL"
-                    | "DIGITAL_PRODUCT"
-                }
-                websiteUrl={form.websiteUrl}
-                accessUrl={form.accessUrl}
-                onChange={(field, value) => updateField(field, value)}
-                disabled={saving}
-              />
-            </div>
+            {!isFashionForm && (
+              <div className="pm-full">
+                <ProductTypeFields
+                  type={
+                    form.type as
+                      | "ANDROID_APK"
+                      | "PLAY_STORE_APP"
+                      | "WEBSITE"
+                      | "WEB_APP"
+                      | "ONLINE_TOOL"
+                      | "DIGITAL_PRODUCT"
+                  }
+                  websiteUrl={form.websiteUrl}
+                  accessUrl={form.accessUrl}
+                  onChange={(field, value) => updateField(field, value)}
+                  disabled={saving}
+                />
+              </div>
+            )}
+
+            {isFashionForm && (
+              <>
+                <label>
+                  Gender <b>*</b>
+                  <select
+                    id="pm-fashion-gender"
+                    value={form.fashionGender}
+                    onChange={(event) =>
+                      updateField("fashionGender", event.target.value)
+                    }
+                    required
+                  >
+                    <option value="">Select Gender</option>
+                    {FASHION_GENDERS.map(([value, label]) => (
+                      <option value={value} key={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label>
+                  Age Group <b>*</b>
+                  <select
+                    id="pm-fashion-age"
+                    value={form.fashionAgeGroup}
+                    onChange={(event) =>
+                      updateField("fashionAgeGroup", event.target.value)
+                    }
+                    required
+                  >
+                    <option value="">Select Age Group</option>
+                    {FASHION_AGE_GROUPS.map(([value, label]) => (
+                      <option value={value} key={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="pm-full">
+                  Affiliate / Shop URL <b>*</b>
+                  <input
+                    id="pm-fashion-affiliate"
+                    type="url"
+                    value={form.fashionAffiliateUrl}
+                    onChange={(event) =>
+                      updateField("fashionAffiliateUrl", event.target.value)
+                    }
+                    placeholder="https://..."
+                    required
+                  />
+                </label>
+
+                <label>
+                  Availability
+                  <input
+                    value={form.fashionAvailability}
+                    onChange={(event) =>
+                      updateField("fashionAvailability", event.target.value)
+                    }
+                    placeholder="যেমন: In Stock"
+                  />
+                </label>
+
+                <label>
+                  Season
+                  <input
+                    value={form.fashionSeason}
+                    onChange={(event) =>
+                      updateField("fashionSeason", event.target.value)
+                    }
+                    placeholder="যেমন: Summer"
+                  />
+                </label>
+              </>
+            )}
 
             <label className="pm-full">
               Short Description
@@ -1595,7 +1921,11 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
               <ProductDescriptionEditor
                 value={form.description}
                 onChange={(value) => updateField("description", value)}
-                disabled={saving || versionSaving || Boolean(restoringVersionId)}
+                disabled={
+                  saving ||
+                  versionSaving ||
+                  Boolean(restoringVersionId)
+                }
               />
 
               {descriptionErrors.length > 0 && (
@@ -1604,9 +1934,6 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
                   {descriptionErrors.map((error, index) => (
                     <p key={index}>{error}</p>
                   ))}
-                  <small>
-                    সব Error ঠিক করার পর আবার Save বা Publish করুন।
-                  </small>
                 </div>
               )}
 
@@ -1617,18 +1944,15 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
                       <span className="pm-eyebrow">DESCRIPTION HISTORY</span>
                       <h4>Version History</h4>
                       <p>
-                        Description-এর আলাদা Version সংরক্ষণ করুন এবং প্রয়োজনে
-                        আগের কোনো Version Restore করুন।
+                        Description-এর Version সংরক্ষণ করুন এবং আগের Version
+                        Restore করুন।
                       </p>
                     </div>
-
                     <button
                       type="button"
-                      className="pm-version-toggle"
                       onClick={() =>
                         setShowVersionHistory((current) => !current)
                       }
-                      aria-expanded={showVersionHistory}
                     >
                       {showVersionHistory ? "Hide History" : "View History"}
                     </button>
@@ -1638,20 +1962,16 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
                     <label>
                       Change Note
                       <input
-                        type="text"
-                        maxLength={2000}
                         value={versionChangeNote}
+                        maxLength={2000}
                         onChange={(event) =>
                           setVersionChangeNote(event.target.value)
                         }
-                        placeholder="যেমন: Updated layout and product details"
-                        disabled={versionSaving || Boolean(restoringVersionId)}
+                        placeholder="Describe this change"
                       />
                     </label>
-
                     <button
                       type="button"
-                      className="pm-version-save-button"
                       onClick={() => void saveDescriptionVersion()}
                       disabled={
                         versionSaving ||
@@ -1660,95 +1980,41 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
                         descriptionErrors.length > 0
                       }
                     >
-                      {versionSaving ? "Saving Version..." : "Save New Version"}
+                      {versionSaving ? "Saving..." : "Save New Version"}
                     </button>
-
-                    <small>
-                      Save New Version চাপলে বর্তমান Description Product-এর
-                      মূল Description হিসেবেও সংরক্ষিত হবে। Product-এর অন্য
-                      তথ্য আলাদাভাবে Save Product Changes দিয়ে সংরক্ষণ করুন।
-                    </small>
                   </div>
 
                   {showVersionHistory && (
                     <div className="pm-version-list">
-                      <div className="pm-version-list-heading">
-                        <strong>Saved Versions</strong>
-                        <button
-                          type="button"
-                          onClick={() => void loadDescriptionVersions(editingId)}
-                          disabled={versionsLoading}
-                        >
-                          {versionsLoading ? "Loading..." : "Refresh"}
-                        </button>
-                      </div>
-
                       {versionsLoading ? (
-                        <div className="pm-version-empty">
-                          <span className="pm-loader" />
-                          Loading description history...
-                        </div>
+                        <p>Loading version history...</p>
                       ) : descriptionVersions.length === 0 ? (
-                        <div className="pm-version-empty">
-                          <strong>No Version History Yet</strong>
-                          <span>
-                            প্রথম Version তৈরি করতে Save New Version চাপুন।
-                          </span>
-                        </div>
+                        <p>No saved versions yet.</p>
                       ) : (
-                        <div className="pm-version-items">
-                          {descriptionVersions.map((version) => (
-                            <article
-                              className="pm-version-item"
-                              key={version.id}
+                        descriptionVersions.map((version) => (
+                          <div className="pm-version-item" key={version.id}>
+                            <div>
+                              <strong>Version {version.version}</strong>
+                              <small>{formatVersionDate(version.createdAt)}</small>
+                              {version.changeNote && (
+                                <p>{version.changeNote}</p>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void restoreDescriptionVersion(version)
+                              }
+                              disabled={
+                                Boolean(restoringVersionId) || versionSaving
+                              }
                             >
-                              <div className="pm-version-item-top">
-                                <div>
-                                  <strong>Version {version.version}</strong>
-                                  <small>
-                                    {formatVersionDate(version.createdAt)}
-                                  </small>
-                                </div>
-
-                                <button
-                                  type="button"
-                                  className="pm-version-restore"
-                                  onClick={() =>
-                                    void restoreDescriptionVersion(version)
-                                  }
-                                  disabled={
-                                    Boolean(restoringVersionId) ||
-                                    versionSaving ||
-                                    saving
-                                  }
-                                >
-                                  {restoringVersionId === version.id
-                                    ? "Restoring..."
-                                    : "Restore"}
-                                </button>
-                              </div>
-
-                              <p>
-                                {version.changeNote ||
-                                  "No change note provided."}
-                              </p>
-
-                              <small className="pm-version-author">
-                                {version.createdBy?.name ||
-                                  version.createdBy?.email ||
-                                  "Admin"}
-                              </small>
-
-                              <details className="pm-version-preview">
-                                <summary>View saved description</summary>
-                                <pre>
-                                  {version.description ||
-                                    "This version contains an empty description."}
-                                </pre>
-                              </details>
-                            </article>
-                          ))}
-                        </div>
+                              {restoringVersionId === version.id
+                                ? "Restoring..."
+                                : "Restore"}
+                            </button>
+                          </div>
+                        ))
                       )}
                     </div>
                   )}
@@ -1757,128 +2023,21 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
             </div>
           </div>
         </section>
-
-        <section className="pm-section">
+                <section className="pm-section">
           <div className="pm-section-heading">
             <span className="pm-section-number">02</span>
             <div>
-              <span className="pm-eyebrow">PRODUCT PRICING</span>
-              <h3>Price & Discount</h3>
-              <p>
-                Product-এর Selling Price, Original Price এবং Currency নির্ধারণ করুন।
-              </p>
+              <span className="pm-eyebrow">ORGANIZATION</span>
+              <h3>Category & Pricing</h3>
+              <p>Product-এর বিভাগ, মূল্য এবং প্রদর্শনের ক্রম নির্ধারণ করুন।</p>
             </div>
           </div>
 
           <div className="pm-fields">
             <label>
-              Selling Price
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                max="9999999999.99"
-                value={form.sellingPrice}
-                onChange={(event) =>
-                  updateField("sellingPrice", event.target.value)
-                }
-                placeholder="যেমন: 499"
-              />
-              <small>ক্রেতা যে দাম দেবেন।</small>
-            </label>
-
-            <label>
-              Original Price
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                max="9999999999.99"
-                value={form.originalPrice}
-                onChange={(event) =>
-                  updateField("originalPrice", event.target.value)
-                }
-                placeholder="যেমন: 999"
-              />
-              <small>Discount দেখানোর জন্য আগের/মূল দাম।</small>
-            </label>
-
-            <label>
-              Currency
-              <input
-                type="text"
-                maxLength={3}
-                minLength={3}
-                value={form.currency}
-                onChange={(event) =>
-                  updateField(
-                    "currency",
-                    event.target.value.toUpperCase()
-                  )
-                }
-                placeholder="INR"
-              />
-              <small>৩ অক্ষরের Currency Code, যেমন INR, USD, EUR।</small>
-            </label>
-
-            <div className="pm-price-preview">
-              <strong>Price Preview</strong>
-
-              {form.sellingPrice.trim() ? (
-                <div className="pm-price-preview-values">
-                  <b>{formatPrice(form.sellingPrice, form.currency)}</b>
-
-                  {form.originalPrice.trim() && (
-                    <>
-                      <del>
-                        {formatPrice(form.originalPrice, form.currency)}
-                      </del>
-
-                      {calculateDiscount(
-                        form.sellingPrice,
-                        form.originalPrice
-                      ) !== null && (
-                        <span>
-                          {calculateDiscount(
-                            form.sellingPrice,
-                            form.originalPrice
-                          )}
-                          % OFF
-                        </span>
-                      )}
-                    </>
-                  )}
-                </div>
-              ) : (
-                <small>
-                  Price ফাঁকা রাখলে Product Free হিসেবে দেখানো হবে।
-                </small>
-              )}
-            </div>
-          </div>
-
-          {editingId && (
-            <div className="pm-inline-note">
-              Edit করার সময় আগের Price স্বয়ংক্রিয়ভাবে দেখানো হচ্ছে।
-              Price মুছতে চাইলে সংশ্লিষ্ট ঘর ফাঁকা করে Save করুন।
-            </div>
-          )}
-        </section>
-
-        <section className="pm-section">
-          <div className="pm-section-heading">
-            <span className="pm-section-number">03</span>
-            <div>
-              <span className="pm-eyebrow">PRODUCT ORGANIZATION</span>
-              <h3>Category & Subcategory</h3>
-              <p>Product-কে সঠিক বিভাগে সাজিয়ে রাখুন।</p>
-            </div>
-          </div>
-
-          <div className="pm-fields">
-            <label>
-              Category
+              Category <b>*</b>
               <select
+                id="pm-category"
                 value={form.categoryId}
                 onChange={(event) =>
                   setForm((current) => ({
@@ -1887,10 +2046,11 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
                     subcategoryId: "",
                   }))
                 }
+                required
               >
-                <option value="">No category selected</option>
-                {categories.map((category) => (
-                  <option key={category.id} value={category.id}>
+                <option value="">Select Category</option>
+                {scopedCategories.map((category) => (
+                  <option value={category.id} key={category.id}>
                     {category.name}
                   </option>
                 ))}
@@ -1901,319 +2061,61 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
               Subcategory
               <select
                 value={form.subcategoryId}
-                disabled={
-                  !form.categoryId ||
-                  availableSubcategories.length === 0
-                }
                 onChange={(event) =>
                   updateField("subcategoryId", event.target.value)
                 }
+                disabled={!form.categoryId || availableSubcategories.length === 0}
               >
-                <option value="">No subcategory selected</option>
-                {availableSubcategories.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
+                <option value="">No Subcategory</option>
+                {availableSubcategories.map((subcategory) => (
+                  <option value={subcategory.id} key={subcategory.id}>
+                    {subcategory.name}
                   </option>
                 ))}
               </select>
             </label>
-          </div>
 
-          {categories.length === 0 && (
-            <div className="pm-inline-note">
-              এখনো কোনো Category নেই। প্রথমে Categories & Subcategories
-              বিভাগে Category তৈরি করুন।
-            </div>
-          )}
-        </section>
-
-        <section className="pm-section">
-          <div className="pm-section-heading">
-            <span className="pm-section-number">04</span>
-            <div>
-              <span className="pm-eyebrow">IMAGE LIBRARY</span>
-              <h3>Product Logo & Gallery</h3>
-              <p>
-                সরাসরি Image Upload করুন অথবা Media Library থেকে নির্বাচন করুন।
-              </p>
-            </div>
-          </div>
-
-          <div className="pm-upload-panel">
-            <label className="pm-upload-button">
-              <span className="pm-upload-icon">＋</span>
-              <strong>
-                {uploading ? "Uploading..." : "Upload Images"}
-              </strong>
-              <small>
-                প্রতি ফাইল সর্বোচ্চ 6 MB · একবারে সর্বোচ্চ 10টি
-              </small>
-
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
-                multiple
-                disabled={uploading || saving}
-                onChange={(event) => {
-                  if (event.target.files) {
-                    void uploadFiles(event.target.files);
-                  }
-                  event.currentTarget.value = "";
-                }}
-              />
-            </label>
-
-            {uploading && (
-              <div className="pm-upload-progress" role="status">
-                <span className="pm-loader" />
-                <span>{uploadProgress}</span>
-              </div>
-            )}
-
-            <p className="pm-picker-instruction">
-              এখানে শুধু Image Upload করা যাবে। Upload করা Image
-              স্বয়ংক্রিয়ভাবে Media Library-তে যুক্ত হবে।
-            </p>
-          </div>
-
-          <div className="pm-media-summary">
-            <div>
-              <strong>Product Logo</strong>
-              <small>
-                {form.logoMediaId
-                  ? mediaName(form.logoMediaId)
-                  : "No logo selected"}
-              </small>
-            </div>
-
-            {form.logoMediaId && (
-              <button
-                type="button"
-                onClick={() => updateField("logoMediaId", "")}
-              >
-                Remove Logo
-              </button>
-            )}
-          </div>
-
-          {form.logoMediaId &&
-            galleryMedia.find(
-              (item) => item.id === form.logoMediaId
-            ) && (
-              <div className="pm-logo-preview">
-                {renderImagePreview(
-                  galleryMedia.find(
-                    (item) => item.id === form.logoMediaId
-                  )!,
-                  "pm-logo-image"
-                )}
-              </div>
-            )}
-
-          <div className="pm-media-summary">
-            <div>
-              <strong>Product Gallery</strong>
-              <small>
-                {form.mediaIds.length} of {MAX_GALLERY_ITEMS} images selected
-              </small>
-            </div>
-
-            <button
-              type="button"
-              className="pm-media-open"
-              onClick={() => setShowMedia((current) => !current)}
-            >
-              {showMedia ? "Hide Media Library" : "Choose Images"}
-            </button>
-          </div>
-
-          {showMedia && (
-            <div className="pm-media-picker">
-              <label className="pm-media-search">
-                Search Media Library
-                <input
-                  value={mediaSearch}
-                  onChange={(event) => setMediaSearch(event.target.value)}
-                  placeholder="Search image name..."
-                />
-              </label>
-
-              {filteredMedia.length === 0 ? (
-                <div className="pm-inline-note">
-                  Media Library-তে কোনো Image পাওয়া যায়নি।
-                  উপরের Upload অপশন ব্যবহার করুন।
-                </div>
-              ) : (
-                <>
-                  <p className="pm-picker-instruction">
-                    Image-কে Logo করতে “Set as Logo” চাপুন।
-                    Gallery-তে যোগ করতে “Add to Gallery” নির্বাচন করুন।
-                  </p>
-
-                  <div className="pm-media-grid">
-                                        {filteredMedia.map((item) => {
-                      const isLogo = form.logoMediaId === item.id;
-                      const isGallery = form.mediaIds.includes(item.id);
-
-                      return (
-                        <article
-                          className={`pm-media-card ${isLogo ? "selected" : ""}`}
-                          key={item.id}
-                        >
-                          {renderImagePreview(item, "pm-media-preview")}
-                          <strong title={item.name}>{item.name}</strong>
-                          <small className="pm-media-type">
-                            {item.mediaType}
-                          </small>
-
-                          <div className="pm-media-actions">
-                            {item.mediaType === "IMAGE" && (
-                              <button
-                                type="button"
-                                className={isLogo ? "active" : ""}
-                                onClick={() =>
-                                  updateField(
-                                    "logoMediaId",
-                                    isLogo ? "" : item.id
-                                  )
-                                }
-                              >
-                                {isLogo ? "Logo Selected" : "Set as Logo"}
-                              </button>
-                            )}
-
-                            <button
-                              type="button"
-                              className={isGallery ? "active" : ""}
-                              onClick={() => toggleGalleryImage(item.id)}
-                              disabled={
-                                !isGallery &&
-                                form.mediaIds.length >= MAX_GALLERY_ITEMS
-                              }
-                            >
-                              {isGallery
-                                ? "Remove Gallery"
-                                : "Add to Gallery"}
-                            </button>
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-
-                  {filteredMedia.length === 0 && (
-                    <div className="pm-inline-note">
-                      এই নামে কোনো Media পাওয়া যায়নি।
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-          )}
-
-        
-          {form.mediaIds.length > 0 && (
-            <div className="pm-selected-list">
-              <strong>Selected Gallery Images</strong>
-              {form.mediaIds.map((id) => (
-                <div key={id}>
-                  <span>{mediaName(id)}</span>
-                  <button
-                    type="button"
-                    onClick={() => toggleGalleryImage(id)}
-                  >
-                    Remove
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-                {form.type === "ANDROID_APK" && (
-          <section className="pm-section">
-            <div className="pm-section-heading">
-              <span className="pm-section-number">05</span>
-              <div>
-                <span className="pm-eyebrow">
-                  APK RELEASE MANAGEMENT
-                </span>
-                <h3>APK Version Manager</h3>
-                <p>
-                  R2 Storage ব্যবহার করে APK Upload, Version History
-                  এবং Publishing নিয়ন্ত্রণ করুন।
-                </p>
-              </div>
-            </div>
-
-            {editingId ? (
-              <AdminApkManager />
-            ) : (
-              <div className="pm-inline-note">
-                প্রথমে Android APK Product তৈরি করুন। এরপর এই Product
-                Edit করলে APK Version Manager থেকে APK File Upload
-                ও Publish করতে পারবেন।
-              </div>
-            )}
-          </section>
-        )}
-
-        {form.type === "PLAY_STORE_APP" && (
-          <section className="pm-section">
-            <div className="pm-section-heading">
-              <span className="pm-section-number">05</span>
-              <div>
-                <span className="pm-eyebrow">
-                  GOOGLE PLAY STORE
-                </span>
-                <h3>Play Store Application</h3>
-                <p>
-                  এই Application-এর Download Action সরাসরি
-                  Google Play Store খুলবে।
-                </p>
-              </div>
-            </div>
-
-            <label className="pm-download-field">
-              Google Play Store URL <b>*</b>
-              <input
-                type="url"
-                required
-                value={form.playStoreUrl}
-                onChange={(event) =>
-                  updateField("playStoreUrl", event.target.value)
-                }
-                placeholder="https://play.google.com/store/apps/details?id=..."
-              />
-            </label>
-          </section>
-        )}
-
-        <section className="pm-section">
-          <div className="pm-section-heading">
-            <span className="pm-section-number">06</span>
-            <div>
-              <span className="pm-eyebrow">PUBLISHING CONTROL</span>
-              <h3>Visibility & Display</h3>
-              <p>
-                Product-এর প্রকাশনা, অবস্থান এবং Featured Status
-                নিয়ন্ত্রণ করুন।
-              </p>
-            </div>
-          </div>
-
-          <div className="pm-fields">
             <label>
-              Publishing Status
-              <select
-                value={form.publishStatus}
+              Selling Price
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={form.sellingPrice}
                 onChange={(event) =>
-                  updateField("publishStatus", event.target.value)
+                  updateField("sellingPrice", event.target.value)
+                }
+                placeholder="0.00"
+              />
+            </label>
+
+            <label>
+              Original Price
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={form.originalPrice}
+                onChange={(event) =>
+                  updateField("originalPrice", event.target.value)
+                }
+                placeholder="0.00"
+              />
+            </label>
+
+            <label>
+              Currency
+              <select
+                value={form.currency}
+                onChange={(event) =>
+                  updateField("currency", event.target.value)
                 }
               >
-                {PUBLISH_STATUSES.map(([value, label]) => (
-                  <option value={value} key={value}>{label}</option>
-                ))}
+                <option value="INR">INR — Indian Rupee</option>
+                <option value="USD">USD — US Dollar</option>
+                <option value="EUR">EUR — Euro</option>
+                <option value="GBP">GBP — Pound Sterling</option>
+                <option value="BDT">BDT — Bangladeshi Taka</option>
               </select>
             </label>
 
@@ -2221,8 +2123,6 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
               Display Order
               <input
                 type="number"
-                min="0"
-                max="100000"
                 value={form.displayOrder}
                 onChange={(event) =>
                   updateField("displayOrder", event.target.value)
@@ -2234,78 +2134,329 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
               Priority
               <input
                 type="number"
-                min="0"
-                max="100000"
                 value={form.priority}
-                onChange={(event) => updateField("priority", event.target.value)}
-              />
-            </label>
-          </div>
-
-          <div className="pm-switch-list">
-            <label className="pm-switch">
-              <input
-                type="checkbox"
-                checked={form.isFeatured}
                 onChange={(event) =>
-                  updateField("isFeatured", event.target.checked)
+                  updateField("priority", event.target.value)
                 }
               />
-              <span className="pm-switch-ui" />
-              <span>
-                <strong>Featured Product</strong>
-                <small>বিশেষ Product হিসেবে চিহ্নিত করুন।</small>
-              </span>
             </label>
 
-            <label className="pm-switch">
-              <input
-                type="checkbox"
-                checked={form.isVisible}
-                onChange={(event) =>
-                  updateField("isVisible", event.target.checked)
-                }
-              />
-              <span className="pm-switch-ui" />
-              <span>
-                <strong>Visible on Website</strong>
-                <small>
-                  Public Website-এ Product দেখানোর অনুমতি দিন।
-                </small>
-              </span>
-            </label>
+            <div className="pm-full pm-discount-preview">
+              {calculateDiscount(form.sellingPrice, form.originalPrice) !==
+                null && (
+                <span>
+                  {calculateDiscount(
+                    form.sellingPrice,
+                    form.originalPrice
+                  )}
+                  % Discount
+                </span>
+              )}
+              {form.sellingPrice && (
+                <strong>
+                  Preview: {formatPrice(form.sellingPrice, form.currency)}
+                </strong>
+              )}
+              {form.originalPrice && (
+                <del>
+                  {formatPrice(form.originalPrice, form.currency)}
+                </del>
+              )}
+            </div>
+
+            <div className="pm-full pm-checkbox-row">
+              <label className="pm-checkbox">
+                <input
+                  type="checkbox"
+                  checked={form.isFeatured}
+                  onChange={(event) =>
+                    updateField("isFeatured", event.target.checked)
+                  }
+                />
+                <span>Featured Product</span>
+              </label>
+
+              <label className="pm-checkbox">
+                <input
+                  type="checkbox"
+                  checked={form.isVisible}
+                  onChange={(event) =>
+                    updateField("isVisible", event.target.checked)
+                  }
+                />
+                <span>Visible on Website</span>
+              </label>
+            </div>
           </div>
         </section>
 
-        <section className="pm-section">
+        <section className="pm-section" id="pm-media-section">
+          <div className="pm-section-heading">
+            <span className="pm-section-number">03</span>
+            <div>
+              <span className="pm-eyebrow">PRODUCT IMAGES</span>
+              <h3>Logo & Image Gallery</h3>
+              <p>Product-এর প্রধান Image এবং অতিরিক্ত Gallery Image নির্বাচন করুন।</p>
+            </div>
+          </div>
+
+          <div className="pm-media-toolbar">
+            <button
+              type="button"
+              onClick={() => setShowMedia((current) => !current)}
+              aria-expanded={showMedia}
+            >
+              {showMedia ? "Hide Media Library" : "Open Media Library"}
+            </button>
+
+            <label className="pm-upload-button">
+              {uploading ? "Uploading..." : "Upload Images"}
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                disabled={uploading || saving}
+                onChange={(event) => {
+                  if (event.target.files) {
+                    void uploadFiles(event.target.files);
+                    event.target.value = "";
+                  }
+                }}
+              />
+            </label>
+          </div>
+
+          {uploadProgress && (
+            <div className="pm-upload-progress" role="status">
+              <span className="pm-loader" />
+              {uploadProgress}
+            </div>
+          )}
+
+          {form.logoMediaId && (
+            <div className="pm-selected-logo">
+              <strong>Selected Main Image</strong>
+              <span>{mediaName(form.logoMediaId)}</span>
+              <button
+                type="button"
+                onClick={() => updateField("logoMediaId", "")}
+              >
+                Remove
+              </button>
+            </div>
+          )}
+
+          {showMedia && (
+            <div className="pm-media-library">
+              <div className="pm-media-search">
+                <input
+                  value={mediaSearch}
+                  onChange={(event) => setMediaSearch(event.target.value)}
+                  placeholder="Search images..."
+                />
+                <span>
+                  {form.mediaIds.length}/{MAX_GALLERY_ITEMS} selected
+                </span>
+              </div>
+
+              {filteredMedia.length === 0 ? (
+                <div className="pm-empty">
+                  <strong>No Images Found</strong>
+                  <p>Media Library-তে কোনো matching Image নেই।</p>
+                </div>
+              ) : (
+                <div className="pm-media-grid">
+                  {filteredMedia.map((item) => {
+                    const isLogo = form.logoMediaId === item.id;
+                    const isGallery = form.mediaIds.includes(item.id);
+
+                    return (
+                      <div className="pm-media-card" key={item.id}>
+                        <button
+                          type="button"
+                          className={`pm-media-image ${
+                            isGallery ? "selected" : ""
+                          }`}
+                          onClick={() => toggleGalleryImage(item.id)}
+                          aria-label={`Toggle ${item.name} in gallery`}
+                        >
+                          {renderImagePreview(item)}
+                          {isGallery && (
+                            <span className="pm-media-check">✓</span>
+                          )}
+                        </button>
+
+                        <div className="pm-media-meta">
+                          <span title={item.name}>{item.name}</span>
+                          <button
+                            type="button"
+                            className={isLogo ? "active" : ""}
+                            onClick={() => updateField("logoMediaId", item.id)}
+                          >
+                            {isLogo ? "Main Image ✓" : "Set Main"}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {form.mediaIds.length > 0 && (
+            <div className="pm-selected-gallery">
+              <strong>Selected Gallery Images ({form.mediaIds.length})</strong>
+              <div className="pm-selected-gallery-list">
+                {form.mediaIds.map((id) => {
+                  const item = media.find((entry) => entry.id === id);
+                  if (!item) return null;
+
+                  return (
+                    <div key={id}>
+                      {renderImagePreview(item)}
+                      <button
+                        type="button"
+                        onClick={() => toggleGalleryImage(id)}
+                        aria-label={`Remove ${item.name}`}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {!isFashionForm &&
+          ["ANDROID_APK", "PLAY_STORE_APP"].includes(form.type) && (
+            <section className="pm-section">
+              <div className="pm-section-heading">
+                <span className="pm-section-number">04</span>
+                <div>
+                  <span className="pm-eyebrow">APPLICATION RELEASES</span>
+                  <h3>APK & Version Management</h3>
+                  <p>
+                    APK file, version, release information এবং download
+                    configuration পরিচালনা করুন।
+                  </p>
+                </div>
+              </div>
+
+              <div className="pm-fields">
+                <label>
+                  Download Mode
+                  <select
+                    value={form.downloadMode}
+                    onChange={(event) =>
+                      updateField("downloadMode", event.target.value)
+                    }
+                  >
+                    <option value="">Select Download Mode</option>
+                    {DOWNLOAD_MODES.map(([value, label]) => (
+                      <option value={value} key={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                {form.type === "ANDROID_APK" && (
+                  <label>
+                    APK Download URL
+                    <input
+                      value={form.apkUrl}
+                      onChange={(event) =>
+                        updateField("apkUrl", event.target.value)
+                      }
+                      placeholder="https://..."
+                    />
+                  </label>
+                )}
+
+                {form.type === "PLAY_STORE_APP" && (
+                  <label>
+                    Google Play Store URL
+                    <input
+                      value={form.playStoreUrl}
+                      onChange={(event) =>
+                        updateField("playStoreUrl", event.target.value)
+                      }
+                      placeholder="https://play.google.com/store/apps/..."
+                    />
+                  </label>
+                )}
+
+                {form.downloadMode === "COMING_SOON" && (
+                  <label className="pm-full">
+                    Coming Soon Message
+                    <input
+                      value={form.comingSoonMessage}
+                      onChange={(event) =>
+                        updateField("comingSoonMessage", event.target.value)
+                      }
+                      placeholder="Coming soon..."
+                    />
+                  </label>
+                )}
+              </div>
+
+              {editingId && form.type === "ANDROID_APK" && (
+                <div className="pm-apk-manager">
+                  <AdminApkManager productId={editingId} />
+                </div>
+              )}
+
+              {!editingId && (
+                <p className="pm-hint">
+                  প্রথমে Product Save করুন। এরপর Edit Mode-এ APK Version
+                  Management ব্যবহার করতে পারবেন।
+                </p>
+              )}
+            </section>
+          )}
+                <section className="pm-section">
+          <div className="pm-section-heading">
+            <span className="pm-section-number">05</span>
+            <div>
+              <span className="pm-eyebrow">SEARCH VISIBILITY</span>
+              <h3>SEO Settings</h3>
+              <p>Search Engine-এ Product-এর তথ্য কেমন দেখাবে তা নির্ধারণ করুন।</p>
+            </div>
+          </div>
+
           <button
             type="button"
-            className="pm-seo-toggle"
+            className="pm-secondary-toggle"
             onClick={() => setShowSeo((current) => !current)}
             aria-expanded={showSeo}
           >
-            <span className="pm-section-number">07</span>
-            <span className="pm-seo-title">
-              <span className="pm-eyebrow">SEARCH ENGINE OPTIMIZATION</span>
-              <strong>SEO Information</strong>
-              <small>
-                Search Title, Description, Keywords ও Canonical URL
-              </small>
-            </span>
-            <span className="pm-toggle-label">
-              {showSeo ? "Hide SEO" : "Open SEO"}
-            </span>
+            {showSeo ? "Hide SEO Settings" : "Edit SEO Settings"}
           </button>
 
           {showSeo && (
             <div className="pm-fields pm-seo-fields">
-              <label className="pm-full">
+              <label>
                 SEO Title
                 <input
-                  maxLength={70}
+                  maxLength={160}
                   value={form.seoTitle}
-                  onChange={(event) => updateField("seoTitle", event.target.value)}
-                  placeholder="Search engine title"
+                  onChange={(event) =>
+                    updateField("seoTitle", event.target.value)
+                  }
+                />
+              </label>
+
+              <label>
+                Canonical URL
+                <input
+                  value={form.canonicalUrl}
+                  onChange={(event) =>
+                    updateField("canonicalUrl", event.target.value)
+                  }
+                  placeholder="https://..."
                 />
               </label>
 
@@ -2313,19 +2464,17 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
                 SEO Description
                 <textarea
                   rows={3}
-                  maxLength={320}
+                  maxLength={500}
                   value={form.seoDescription}
                   onChange={(event) =>
                     updateField("seoDescription", event.target.value)
                   }
-                  placeholder="Search engine description"
                 />
               </label>
 
               <label className="pm-full">
                 SEO Keywords
                 <input
-                  maxLength={500}
                   value={form.seoKeywords}
                   onChange={(event) =>
                     updateField("seoKeywords", event.target.value)
@@ -2333,1494 +2482,524 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
                   placeholder="keyword one, keyword two"
                 />
               </label>
-
-              <label className="pm-full">
-                Canonical URL
-                <input
-                  type="url"
-                  maxLength={500}
-                  value={form.canonicalUrl}
-                  onChange={(event) =>
-                    updateField("canonicalUrl", event.target.value)
-                  }
-                  placeholder="https://example.com/product"
-                />
-              </label>
             </div>
           )}
         </section>
 
-        <div className="pm-form-actions">
-          <button
-            type="button"
-            className="pm-secondary"
-            onClick={resetForm}
-            disabled={saving || uploading}
-          >
-            {editingId ? "Cancel Editing" : "Clear Form"}
-          </button>
-
-          <button
-            type="submit"
-            className="pm-submit"
-            disabled={saving || uploading}
-          >
-            {saving
-              ? "Saving Product..."
-              : editingId
-                ? "Save Product Changes"
-                : "Create Product"}
-          </button>
-        </div>
-      </form>
-
-      <section className="pm-directory">
-        <div className="pm-directory-heading">
-          <div>
-            <span className="pm-eyebrow">PRODUCT DATABASE</span>
-            <h3>Saved Products</h3>
-            <p>
-              আপনার তৈরি করা Product-গুলোর তালিকা ও Management Control।
-            </p>
+        <section className="pm-section pm-publish-section">
+          <div className="pm-section-heading">
+            <span className="pm-section-number">06</span>
+            <div>
+              <span className="pm-eyebrow">PUBLISHING CONTROL</span>
+              <h3>Save & Publish</h3>
+              <p>Product-টি Draft হিসেবে রাখুন অথবা Website-এ Publish করুন।</p>
+            </div>
           </div>
-          <span className="pm-total">{departmentProducts.length} PRODUCTS</span>
-        </div>
 
-        <div className="pm-filter-panel">
-          <label className="pm-search">
-            <span>Search Products</span>
-            <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Name, slug, description or category..."
-            />
-          </label>
-
-          <div className="pm-filter-grid">
+          <div className="pm-fields">
             <label>
-              Publishing Status
+              Publish Status
               <select
-                value={statusFilter}
-                onChange={(event) => setStatusFilter(event.target.value)}
+                value={form.publishStatus}
+                onChange={(event) =>
+                  updateField("publishStatus", event.target.value)
+                }
               >
-                <option value="all">All Statuses</option>
                 {PUBLISH_STATUSES.map(([value, label]) => (
-                  <option value={value} key={value}>{label}</option>
-                ))}
-              </select>
-            </label>
-
-            <label>
-              Product Type
-              <select
-                value={typeFilter}
-                onChange={(event) => setTypeFilter(event.target.value)}
-              >
-                <option value="all">All Product Types</option>
-                {PRODUCT_TYPES.map(([value, label]) => (
-                  <option value={value} key={value}>{label}</option>
+                  <option value={value} key={value}>
+                    {label}
+                  </option>
                 ))}
               </select>
             </label>
           </div>
 
-          <div className="pm-filter-footer">
-            <span>{filteredProducts.length} matching products</span>
+          <div className="pm-form-actions">
             <button
               type="button"
-              onClick={() => {
-                setSearch("");
-                setStatusFilter("all");
-                setTypeFilter("all");
-              }}
+              className="pm-cancel-button"
+              onClick={resetForm}
+              disabled={saving || uploading}
             >
-              Reset Filters
+              Reset Form
+            </button>
+
+            <button
+              type="submit"
+              className="pm-save-button"
+              disabled={saving || uploading || descriptionErrors.length > 0}
+            >
+              {saving
+                ? "Saving Product..."
+                : editingId
+                  ? "Save Product Changes"
+                  : form.publishStatus === "published"
+                    ? "Create & Publish"
+                    : "Create Product"}
             </button>
           </div>
+        </section>
+      </form>
+
+      <section className="pm-section pm-products-section">
+        <div className="pm-section-heading">
+          <span className="pm-section-number">07</span>
+          <div>
+            <span className="pm-eyebrow">PRODUCT DATABASE</span>
+            <h3>
+              {isFashionDepartment
+                ? "Fashion Products"
+                : "Application Products"}
+            </h3>
+            <p>Draft এবং Published Product আলাদাভাবে পরিচালনা করুন।</p>
+          </div>
+        </div>
+
+        <div className="pm-list-filters">
+          <input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search by name, slug or category..."
+          />
+
+          <select
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value)}
+          >
+            <option value="all">All Statuses</option>
+            <option value="draft">Draft</option>
+            <option value="published">Published</option>
+            <option value="archived">Archived</option>
+          </select>
+
+          <select
+            value={typeFilter}
+            onChange={(event) => setTypeFilter(event.target.value)}
+          >
+            <option value="all">All Types</option>
+            {PRODUCT_TYPES.filter(([value]) =>
+              department === "ALL"
+                ? true
+                : department === "OTHER_TOOLS"
+                  ? ["WEB_APP", "ONLINE_TOOL"].includes(value)
+                  : department === "DIGITAL_PRODUCTS"
+                    ? value === "DIGITAL_PRODUCT"
+                    : value === department
+            ).map(([value, label]) => (
+              <option value={value} key={value}>
+                {label}
+              </option>
+            ))}
+          </select>
         </div>
 
         {loading ? (
           <div className="pm-empty">
             <span className="pm-loader" />
-            Loading product records...
+            <p>Loading Products...</p>
           </div>
         ) : filteredProducts.length === 0 ? (
           <div className="pm-empty">
-            <span className="pm-empty-icon">P</span>
             <strong>No Products Found</strong>
             <p>
-              {products.length === 0
-                ? "এখনো কোনো Product তৈরি করা হয়নি।"
-                : "আপনার Search বা Filter অনুযায়ী কোনো Product পাওয়া যায়নি।"}
+              Search বা Filter পরিবর্তন করুন অথবা নতুন Product তৈরি করুন।
             </p>
           </div>
         ) : (
-          <div className="pm-product-list">
-            {filteredProducts.map((product) => {
-              const status = product.publishStatus || product.status;
-              const productType =
-                product.customType?.trim() ||
-                PRODUCT_TYPES.find(([value]) => value === product.type)?.[1] ||
-                "Digital Product";
-              const logoPreview = product.logo
-                ? previewUrls[product.logo.id]
-                : "";
-              const sellingPrice = formatPrice(
-                product.sellingPrice,
-                product.currency
+          <>
+            {(["published", "draft", "archived"] as const).map((status) => {
+              const group = filteredProducts.filter(
+                (product) => product.publishStatus === status
               );
-              const originalPrice = formatPrice(
-                product.originalPrice,
-                product.currency
-              );
-              const discount = calculateDiscount(
-                product.sellingPrice,
-                product.originalPrice
-              );
+
+              if (statusFilter !== "all" && statusFilter !== status) {
+                return null;
+              }
 
               return (
-                <article className="pm-product-card" key={product.id}>
-                  <div className="pm-product-header">
-                    <div className="pm-product-identity">
-                      {logoPreview && (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          className="pm-product-logo"
-                          src={logoPreview}
-                          alt={product.logo?.altText || product.name}
-                        />
-                      )}
-                      <span className="pm-product-type">{productType}</span>
-                      <h4>{product.name}</h4>
-                      <code>/{product.slug}</code>
-                    </div>
-
-                    <span className={`pm-status pm-status-${status}`}>
-                      {statusLabel(status)}
-                    </span>
+                <div className="pm-product-group" key={status}>
+                  <div className="pm-product-group-heading">
+                    <h4>{statusLabel(status)}</h4>
+                    <span>{group.length}</span>
                   </div>
 
-                  {product.shortDescription && (
-                    <p className="pm-short-description">
-                      {product.shortDescription}
+                  {group.length === 0 ? (
+                    <p className="pm-group-empty">
+                      এই বিভাগে কোনো Product নেই।
                     </p>
-                  )}
+                  ) : (
+                    <div className="pm-product-list">
+                      {group.map((product) => {
+                        const logo = product.logo;
+                        const image =
+                          logo && isImageMedia(logo) ? logo : null;
 
-                  {(sellingPrice || originalPrice) && (
-                    <div className="pm-saved-price">
-                      <strong>{sellingPrice || "Price unavailable"}</strong>
-                      {originalPrice && originalPrice !== sellingPrice && (
-                        <del>{originalPrice}</del>
-                      )}
-                      {discount !== null && <span>{discount}% OFF</span>}
+                        return (
+                          <article
+                            className="pm-product-card"
+                            key={product.id}
+                          >
+                            <div className="pm-product-thumb">
+                              {image ? (
+                                renderImagePreview(image)
+                              ) : (
+                                <span>
+                                  {product.type === "FASHION" ? "F" : "P"}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="pm-product-info">
+                              <strong title={product.name}>
+                                {product.name}
+                              </strong>
+                              <small>
+                                {product.category?.name || "Uncategorized"}
+                                {" · "}
+                                {PRODUCT_TYPES.find(
+                                  ([value]) => value === product.type
+                                )?.[1] || product.type}
+                              </small>
+                              <div className="pm-product-price">
+                                {formatPrice(
+                                  product.sellingPrice,
+                                  product.currency
+                                )}
+                                {product.originalPrice &&
+                                  Number(product.originalPrice) >
+                                    Number(product.sellingPrice) && (
+                                    <del>
+                                      {formatPrice(
+                                        product.originalPrice,
+                                        product.currency
+                                      )}
+                                    </del>
+                                  )}
+                              </div>
+                            </div>
+
+                            <div className="pm-product-actions">
+                              <button
+                                type="button"
+                                onClick={() => startEditing(product)}
+                                disabled={saving || Boolean(deletingId)}
+                              >
+                                Edit
+                              </button>
+
+                              {status === "published" ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void changePublishStatus(product, "draft")
+                                  }
+                                  disabled={saving || Boolean(deletingId)}
+                                >
+                                  Move to Draft
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void changePublishStatus(
+                                      product,
+                                      "published"
+                                    )
+                                  }
+                                  disabled={saving || Boolean(deletingId)}
+                                >
+                                  Publish
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                className="pm-delete-button"
+                                onClick={() => void deleteProduct(product)}
+                                disabled={
+                                  deletingId === product.id || saving
+                                }
+                              >
+                                {deletingId === product.id
+                                  ? "Deleting..."
+                                  : "Delete"}
+                              </button>
+                            </div>
+                          </article>
+                        );
+                      })}
                     </div>
                   )}
-
-                  <div className="pm-product-tags">
-                    {product.category?.name && (
-                      <span>{product.category.name}</span>
-                    )}
-                    {product.subcategory?.name && (
-                      <span>{product.subcategory.name}</span>
-                    )}
-                    {product.downloadConfig?.mode && (
-                      <span>
-                        {product.downloadConfig.mode.replace("_", " ")}
-                      </span>
-                    )}
-                    {product.mediaItems?.length > 0 && (
-                      <span>{product.mediaItems.length} Gallery Items</span>
-                    )}
-                    {product.isFeatured && (
-                      <span className="pm-featured-tag">Featured</span>
-                    )}
-                    <span
-                      className={
-                        product.isVisible
-                          ? "pm-visible-tag"
-                          : "pm-hidden-tag"
-                      }
-                    >
-                      {product.isVisible ? "Visible" : "Hidden"}
-                    </span>
-                  </div>
-
-                  <div className="pm-product-footer">
-                    <div className="pm-order-info">
-                      <span>
-                        Display Order <strong>{product.displayOrder ?? 0}</strong>
-                      </span>
-                      <span>
-                        Priority <strong>{product.priority ?? 0}</strong>
-                      </span>
-                    </div>
-
-                    <div className="pm-product-actions">
-                      <button
-                        type="button"
-                        className="pm-edit-button"
-                        onClick={() => startEditing(product)}
-                        disabled={Boolean(deletingId) || uploading}
-                      >
-                        Edit Product
-                      </button>
-
-                      <button
-                        type="button"
-                        className="pm-delete-button"
-                        onClick={() => void deleteProduct(product)}
-                        disabled={Boolean(deletingId) || uploading}
-                      >
-                        {deletingId === product.id
-                          ? "Deleting..."
-                          : "Delete Product"}
-                      </button>
-                    </div>
-                  </div>
-                </article>
+                </div>
               );
             })}
-          </div>
+          </>
         )}
-      </section>
-
-      <style jsx>{`
-                  
-          .pm-stat-icon.published {
-          color: #8af0c9;
-          border-color: #286b5b;
-          background: #10372f;
-        }
-
-        .pm-stat-icon.draft {
-          color: #c4d3eb;
-        }
-
-        .pm-stat-icon.featured {
-          color: #f2d58b;
-          border-color: #6a5934;
-          background: #332b1c;
-        }
-
-        .pm-stat div {
-          display: grid;
-          gap: 4px;
+              <style jsx>{`
+        .pm-root {
+          --pm-bg: #071321;
+          --pm-panel: #0d1d30;
+          --pm-panel-soft: #10243a;
+          --pm-border: rgba(115, 167, 205, 0.19);
+          --pm-text: #eaf4ff;
+          --pm-muted: #8fa9c2;
+          --pm-cyan: #28d9ed;
+          --pm-blue: #258cff;
+          --pm-green: #24d6a0;
+          --pm-red: #ff647c;
+          color: var(--pm-text);
+          width: 100%;
           min-width: 0;
-        }
-
-        .pm-stat strong {
-          font-size: 19px;
-          color: #eaf4ff;
-        }
-
-        .pm-stat small {
-          font-size: 9px;
-          color: #91a8c2;
-        }
-
-        .pm-message {
-          display: grid;
-          gap: 4px;
-          margin: 0 0 16px;
-          padding: 13px 15px;
-          border-radius: 11px;
-          font-size: 11px;
-          line-height: 1.7;
-        }
-
-        .pm-message strong {
-          font-size: 9px;
-          text-transform: uppercase;
-          letter-spacing: 1px;
-        }
-
-        .pm-message.success {
-          border: 1px solid #286b61;
-          background: #102e30;
-          color: #8ce8d7;
-        }
-
-        .pm-message.error {
-          border: 1px solid #87434c;
-          background: #321c2a;
-          color: #ffbdc5;
-        }
-
-        .pm-form {
-          display: grid;
-          gap: 13px;
-          scroll-margin-top: 90px;
-        }
-
-        .pm-edit-banner {
           display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 12px;
-          flex-wrap: wrap;
-          padding: 14px;
-          border: 1px solid #247c91;
-          border-radius: 12px;
-          background: #103244;
+          flex-direction: column;
+          gap: 18px;
+          padding: 16px;
+          box-sizing: border-box;
         }
 
-        .pm-edit-banner div {
-          display: grid;
-          gap: 5px;
+        .pm-root * {
+          box-sizing: border-box;
         }
 
-        .pm-edit-banner strong {
-          color: #8cecff;
-          font-size: 12px;
+        .pm-root button,
+        .pm-root input,
+        .pm-root select,
+        .pm-root textarea {
+          font: inherit;
         }
 
-        .pm-edit-banner small {
-          color: #a8c8d8;
-          font-size: 10px;
-        }
-
-        .pm-edit-banner button,
-        .pm-media-summary button {
-          padding: 9px 12px;
-          border: 1px solid #42718a;
-          border-radius: 8px;
-          background: #172a40;
-          color: #eaf4ff;
-          font-size: 10px;
-          font-weight: 750;
+        .pm-root button {
           cursor: pointer;
         }
 
-        .pm-section {
-          display: grid;
-          gap: 17px;
-          padding: 18px;
-          border: 1px solid #263e57;
-          border-radius: 15px;
-          background: linear-gradient(145deg, #102139, #0b192b);
+        .pm-root button:disabled {
+          cursor: not-allowed;
+          opacity: 0.55;
         }
 
-        .pm-section-heading {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          padding-bottom: 14px;
-          border-bottom: 1px solid #293f56;
-        }
-
-        .pm-section-number {
-          display: grid;
-          place-items: center;
-          width: 38px;
-          height: 38px;
-          flex-shrink: 0;
-          border: 1px solid #286176;
-          border-radius: 12px;
-          background: #10344a;
-          color: #76e4df;
-          font-size: 12px;
-          font-weight: 900;
-        }
-
-        .pm-section-heading h3 {
-          margin: 4px 0;
-          font-size: 15px;
-          font-weight: 850;
-        }
-
-        .pm-section-heading p {
-          margin: 0;
-          color: #8fa8c0;
-          font-size: 10px;
-          line-height: 1.7;
-        }
-
-        .pm-fields {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 14px;
-        }
-
-        .pm-section label,
-        .pm-filter-panel label {
-          display: grid;
-          gap: 7px;
-          color: #b7c8dc;
-          font-size: 10px;
-          font-weight: 750;
-          min-width: 0;
-        }
-
-        .pm-section label b {
-          color: #ffabb5;
-        }
-
-        .pm-section input:not([type="checkbox"]):not([type="file"]),
-        .pm-section textarea,
-        .pm-section select,
-        .pm-filter-panel input,
-        .pm-filter-panel select {
+        .pm-root input,
+        .pm-root select,
+        .pm-root textarea {
           width: 100%;
-          box-sizing: border-box;
-          padding: 12px 13px;
-          border: 1px solid #304a63;
-          border-radius: 9px;
-          background: #081629;
-          color: #edf5ff;
-          font: inherit;
-          font-size: 12px;
+          min-width: 0;
+          color: var(--pm-text);
+          background: #071727;
+          border: 1px solid var(--pm-border);
+          border-radius: 10px;
+          padding: 11px 12px;
           outline: none;
+          transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .pm-root input:focus,
+        .pm-root select:focus,
+        .pm-root textarea:focus {
+          border-color: var(--pm-cyan);
+          box-shadow: 0 0 0 3px rgba(40, 217, 237, 0.1);
+        }
+
+        .pm-root input::placeholder,
+        .pm-root textarea::placeholder {
+          color: #617d98;
+        }
+
+        .pm-root select option {
+          background: #0d1d30;
+          color: var(--pm-text);
+        }
+
+        .pm-root label {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
           min-width: 0;
+          color: #c6d8e9;
+          font-size: 13px;
+          font-weight: 600;
         }
 
-        .pm-section input:focus,
-        .pm-section textarea:focus,
-        .pm-section select:focus,
-        .pm-filter-panel input:focus,
-        .pm-filter-panel select:focus {
-          border-color: #61d9dc;
-          box-shadow: 0 0 0 2px #61d9dc15;
+        .pm-root label b {
+          color: var(--pm-red);
         }
 
-        .pm-section textarea {
-          resize: vertical;
-          line-height: 1.7;
-        }
-
-        .pm-section label small {
-          color: #819bb2;
-          font-size: 9px;
-          font-weight: 500;
-          line-height: 1.6;
-        }
-
-        .pm-full {
-          grid-column: 1 / -1;
+        .pm-root .pm-section {
+          width: 100%;
           min-width: 0;
+          padding: 20px;
+          border: 1px solid var(--pm-border);
+          border-radius: 16px;
+          background:
+            radial-gradient(
+              ellipse at top right,
+              rgba(31, 145, 205, 0.08),
+              transparent 45%
+            ),
+            var(--pm-panel);
+          display: flex;
+          flex-direction: column;
+          gap: 20px;
         }
 
-        .pm-description-label {
-          display: grid;
-          gap: 5px;
-          margin-bottom: 10px;
-        }
-
-        .pm-description-label strong {
-          color: #dceeff;
-          font-size: 11px;
-        }
-
-        .pm-description-label small {
-          color: #91a8c2;
-          font-size: 9px;
-          line-height: 1.7;
-        }
-
-        .pm-description-block {
-          display: grid;
-          gap: 6px;
-          margin-top: 10px;
-          padding: 12px;
-          border: 1px solid #87434c;
-          border-radius: 9px;
-          background: #321c2a;
-          color: #ffc1c8;
-        }
-
-        .pm-description-block strong {
-          font-size: 10px;
-        }
-
-        .pm-description-block p {
-          margin: 0;
-          font-size: 10px;
-          line-height: 1.6;
-        }
-
-        .pm-description-block small {
-          color: #ffadb8;
-          font-size: 9px;
-        }
-
-        .pm-version-panel {
-          display: grid;
-          gap: 14px;
-          margin-top: 16px;
-          padding: 15px;
-          border: 1px solid #2c5269;
-          border-radius: 12px;
-          background: #0a1c30;
-        }
-
-        .pm-version-heading {
+        .pm-root .pm-section-heading {
           display: flex;
           align-items: flex-start;
-          justify-content: space-between;
-          gap: 12px;
-          flex-wrap: wrap;
+          gap: 13px;
         }
 
-        .pm-version-heading h4 {
-          margin: 4px 0;
-          color: #e2f4ff;
-          font-size: 14px;
-          font-weight: 850;
-        }
-
-        .pm-version-heading p {
-          max-width: 520px;
-          margin: 0;
-          color: #91a8c2;
-          font-size: 10px;
-          line-height: 1.7;
-        }
-
-        .pm-version-toggle,
-        .pm-version-list-heading button {
-          padding: 9px 11px;
-          border: 1px solid #347087;
-          border-radius: 8px;
-          background: #123247;
-          color: #8cecff;
-          font-size: 10px;
-          font-weight: 800;
-          cursor: pointer;
-        }
-
-        .pm-version-save {
-          display: grid;
-          gap: 10px;
-          padding: 12px;
-          border: 1px solid #29475e;
-          border-radius: 10px;
-          background: #0d2438;
-        }
-
-        .pm-version-save label {
-          display: grid;
-          gap: 7px;
-          color: #b7c8dc;
-          font-size: 10px;
-          font-weight: 750;
-        }
-
-        .pm-version-save input {
-          width: 100%;
-          box-sizing: border-box;
-          padding: 11px 12px;
-          border: 1px solid #304a63;
-          border-radius: 8px;
-          background: #081629;
-          color: #edf5ff;
-          font: inherit;
-          font-size: 11px;
-          outline: none;
-        }
-
-        .pm-version-save input:focus {
-          border-color: #61d9dc;
-          box-shadow: 0 0 0 2px #61d9dc15;
-        }
-
-        .pm-version-save-button {
-          min-height: 39px;
-          padding: 9px 13px;
-          border: 1px solid #267d83;
-          border-radius: 8px;
-          background: #12434a;
-          color: #9af4e8;
-          font-size: 10px;
-          font-weight: 850;
-          cursor: pointer;
-        }
-
-        .pm-version-save-button:disabled,
-        .pm-version-restore:disabled,
-        .pm-version-toggle:disabled,
-        .pm-version-list-heading button:disabled {
-          opacity: 0.5;
-          cursor: not-allowed;
-        }
-
-        .pm-version-save > small {
-          color: #91a8c2;
-          font-size: 9px;
-          line-height: 1.7;
-        }
-
-        .pm-version-list {
-          display: grid;
-          gap: 11px;
-          padding-top: 13px;
-          border-top: 1px solid #294158;
-        }
-
-        .pm-version-list-heading {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 10px;
-        }
-
-        .pm-version-list-heading strong {
-          color: #dceeff;
-          font-size: 11px;
-        }
-
-        .pm-version-empty {
-          display: grid;
-          justify-items: center;
-          gap: 8px;
-          padding: 20px 12px;
-          border: 1px dashed #36516c;
-          border-radius: 9px;
-          color: #91a8c2;
-          font-size: 10px;
-          text-align: center;
-        }
-
-        .pm-version-empty strong {
-          color: #c8dbea;
-          font-size: 11px;
-        }
-
-        .pm-version-items {
-          display: grid;
-          gap: 9px;
-        }
-
-        .pm-version-item {
-          display: grid;
-          gap: 9px;
-          min-width: 0;
-          padding: 12px;
-          border: 1px solid #29465d;
-          border-radius: 10px;
-          background: #0d2135;
-        }
-
-        .pm-version-item-top {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 10px;
-        }
-
-        .pm-version-item-top > div {
-          display: grid;
-          gap: 4px;
-        }
-
-        .pm-version-item-top strong {
-          color: #8cecff;
-          font-size: 11px;
-        }
-
-        .pm-version-item-top small,
-        .pm-version-author {
-          color: #91a8c2;
-          font-size: 9px;
-        }
-
-        .pm-version-item > p {
-          margin: 0;
-          color: #c0d2e2;
-          font-size: 10px;
-          line-height: 1.7;
-          overflow-wrap: anywhere;
-        }
-
-        .pm-version-restore {
-          padding: 8px 11px;
-          border: 1px solid #347087;
-          border-radius: 7px;
-          background: #123247;
-          color: #8cecff;
-          font-size: 9px;
-          font-weight: 850;
-          cursor: pointer;
-        }
-
-        .pm-version-preview {
-          border-top: 1px solid #294158;
-          padding-top: 8px;
-        }
-
-        .pm-version-preview summary {
-          color: #83dfe2;
-          font-size: 9px;
-          font-weight: 800;
-          cursor: pointer;
-        }
-
-        .pm-version-preview pre {
-          max-height: 220px;
-          margin: 9px 0 0;
-          padding: 10px;
-          overflow: auto;
-          border: 1px solid #29445d;
-          border-radius: 7px;
-          background: #071525;
-          color: #b9d8e9;
-          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-          font-size: 9px;
-          line-height: 1.6;
-          white-space: pre-wrap;
-          overflow-wrap: anywhere;
-        }
-
-        .pm-inline-note {
-          padding: 12px;
-          border: 1px dashed #38566b;
-          border-radius: 10px;
-          background: #0b2030;
-          color: #9db7c9;
-          font-size: 10px;
-          line-height: 1.8;
-        }
-
-        .pm-price-preview {
-          display: grid;
-          align-content: start;
-          gap: 9px;
-          padding: 13px;
-          border: 1px solid #31546b;
-          border-radius: 10px;
-          background: #0b2030;
-        }
-
-        .pm-price-preview > strong {
-          color: #b9d8e9;
-          font-size: 10px;
-        }
-
-        .pm-price-preview > small {
-          color: #91a8c2;
-          font-size: 9px;
-        }
-
-        .pm-price-preview-values {
-          display: flex;
-          align-items: center;
-          gap: 9px;
-          flex-wrap: wrap;
-        }
-
-        .pm-price-preview-values b {
-          color: #8af0c9;
-          font-size: 17px;
-        }
-
-        .pm-price-preview-values del {
-          color: #91a8c2;
-          font-size: 11px;
-        }
-
-        .pm-price-preview-values span,
-        .pm-saved-price span {
-          padding: 5px 7px;
-          border: 1px solid #286b61;
-          border-radius: 6px;
-          background: #10372f;
-          color: #8af0c9;
-          font-size: 9px;
-          font-weight: 850;
-        }
-
-        .pm-saved-price {
-          display: flex;
-          align-items: center;
-          gap: 9px;
-          flex-wrap: wrap;
-          margin-top: 13px;
-          padding: 11px 12px;
-          border: 1px solid #31546b;
-          border-radius: 9px;
-          background: #0b2030;
-        }
-
-        .pm-saved-price strong {
-          color: #8af0c9;
-          font-size: 15px;
-        }
-
-        .pm-saved-price del {
-          color: #91a8c2;
-          font-size: 10px;
-        }
-
-        .pm-download-field {
-          padding: 13px;
-          border: 1px solid #31546b;
-          border-radius: 11px;
-          background: #0b2030;
-        }
-
-        .pm-switch-list {
-          display: grid;
-          gap: 10px;
-        }
-
-        .pm-switch {
-          display: flex !important;
-          align-items: center;
-          gap: 11px;
-          padding: 12px;
-          border: 1px solid #29465d;
-          border-radius: 11px;
-          background: #0b1d30;
-          cursor: pointer;
-        }
-
-        .pm-switch input {
-          position: absolute;
-          opacity: 0;
-          width: 1px;
-          height: 1px;
-        }
-
-        .pm-switch-ui {
-          width: 37px;
-          height: 21px;
-          flex-shrink: 0;
-          border: 1px solid #496078;
-          border-radius: 20px;
-          background: #26384a;
-          position: relative;
-          transition: 0.2s;
-        }
-
-        .pm-switch-ui:after {
-          content: "";
-          position: absolute;
-          top: 3px;
-          left: 3px;
-          width: 13px;
-          height: 13px;
-          border-radius: 50%;
-          background: #a8bbcd;
-          transition: 0.2s;
-        }
-
-        .pm-switch input:checked + .pm-switch-ui {
-          background: #17606a;
-          border-color: #4bd2cc;
-        }
-
-        .pm-switch input:checked + .pm-switch-ui:after {
-          left: 19px;
-          background: #a4fff0;
-        }
-
-        .pm-switch span:last-child {
-          display: grid;
-          gap: 4px;
-        }
-
-        .pm-switch strong {
-          color: #d9e9f5;
-          font-size: 11px;
-        }
-
-        .pm-switch small {
-          color: #8fa8bf;
-          font-size: 9px;
-          font-weight: 500;
-        }
-
-        .pm-upload-panel {
-          display: grid;
-          gap: 10px;
-          padding: 14px;
-          border: 1px dashed #36718a;
-          border-radius: 12px;
-          background: #0b2030;
-        }
-
-        .pm-upload-button {
-          display: grid !important;
-          justify-items: center;
-          gap: 7px;
-          padding: 20px 12px;
-          border: 1px solid #286176;
-          border-radius: 10px;
-          background: #102e40;
-          color: #dffaff;
-          text-align: center;
-          cursor: pointer;
-        }
-
-        .pm-upload-button strong {
-          font-size: 12px;
-        }
-
-        .pm-upload-button small {
-          color: #91b5c9;
-          font-size: 9px;
-        }
-
-        .pm-upload-button input {
-          display: none;
-        }
-
-        .pm-upload-icon {
-          display: grid;
-          place-items: center;
+        .pm-root .pm-section-number {
           width: 34px;
           height: 34px;
-          border: 1px solid #39849a;
-          border-radius: 10px;
-          color: #81f1ed;
-          font-size: 22px;
-        }
-
-        .pm-upload-progress {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-          color: #8cecff;
-          font-size: 10px;
-          overflow-wrap: anywhere;
-        }
-
-        .pm-picker-instruction {
-          margin: 0;
-          color: #91a8c2;
-          font-size: 10px;
-          line-height: 1.7;
-        }
-
-        .pm-media-summary {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 12px;
-          flex-wrap: wrap;
-          padding: 12px;
-          border: 1px solid #29465d;
-          border-radius: 11px;
-          background: #0b1d30;
-        }
-
-        .pm-media-summary div {
-          display: grid;
-          gap: 5px;
-        }
-
-        .pm-media-summary strong {
-          font-size: 11px;
-          color: #e5f4ff;
-        }
-
-        .pm-media-summary small {
-          font-size: 9px;
-          color: #91a8c2;
-          overflow-wrap: anywhere;
-        }
-
-        .pm-media-summary button {
-          color: #8cecff;
-        }
-
-        .pm-media-open {
-          background: #123748 !important;
-          border-color: #247c91 !important;
-        }
-
-        .pm-logo-preview {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-        }
-
-        .pm-logo-image {
-          width: 82px;
-          height: 82px;
-          object-fit: contain;
-          padding: 8px;
-          border: 1px solid #31546b;
-          border-radius: 12px;
-          background: #081629;
-        }
-
-        .pm-media-picker {
-          display: grid;
-          gap: 12px;
-          padding: 13px;
-          border: 1px solid #29465d;
-          border-radius: 12px;
-          background: #091a2d;
-        }
-
-        .pm-media-grid {
-          display: grid;
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: 10px;
-        }
-
-        .pm-media-card {
-          min-width: 0;
-          padding: 9px;
-          border: 1px solid #2b435e;
-          border-radius: 10px;
-          background: #102239;
-          display: grid;
-          gap: 8px;
-        }
-
-        .pm-media-card.selected {
-          border-color: #54d6d6;
-        }
-
-        .pm-media-preview {
-          width: 100%;
-          height: 95px;
-          object-fit: contain;
-          border-radius: 7px;
-          background: #081629;
-        }
-
-        .pm-preview-placeholder {
+          flex: 0 0 34px;
           display: grid;
           place-items: center;
-          min-height: 95px;
-          border-radius: 7px;
-          background: #081629;
-          color: #819bb2;
-          font-size: 9px;
-        }
-
-        .pm-media-card > strong {
-          font-size: 9px;
-          color: #c8dbea;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          white-space: nowrap;
-        }
-
-        .pm-media-type {
-          color: #81cbd7;
-          font-size: 8px;
-        }
-
-        .pm-media-actions {
-          display: grid;
-          gap: 6px;
-        }
-
-        .pm-media-actions button {
-          padding: 7px 5px;
-          border: 1px solid #36536e;
-          border-radius: 7px;
-          background: #142a40;
-          color: #c7e7f4;
-          font-size: 8px;
-          font-weight: 800;
-          cursor: pointer;
-        }
-
-        .pm-media-actions button.active {
-          border-color: #286b61;
-          background: #10372f;
-          color: #8af0c9;
-        }
-
-        .pm-media-actions button:disabled {
-          opacity: 0.45;
-          cursor: not-allowed;
-        }
-
-        .pm-selected-list {
-          display: grid;
-          gap: 7px;
-        }
-
-        .pm-selected-list > strong {
-          font-size: 10px;
-          color: #b9d8e9;
-        }
-
-        .pm-selected-list > div {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 8px;
-          padding: 8px 10px;
-          border: 1px solid #29445d;
-          border-radius: 8px;
-          background: #0b1d30;
-        }
-
-        .pm-selected-list span {
-          font-size: 9px;
-          color: #b9d8e9;
-          overflow-wrap: anywhere;
-        }
-
-        .pm-selected-list button {
-          border: 0;
-          background: transparent;
-          color: #ffb2bb;
-          font-size: 9px;
-          font-weight: 800;
-          cursor: pointer;
-        }
-
-        .pm-seo-toggle {
-          width: 100%;
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          padding: 0;
-          border: 0;
-          background: transparent;
-          color: #eaf4ff;
-          text-align: left;
-          cursor: pointer;
-        }
-
-        .pm-seo-title {
-          display: grid;
-          gap: 4px;
-          flex: 1;
-        }
-
-        .pm-seo-title strong {
-          font-size: 13px;
-        }
-
-        .pm-seo-title small {
-          color: #8fa8c0;
-          font-size: 9px;
-        }
-
-        .pm-toggle-label {
-          padding: 8px 11px;
-          border: 1px solid #36516c;
-          border-radius: 8px;
-          background: #172a40;
-          color: #a9eafa;
-          font-size: 10px;
-          font-weight: 800;
-        }
-
-        .pm-seo-fields {
-          padding-top: 16px;
-          border-top: 1px solid #294158;
-        }
-
-        .pm-form-actions {
-          display: flex;
-          justify-content: flex-end;
-          gap: 10px;
-          flex-wrap: wrap;
-        }
-
-        .pm-submit {
-          min-height: 43px;
-          padding: 0 20px;
-          border: 0;
           border-radius: 10px;
-          background: linear-gradient(110deg, #70e8dc, #75a8ff);
-          color: #061526;
-          font-size: 11px;
-          font-weight: 900;
-          cursor: pointer;
+          color: var(--pm-cyan);
+          background: rgba(40, 217, 237, 0.1);
+          border: 1px solid rgba(40, 217, 237, 0.2);
+          font-size: 12px;
+          font-weight: 800;
         }
 
-        .pm-submit:disabled {
-          opacity: 0.55;
-          cursor: wait;
-        }
-
-        .pm-directory {
-          margin-top: 30px;
-          padding-top: 22px;
-          border-top: 1px solid #263b55;
-        }
-
-        .pm-directory-heading h3 {
-          margin: 5px 0;
-          font-size: 19px;
-        }
-
-        .pm-total {
-          padding: 8px 11px;
-          border: 1px solid #2b4b62;
-          border-radius: 9px;
-          background: #0a1b2d;
-          color: #70dfda;
+        .pm-root .pm-eyebrow {
+          display: block;
+          color: var(--pm-cyan);
           font-size: 9px;
-          font-weight: 850;
-          letter-spacing: 0.7px;
+          font-weight: 800;
+          letter-spacing: 1.7px;
+          margin-bottom: 5px;
         }
 
-        .pm-filter-panel {
-          display: grid;
-          gap: 13px;
-          padding: 15px;
-          border: 1px solid #29445d;
-          border-radius: 13px;
-          background: #0d1e31;
-        }
-
-        .pm-filter-grid {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 11px;
-        }
-
-        .pm-search span {
-          color: #b7c8dc;
-          font-size: 10px;
+        .pm-root .pm-section-heading h3 {
+          margin: 0;
+          color: var(--pm-text);
+          font-size: 18px;
           font-weight: 750;
         }
 
-        .pm-filter-footer {
+        .pm-root .pm-section-heading p {
+          margin: 6px 0 0;
+          color: var(--pm-muted);
+          font-size: 12px;
+          line-height: 1.6;
+        }
+
+        .pm-root .pm-fields {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 16px;
+        }
+
+        .pm-root .pm-full {
+          grid-column: 1 / -1;
+        }
+
+        .pm-root .pm-checkbox-row {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 18px;
+        }
+
+        .pm-root .pm-checkbox {
+          display: inline-flex;
+          flex-direction: row;
+          align-items: center;
+          gap: 9px;
+          cursor: pointer;
+        }
+
+        .pm-root .pm-checkbox input {
+          width: 17px;
+          height: 17px;
+          accent-color: var(--pm-cyan);
+        }
+
+        .pm-root .pm-discount-preview {
           display: flex;
           align-items: center;
-          justify-content: space-between;
+          flex-wrap: wrap;
+          gap: 12px;
+          padding: 12px;
+          border-radius: 10px;
+          background: rgba(40, 217, 237, 0.06);
+          border: 1px solid var(--pm-border);
+          font-size: 12px;
+        }
+
+        .pm-root .pm-discount-preview span {
+          color: var(--pm-green);
+          font-weight: 800;
+        }
+
+        .pm-root .pm-discount-preview strong {
+          color: var(--pm-text);
+        }
+
+        .pm-root .pm-discount-preview del,
+        .pm-root .pm-product-price del {
+          color: var(--pm-muted);
+          font-size: 11px;
+        }
+
+        .pm-root .pm-media-toolbar {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
           gap: 10px;
-          padding-top: 10px;
-          border-top: 1px solid #293f56;
         }
 
-        .pm-filter-footer span {
-          color: #91a8c2;
-          font-size: 10px;
+        .pm-root .pm-media-toolbar button,
+        .pm-root .pm-secondary-toggle,
+        .pm-root .pm-cancel-button {
+          padding: 10px 14px;
+          color: #c9e8f5;
+          background: var(--pm-panel-soft);
+          border: 1px solid var(--pm-border);
+          border-radius: 9px;
+          font-size: 12px;
+          font-weight: 700;
         }
 
-        .pm-filter-footer button {
-          border: 0;
-          background: transparent;
-          color: #73dfdc;
-          font-size: 10px;
+        .pm-root .pm-upload-button {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          padding: 10px 14px;
+          color: #041521;
+          background: linear-gradient(110deg, var(--pm-cyan), #70e7c3);
+          border-radius: 9px;
+          font-size: 12px;
           font-weight: 800;
           cursor: pointer;
         }
 
-        .pm-product-list {
-          display: grid;
-          gap: 12px;
-          margin-top: 14px;
-        }
-
-        .pm-product-card {
-          padding: 16px;
-          border: 1px solid #29445d;
-          border-radius: 14px;
-          background: linear-gradient(145deg, #102239, #0b192b);
-        }
-
-        .pm-product-header {
-          display: flex;
-          align-items: flex-start;
-          justify-content: space-between;
-          gap: 12px;
-        }
-
-        .pm-product-identity {
-          min-width: 0;
-        }
-
-        .pm-product-logo {
-          width: 48px;
-          height: 48px;
-          object-fit: contain;
-          padding: 5px;
-          margin-bottom: 8px;
-          border: 1px solid #31546b;
-          border-radius: 10px;
-          background: #081629;
-        }
-
-        .pm-product-type {
-          display: block;
-          color: #6edbdc;
-          font-size: 8px;
-          font-weight: 850;
-          letter-spacing: 0.8px;
-          text-transform: uppercase;
-        }
-
-        .pm-product-identity h4 {
-          margin: 6px 0;
-          font-size: 14px;
-          font-weight: 850;
-          overflow-wrap: anywhere;
-        }
-
-        .pm-product-identity code {
-          color: #8ea9c0;
-          font-size: 10px;
-          overflow-wrap: anywhere;
-        }
-
-        .pm-status {
-          padding: 6px 9px;
-          border: 1px solid #36536c;
-          border-radius: 8px;
-          background: #142b40;
-          color: #b9d8e9;
-          font-size: 8px;
-          font-weight: 850;
-          text-transform: uppercase;
-          white-space: nowrap;
-        }
-
-        .pm-status-published {
-          border-color: #286b5b;
-          background: #10372f;
-          color: #8af0c9;
-        }
-
-        .pm-status-draft {
-          border-color: #665a37;
-          background: #302a1c;
-          color: #f0d58c;
-        }
-
-        .pm-status-archived {
-          border-color: #5b4a69;
-          background: #282238;
-          color: #d4b8ef;
-        }
-
-        .pm-short-description {
-          margin: 12px 0;
-          color: #a4b9cc;
-          font-size: 10px;
-          line-height: 1.8;
-        }
-
-        .pm-product-tags {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 7px;
-          margin-top: 13px;
-        }
-
-        .pm-product-tags span {
-          padding: 6px 8px;
-          border: 1px solid #2b435e;
-          border-radius: 7px;
-          color: #a9c7dc;
-          background: #0b1c2e;
-          font-size: 8px;
-        }
-
-        .pm-product-tags .pm-featured-tag {
-          border-color: #6a5934;
-          background: #332b1c;
-          color: #f2d58b;
-        }
-
-        .pm-product-tags .pm-visible-tag {
-          border-color: #286b5b;
-          background: #10372f;
-          color: #8af0c9;
-        }
-
-        .pm-product-tags .pm-hidden-tag {
-          border-color: #71394b;
-          background: #351b29;
-          color: #ffb3bd;
-        }
-
-        .pm-product-footer {
-          display: grid;
-          gap: 13px;
-          margin-top: 14px;
-          padding-top: 13px;
-          border-top: 1px solid #263b55;
-        }
-
-        .pm-order-info {
-          display: flex;
-          gap: 15px;
-          flex-wrap: wrap;
-        }
-
-        .pm-order-info span {
-          color: #819bb2;
-          font-size: 9px;
-        }
-
-        .pm-order-info strong {
-          color: #c8dbea;
-          margin-left: 4px;
-        }
-
-        .pm-product-actions {
-          display: flex;
-          gap: 9px;
-          flex-wrap: wrap;
-        }
-
-        .pm-product-actions button {
-          flex: 1;
-          min-width: 120px;
-          min-height: 39px;
-          padding: 9px 12px;
-          border-radius: 9px;
-          font-size: 10px;
-          font-weight: 850;
+        .pm-root .pm-upload-button input {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          opacity: 0;
           cursor: pointer;
         }
 
-        .pm-product-actions button:disabled {
-          opacity: 0.5;
-          cursor: wait;
+        .pm-root .pm-upload-progress {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 12px;
+          color: var(--pm-cyan);
+          background: rgba(40, 217, 237, 0.07);
+          border-radius: 9px;
+          font-size: 12px;
         }
 
-        .pm-edit-button {
-          border: 1px solid #247c91;
-          background: #123748;
-          color: #8cecff;
-        }
-
-        .pm-delete-button {
-          border: 1px solid #78404c;
-          background: #351b29;
-          color: #ffb2bb;
-        }
-
-        .pm-empty {
-          display: grid;
-          justify-items: center;
-          gap: 9px;
-          margin-top: 14px;
-          padding: 30px 15px;
-          border: 1px dashed #36516c;
-          border-radius: 12px;
-          color: #91a8c2;
-          font-size: 11px;
-          text-align: center;
-        }
-
-        .pm-empty p {
-          margin: 0;
-          line-height: 1.7;
-        }
-
-        .pm-empty-icon {
-          display: grid;
-          place-items: center;
-          width: 43px;
-          height: 43px;
-          border: 1px solid #2c6376;
-          border-radius: 13px;
-          background: #103247;
-          color: #71dfdc;
-          font-size: 17px;
-          font-weight: 850;
-        }
-
-        .pm-loader {
-          width: 20px;
-          height: 20px;
-          border: 2px solid #31566b;
-          border-top-color: #71dfdc;
+        .pm-root .pm-loader {
+          display: inline-block;
+          width: 17px;
+          height: 17px;
+          flex: 0 0 17px;
+          border: 2px solid rgba(40, 217, 237, 0.2);
+          border-top-color: var(--pm-cyan);
           border-radius: 50%;
           animation: pm-spin 0.8s linear infinite;
         }
@@ -3831,60 +3010,451 @@ const uploadResponse = await fetch(uploadUrl.toString(), {
           }
         }
 
-        @media (max-width: 650px) {
-          .pm-stats {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+        .pm-root .pm-selected-logo {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 12px;
+          padding: 12px;
+          border: 1px solid var(--pm-border);
+          border-radius: 10px;
+          background: var(--pm-panel-soft);
+          font-size: 12px;
+        }
+
+        .pm-root .pm-selected-logo span {
+          flex: 1;
+          color: var(--pm-muted);
+          overflow-wrap: anywhere;
+        }
+
+        .pm-root .pm-selected-logo button {
+          color: var(--pm-red);
+          background: transparent;
+          border: 0;
+          font-size: 11px;
+          font-weight: 700;
+        }
+
+        .pm-root .pm-media-library {
+          display: flex;
+          flex-direction: column;
+          gap: 14px;
+          padding: 14px;
+          background: rgba(3, 14, 26, 0.5);
+          border: 1px solid var(--pm-border);
+          border-radius: 12px;
+        }
+
+        .pm-root .pm-media-search {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+        }
+
+        .pm-root .pm-media-search span {
+          flex: 0 0 auto;
+          color: var(--pm-muted);
+          font-size: 11px;
+        }
+
+        .pm-root .pm-media-grid {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 12px;
+        }
+
+        .pm-root .pm-media-card {
+          min-width: 0;
+          overflow: hidden;
+          border: 1px solid var(--pm-border);
+          border-radius: 10px;
+          background: var(--pm-panel);
+        }
+
+        .pm-root .pm-media-image {
+          position: relative;
+          display: block;
+          width: 100%;
+          aspect-ratio: 1;
+          overflow: hidden;
+          padding: 0;
+          border: 0;
+          background: #071321;
+        }
+
+        .pm-root .pm-media-image.selected {
+          outline: 2px solid var(--pm-cyan);
+          outline-offset: -2px;
+        }
+
+        .pm-root .pm-media-image img,
+        .pm-root .pm-selected-gallery-list img,
+        .pm-root .pm-product-thumb img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
+        }
+
+        .pm-root .pm-media-check {
+          position: absolute;
+          top: 7px;
+          right: 7px;
+          width: 22px;
+          height: 22px;
+          display: grid;
+          place-items: center;
+          color: #03151c;
+          background: var(--pm-cyan);
+          border-radius: 50%;
+          font-size: 12px;
+          font-weight: 900;
+        }
+
+        .pm-root .pm-media-meta {
+          display: flex;
+          flex-direction: column;
+          gap: 7px;
+          padding: 9px;
+        }
+
+        .pm-root .pm-media-meta span {
+          overflow: hidden;
+          color: var(--pm-text);
+          font-size: 10px;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        .pm-root .pm-media-meta button {
+          padding: 6px;
+          color: var(--pm-cyan);
+          background: rgba(40, 217, 237, 0.07);
+          border: 1px solid var(--pm-border);
+          border-radius: 6px;
+          font-size: 10px;
+          font-weight: 700;
+        }
+
+        .pm-root .pm-media-meta button.active {
+          color: var(--pm-green);
+          border-color: rgba(36, 214, 160, 0.35);
+        }
+
+        .pm-root .pm-selected-gallery {
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          color: var(--pm-muted);
+          font-size: 12px;
+        }
+
+        .pm-root .pm-selected-gallery-list {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 10px;
+        }
+
+        .pm-root .pm-selected-gallery-list > div {
+          position: relative;
+          width: 64px;
+          height: 64px;
+          overflow: hidden;
+          border: 1px solid var(--pm-border);
+          border-radius: 9px;
+        }
+
+        .pm-root .pm-selected-gallery-list button {
+          position: absolute;
+          top: 3px;
+          right: 3px;
+          width: 20px;
+          height: 20px;
+          color: white;
+          background: rgba(0, 0, 0, 0.75);
+          border: 0;
+          border-radius: 50%;
+        }
+
+        .pm-root .pm-apk-manager {
+          padding-top: 12px;
+          border-top: 1px solid var(--pm-border);
+        }
+
+        .pm-root .pm-hint {
+          margin: 0;
+          padding: 12px;
+          color: var(--pm-muted);
+          background: rgba(40, 217, 237, 0.05);
+          border-radius: 9px;
+          font-size: 11px;
+          line-height: 1.6;
+        }
+
+        .pm-root .pm-seo-fields {
+          margin-top: 15px;
+        }
+
+        .pm-root .pm-form-actions {
+          display: flex;
+          justify-content: flex-end;
+          flex-wrap: wrap;
+          gap: 10px;
+          padding-top: 16px;
+          border-top: 1px solid var(--pm-border);
+        }
+
+        .pm-root .pm-save-button {
+          padding: 12px 22px;
+          color: #03151c;
+          background: linear-gradient(110deg, var(--pm-cyan), #65e6bd);
+          border: 0;
+          border-radius: 10px;
+          font-size: 12px;
+          font-weight: 850;
+          box-shadow: 0 5px 22px rgba(40, 217, 237, 0.12);
+        }
+
+        .pm-root .pm-products-section {
+          gap: 16px;
+        }
+
+        .pm-root .pm-list-filters {
+          display: grid;
+          grid-template-columns: 2fr 1fr 1fr;
+          gap: 10px;
+        }
+
+        .pm-root .pm-product-group {
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+
+        .pm-root .pm-product-group-heading {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding-bottom: 9px;
+          border-bottom: 1px solid var(--pm-border);
+        }
+
+        .pm-root .pm-product-group-heading h4 {
+          margin: 0;
+          color: var(--pm-text);
+          font-size: 13px;
+        }
+
+        .pm-root .pm-product-group-heading span {
+          min-width: 25px;
+          padding: 4px 7px;
+          color: var(--pm-cyan);
+          background: rgba(40, 217, 237, 0.09);
+          border-radius: 20px;
+          text-align: center;
+          font-size: 10px;
+          font-weight: 800;
+        }
+
+        .pm-root .pm-product-list {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+        }
+
+        .pm-root .pm-product-card {
+          min-height: 68px;
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          padding: 9px;
+          background: rgba(5, 17, 30, 0.65);
+          border: 1px solid var(--pm-border);
+          border-radius: 11px;
+        }
+
+        .pm-root .pm-product-thumb {
+          width: 48px;
+          height: 48px;
+          flex: 0 0 48px;
+          display: grid;
+          place-items: center;
+          overflow: hidden;
+          color: var(--pm-cyan);
+          background: var(--pm-panel-soft);
+          border-radius: 8px;
+          font-size: 18px;
+          font-weight: 900;
+        }
+
+        .pm-root .pm-product-info {
+          flex: 1;
+          min-width: 0;
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+        }
+
+        .pm-root .pm-product-info strong {
+          overflow: hidden;
+          color: var(--pm-text);
+          font-size: 12px;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        .pm-root .pm-product-info small {
+          overflow: hidden;
+          color: var(--pm-muted);
+          font-size: 10px;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        .pm-root .pm-product-price {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 7px;
+          color: var(--pm-green);
+          font-size: 11px;
+          font-weight: 750;
+        }
+
+        .pm-root .pm-product-actions {
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: flex-end;
+          gap: 6px;
+        }
+
+        .pm-root .pm-product-actions button {
+          padding: 7px 9px;
+          color: var(--pm-cyan);
+          background: rgba(40, 217, 237, 0.07);
+          border: 1px solid var(--pm-border);
+          border-radius: 7px;
+          font-size: 10px;
+          font-weight: 750;
+        }
+
+        .pm-root .pm-product-actions .pm-delete-button {
+          color: var(--pm-red);
+          background: rgba(255, 100, 124, 0.06);
+          border-color: rgba(255, 100, 124, 0.2);
+        }
+
+        .pm-root .pm-empty {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          min-height: 110px;
+          padding: 20px;
+          color: var(--pm-muted);
+          background: rgba(5, 17, 30, 0.5);
+          border: 1px dashed var(--pm-border);
+          border-radius: 12px;
+          text-align: center;
+          font-size: 12px;
+        }
+
+        .pm-root .pm-empty strong {
+          color: var(--pm-text);
+        }
+
+        .pm-root .pm-empty p {
+          margin: 0;
+          line-height: 1.6;
+        }
+
+        .pm-root .pm-group-empty {
+          margin: 0;
+          padding: 12px;
+          color: var(--pm-muted);
+          background: rgba(5, 17, 30, 0.4);
+          border-radius: 8px;
+          font-size: 11px;
+        }
+
+        @media (max-width: 700px) {
+          .pm-root {
+            padding: 10px;
+            gap: 12px;
           }
 
-          .pm-fields {
+          .pm-root .pm-section {
+            padding: 14px;
+            gap: 16px;
+          }
+
+          .pm-root .pm-fields {
             grid-template-columns: 1fr;
+            gap: 13px;
           }
 
-          .pm-full {
+          .pm-root .pm-full {
             grid-column: auto;
           }
 
-          .pm-media-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+          .pm-root .pm-media-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+          }
+
+          .pm-root .pm-list-filters {
+            grid-template-columns: 1fr;
+          }
+
+          .pm-root .pm-product-card {
+            flex-wrap: wrap;
+          }
+
+          .pm-root .pm-product-info {
+            flex: 1 1 calc(100% - 65px);
+          }
+
+          .pm-root .pm-product-actions {
+            width: 100%;
+            justify-content: flex-start;
+            padding-top: 7px;
+            border-top: 1px solid var(--pm-border);
+          }
+
+          .pm-root .pm-product-actions button {
+            flex: 1;
           }
         }
 
-        @media (max-width: 420px) {
-          .pm-section {
-            padding: 14px;
+        @media (max-width: 390px) {
+          .pm-root .pm-media-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
           }
 
-          .pm-product-card {
-            padding: 13px;
+          .pm-root .pm-section-heading h3 {
+            font-size: 16px;
           }
 
-          .pm-product-header {
-            flex-direction: column;
+          .pm-root .pm-form-actions {
+            flex-direction: column-reverse;
           }
 
-          .pm-filter-grid {
-            grid-template-columns: 1fr;
-          }
-
-          .pm-form-actions {
-            display: grid;
-            grid-template-columns: 1fr;
-          }
-
-          .pm-form-actions button {
+          .pm-root .pm-form-actions button {
             width: 100%;
           }
+        }
 
-          .pm-product-actions {
-            display: grid;
-            grid-template-columns: 1fr;
-          }
-
-          .pm-product-actions button {
-            width: 100%;
+        @media (prefers-reduced-motion: reduce) {
+          .pm-root *,
+          .pm-root *::before,
+          .pm-root *::after {
+            animation-duration: 0.01ms !important;
+            transition-duration: 0.01ms !important;
           }
         }
       `}</style>
+      </section>
     </section>
   );
 }
