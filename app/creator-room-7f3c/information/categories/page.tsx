@@ -1,11 +1,13 @@
-
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { AdminShell } from "../../admin-shell";
+import CategoryOrderManager from "./category-order-manager";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
 
 const PAGE_PATH = "/creator-room-7f3c/information/categories";
+
+type CategoryScope = "FASHION" | "APPLICATION_PRODUCT";
 
 const PRODUCT_TYPES = [
   { value: "ANDROID_APK", title: "Android APK", description: "Android application APK downloads", icon: "▣" },
@@ -15,6 +17,21 @@ const PRODUCT_TYPES = [
   { value: "ONLINE_TOOL", title: "Online Tool", description: "Online utilities and tools", icon: "⚙" },
   { value: "DIGITAL_PRODUCT", title: "Digital Product", description: "Other digital products", icon: "◇" },
 ] as const;
+
+function getScope(value?: string): CategoryScope {
+  return value === "fashion" || value === "FASHION"
+    ? "FASHION"
+    : "APPLICATION_PRODUCT";
+}
+
+function getScopeQuery(scope: CategoryScope) {
+  return scope === "FASHION" ? "fashion" : "application";
+}
+
+function pageUrl(scope: CategoryScope, query = "") {
+  const base = `${PAGE_PATH}?scope=${getScopeQuery(scope)}`;
+  return query ? `${base}&${query}` : base;
+}
 
 async function requireAdmin() {
   const session = await getAdminSession();
@@ -45,6 +62,7 @@ function validOrder(value: string) {
 function refreshPages() {
   revalidatePath(PAGE_PATH);
   revalidatePath("/creator-room-7f3c/information/products");
+  revalidatePath("/creator-room-7f3c/dashboard");
   revalidatePath("/");
 }
 
@@ -52,13 +70,20 @@ async function createCategory(formData: FormData) {
   "use server";
   await requireAdmin();
 
+  const scope = getScope(readText(formData, "scope"));
   const name = readText(formData, "name");
   const description = readText(formData, "description");
   const slug = makeSlug(readText(formData, "slug") || name);
   const displayOrder = readText(formData, "displayOrder");
 
-  if (!name || name.length > 100 || description.length > 2000 || !slug || !validOrder(displayOrder)) {
-    redirect(`${PAGE_PATH}?error=invalid`);
+  if (
+    !name ||
+    name.length > 100 ||
+    description.length > 2000 ||
+    !slug ||
+    !validOrder(displayOrder)
+  ) {
+    redirect(pageUrl(scope, "error=invalid"));
   }
 
   try {
@@ -66,31 +91,47 @@ async function createCategory(formData: FormData) {
       data: {
         name,
         slug,
+        scope,
         description: description || null,
         displayOrder: Number(displayOrder || 0),
       },
     });
   } catch {
-    redirect(`${PAGE_PATH}?error=duplicate`);
+    redirect(pageUrl(scope, "error=duplicate"));
   }
 
   refreshPages();
-  redirect(`${PAGE_PATH}?success=category-created`);
+  redirect(pageUrl(scope, "success=category-created"));
 }
 
 async function updateCategory(formData: FormData) {
   "use server";
   await requireAdmin();
 
+  const scope = getScope(readText(formData, "scope"));
   const id = readText(formData, "id");
   const name = readText(formData, "name");
   const description = readText(formData, "description");
   const slug = makeSlug(readText(formData, "slug") || name);
   const displayOrder = readText(formData, "displayOrder");
 
-  if (!id || !name || name.length > 100 || description.length > 2000 || !slug || !validOrder(displayOrder)) {
-    redirect(`${PAGE_PATH}?error=invalid`);
+  if (
+    !id ||
+    !name ||
+    name.length > 100 ||
+    description.length > 2000 ||
+    !slug ||
+    !validOrder(displayOrder)
+  ) {
+    redirect(pageUrl(scope, "error=invalid"));
   }
+
+  const existing = await prisma.category.findFirst({
+    where: { id, scope },
+    select: { id: true },
+  });
+
+  if (!existing) redirect(pageUrl(scope, "error=notfound"));
 
   try {
     await prisma.category.update({
@@ -103,75 +144,95 @@ async function updateCategory(formData: FormData) {
       },
     });
   } catch {
-    redirect(`${PAGE_PATH}?error=duplicate`);
+    redirect(pageUrl(scope, "error=duplicate"));
   }
 
   refreshPages();
-  redirect(`${PAGE_PATH}?success=category-updated`);
+  redirect(pageUrl(scope, "success=category-updated"));
 }
 
 async function toggleCategory(formData: FormData) {
   "use server";
   await requireAdmin();
 
+  const scope = getScope(readText(formData, "scope"));
   const id = readText(formData, "id");
-  const category = await prisma.category.findUnique({
-    where: { id },
-    select: { isVisible: true },
+
+  const category = await prisma.category.findFirst({
+    where: { id, scope },
+    select: { id: true, isVisible: true },
   });
 
-  if (!category) redirect(`${PAGE_PATH}?error=notfound`);
+  if (!category) redirect(pageUrl(scope, "error=notfound"));
 
   await prisma.category.update({
-    where: { id },
+    where: { id: category.id },
     data: { isVisible: !category.isVisible },
   });
 
   refreshPages();
-  redirect(`${PAGE_PATH}?success=visibility`);
+  redirect(pageUrl(scope, "success=visibility"));
 }
 
 async function deleteCategory(formData: FormData) {
   "use server";
   await requireAdmin();
 
+  const scope = getScope(readText(formData, "scope"));
   const id = readText(formData, "id");
   const confirmation = readText(formData, "confirmation");
 
   if (!id || confirmation !== "DELETE") {
-    redirect(`${PAGE_PATH}?error=confirmation`);
+    redirect(pageUrl(scope, "error=confirmation"));
   }
 
+  const category = await prisma.category.findFirst({
+    where: { id, scope },
+    select: { id: true },
+  });
+
+  if (!category) redirect(pageUrl(scope, "error=notfound"));
+
   try {
-    await prisma.category.delete({ where: { id } });
+    // Product records are preserved by the database relations.
+    // Category and its Subcategories are deleted; Product relations become null.
+    await prisma.category.delete({ where: { id: category.id } });
   } catch {
-    redirect(`${PAGE_PATH}?error=delete`);
+    redirect(pageUrl(scope, "error=delete"));
   }
 
   refreshPages();
-  redirect(`${PAGE_PATH}?success=category-deleted`);
+  redirect(pageUrl(scope, "success=category-deleted"));
 }
 
 async function createSubcategory(formData: FormData) {
   "use server";
   await requireAdmin();
 
+  const scope = getScope(readText(formData, "scope"));
   const categoryId = readText(formData, "categoryId");
   const name = readText(formData, "name");
   const description = readText(formData, "description");
   const slug = makeSlug(readText(formData, "slug") || name);
   const displayOrder = readText(formData, "displayOrder");
 
-  if (!categoryId || !name || name.length > 100 || description.length > 2000 || !slug || !validOrder(displayOrder)) {
-    redirect(`${PAGE_PATH}?error=invalid`);
+  if (
+    !categoryId ||
+    !name ||
+    name.length > 100 ||
+    description.length > 2000 ||
+    !slug ||
+    !validOrder(displayOrder)
+  ) {
+    redirect(pageUrl(scope, "error=invalid"));
   }
 
-  const category = await prisma.category.findUnique({
-    where: { id: categoryId },
+  const category = await prisma.category.findFirst({
+    where: { id: categoryId, scope },
     select: { id: true },
   });
 
-  if (!category) redirect(`${PAGE_PATH}?error=notfound`);
+  if (!category) redirect(pageUrl(scope, "error=notfound"));
 
   try {
     await prisma.subcategory.create({
@@ -184,30 +245,45 @@ async function createSubcategory(formData: FormData) {
       },
     });
   } catch {
-    redirect(`${PAGE_PATH}?error=duplicate`);
+    redirect(pageUrl(scope, "error=duplicate"));
   }
 
   refreshPages();
-  redirect(`${PAGE_PATH}?success=subcategory-created`);
+  redirect(pageUrl(scope, "success=subcategory-created"));
 }
 
 async function updateSubcategory(formData: FormData) {
   "use server";
   await requireAdmin();
 
+  const scope = getScope(readText(formData, "scope"));
   const id = readText(formData, "id");
   const name = readText(formData, "name");
   const description = readText(formData, "description");
   const slug = makeSlug(readText(formData, "slug") || name);
   const displayOrder = readText(formData, "displayOrder");
 
-  if (!id || !name || name.length > 100 || description.length > 2000 || !slug || !validOrder(displayOrder)) {
-    redirect(`${PAGE_PATH}?error=invalid`);
+  if (
+    !id ||
+    !name ||
+    name.length > 100 ||
+    description.length > 2000 ||
+    !slug ||
+    !validOrder(displayOrder)
+  ) {
+    redirect(pageUrl(scope, "error=invalid"));
   }
+
+  const subcategory = await prisma.subcategory.findFirst({
+    where: { id, category: { scope } },
+    select: { id: true },
+  });
+
+  if (!subcategory) redirect(pageUrl(scope, "error=notfound"));
 
   try {
     await prisma.subcategory.update({
-      where: { id },
+      where: { id: subcategory.id },
       data: {
         name,
         slug,
@@ -216,53 +292,157 @@ async function updateSubcategory(formData: FormData) {
       },
     });
   } catch {
-    redirect(`${PAGE_PATH}?error=duplicate`);
+    redirect(pageUrl(scope, "error=duplicate"));
   }
 
   refreshPages();
-  redirect(`${PAGE_PATH}?success=subcategory-updated`);
+  redirect(pageUrl(scope, "success=subcategory-updated"));
 }
 
 async function toggleSubcategory(formData: FormData) {
   "use server";
   await requireAdmin();
 
+  const scope = getScope(readText(formData, "scope"));
   const id = readText(formData, "id");
-  const subcategory = await prisma.subcategory.findUnique({
-    where: { id },
-    select: { isVisible: true },
+
+  const subcategory = await prisma.subcategory.findFirst({
+    where: { id, category: { scope } },
+    select: { id: true, isVisible: true },
   });
 
-  if (!subcategory) redirect(`${PAGE_PATH}?error=notfound`);
+  if (!subcategory) redirect(pageUrl(scope, "error=notfound"));
 
   await prisma.subcategory.update({
-    where: { id },
+    where: { id: subcategory.id },
     data: { isVisible: !subcategory.isVisible },
   });
 
   refreshPages();
-  redirect(`${PAGE_PATH}?success=visibility`);
+  redirect(pageUrl(scope, "success=visibility"));
 }
 
 async function deleteSubcategory(formData: FormData) {
   "use server";
   await requireAdmin();
 
+  const scope = getScope(readText(formData, "scope"));
   const id = readText(formData, "id");
   const confirmation = readText(formData, "confirmation");
 
   if (!id || confirmation !== "DELETE") {
-    redirect(`${PAGE_PATH}?error=confirmation`);
+    redirect(pageUrl(scope, "error=confirmation"));
   }
 
+  const subcategory = await prisma.subcategory.findFirst({
+    where: { id, category: { scope } },
+    select: { id: true },
+  });
+
+  if (!subcategory) redirect(pageUrl(scope, "error=notfound"));
+
   try {
-    await prisma.subcategory.delete({ where: { id } });
+    await prisma.subcategory.delete({ where: { id: subcategory.id } });
   } catch {
-    redirect(`${PAGE_PATH}?error=delete`);
+    redirect(pageUrl(scope, "error=delete"));
   }
 
   refreshPages();
-  redirect(`${PAGE_PATH}?success=subcategory-deleted`);
+  redirect(pageUrl(scope, "success=subcategory-deleted"));
+}
+
+async function saveCategoryOrder(formData: FormData) {
+  "use server";
+  await requireAdmin();
+
+  const scope = getScope(readText(formData, "scope"));
+  const rawPayload = readText(formData, "orderPayload");
+
+  if (!rawPayload || rawPayload.length > 100000) {
+    redirect(pageUrl(scope, "error=order"));
+  }
+
+  let payload: {
+    categories?: Array<{
+      id: string;
+      subcategories?: string[];
+    }>;
+  };
+
+  try {
+    payload = JSON.parse(rawPayload);
+  } catch {
+    redirect(pageUrl(scope, "error=order"));
+  }
+
+  if (!Array.isArray(payload.categories)) {
+    redirect(pageUrl(scope, "error=order"));
+  }
+
+  const currentCategories = await prisma.category.findMany({
+    where: { scope },
+    select: {
+      id: true,
+      subcategories: { select: { id: true } },
+    },
+  });
+
+  const categoryIds = new Set(currentCategories.map((item) => item.id));
+  const submittedCategoryIds = payload.categories.map((item) => item.id);
+
+  if (
+    submittedCategoryIds.length !== categoryIds.size ||
+    new Set(submittedCategoryIds).size !== submittedCategoryIds.length ||
+    submittedCategoryIds.some((id) => !categoryIds.has(id))
+  ) {
+    redirect(pageUrl(scope, "error=order"));
+  }
+
+  const subcategoryParent = new Map<string, string>();
+  for (const category of currentCategories) {
+    for (const subcategory of category.subcategories) {
+      subcategoryParent.set(subcategory.id, category.id);
+    }
+  }
+
+  for (const category of payload.categories) {
+    const submittedSubcategories = category.subcategories || [];
+    const expectedSubcategories = currentCategories.find(
+      (item) => item.id === category.id
+    )?.subcategories.map((item) => item.id) || [];
+
+    if (
+      submittedSubcategories.length !== expectedSubcategories.length ||
+      new Set(submittedSubcategories).size !== submittedSubcategories.length ||
+      submittedSubcategories.some(
+        (id) => !expectedSubcategories.includes(id) ||
+          subcategoryParent.get(id) !== category.id
+      )
+    ) {
+      redirect(pageUrl(scope, "error=order"));
+    }
+  }
+
+  await prisma.$transaction(async (tx) => {
+    for (const [categoryIndex, category] of payload.categories!.entries()) {
+      await tx.category.update({
+        where: { id: category.id },
+        data: { displayOrder: categoryIndex },
+      });
+
+      for (const [subcategoryIndex, subcategoryId] of (
+        category.subcategories || []
+      ).entries()) {
+        await tx.subcategory.update({
+          where: { id: subcategoryId },
+          data: { displayOrder: subcategoryIndex },
+        });
+      }
+    }
+  });
+
+  refreshPages();
+  redirect(pageUrl(scope, "success=order-saved"));
 }
 
 const errorMessages: Record<string, string> = {
@@ -271,27 +451,38 @@ const errorMessages: Record<string, string> = {
   notfound: "নির্বাচিত Category অথবা Subcategory পাওয়া যায়নি।",
   confirmation: "মুছে ফেলার আগে DELETE লিখে নিশ্চিত করুন।",
   delete: "মুছে ফেলা যায়নি। সংশ্লিষ্ট তথ্যের সম্পর্ক পরীক্ষা করুন।",
+  order: "Category Order সংরক্ষণ করা যায়নি। তালিকাটি আবার সাজিয়ে চেষ্টা করুন।",
 };
 
 const successMessages: Record<string, string> = {
   "category-created": "নতুন Category তৈরি হয়েছে।",
   "category-updated": "Category আপডেট হয়েছে।",
-  "category-deleted": "Category মুছে ফেলা হয়েছে।",
+  "category-deleted": "Category মুছে ফেলা হয়েছে। Product রেকর্ড অক্ষত রয়েছে।",
   "subcategory-created": "নতুন Subcategory তৈরি হয়েছে।",
   "subcategory-updated": "Subcategory আপডেট হয়েছে।",
   "subcategory-deleted": "Subcategory মুছে ফেলা হয়েছে।",
   visibility: "Visibility পরিবর্তন সংরক্ষিত হয়েছে।",
+  "order-saved": "Category এবং Subcategory-এর Display Order সংরক্ষিত হয়েছে।",
 };
 
 export default async function CategoriesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; success?: string }>;
+  searchParams: Promise<{
+    error?: string;
+    success?: string;
+    scope?: string;
+  }>;
 }) {
   await requireAdmin();
 
-  const [categories, params, productTypeCounts] = await Promise.all([
+  const params = await searchParams;
+  const scope = getScope(params.scope);
+  const scopeQuery = getScopeQuery(scope);
+
+  const [categories, productTypeCounts] = await Promise.all([
     prisma.category.findMany({
+      where: { scope },
       orderBy: [{ displayOrder: "asc" }, { createdAt: "desc" }],
       include: {
         _count: { select: { products: true } },
@@ -301,7 +492,6 @@ export default async function CategoriesPage({
         },
       },
     }),
-    searchParams,
     prisma.product.groupBy({
       by: ["type"],
       _count: { _all: true },
@@ -326,32 +516,53 @@ export default async function CategoriesPage({
     0
   );
 
-  const totalTypedProducts = productTypeCounts.reduce(
-    (sum, item) => sum + item._count._all,
+  const totalTypedProducts = PRODUCT_TYPES.reduce(
+    (sum, type) => sum + (typeCountMap.get(type.value) ?? 0),
     0
   );
+
+  const sectionTitle =
+    scope === "FASHION" ? "Fashion Categories" : "Application Product Categories";
 
   return (
     <AdminShell
       activeGroup="information"
       title="Product Types & Categories"
-      description="Manage product types, categories and subcategories."
+      description="Manage Fashion and Application Product categories separately."
     >
       <main className="categories-page">
         <section className="hero">
           <span className="eyebrow">INFORMATION / CATALOG MANAGEMENT</span>
           <h1>Product Types <span>&</span> Categories</h1>
           <p>
-            Product Type অনুযায়ী আপনার Digital Products সাজান এবং
-            Category ও Subcategory পরিচালনা করুন।
+            Fashion এবং Application Product-এর Category আলাদাভাবে পরিচালনা করুন।
+            একটি বিভাগের Category অন্য বিভাগে প্রভাব ফেলবে না।
           </p>
+
+          <div className="scope-switch" aria-label="Category department">
+            <a
+              href={`${PAGE_PATH}?scope=fashion`}
+              className={scope === "FASHION" ? "scope-active" : ""}
+              aria-current={scope === "FASHION" ? "page" : undefined}
+            >
+              Fashion
+            </a>
+            <a
+              href={`${PAGE_PATH}?scope=application`}
+              className={scope === "APPLICATION_PRODUCT" ? "scope-active" : ""}
+              aria-current={scope === "APPLICATION_PRODUCT" ? "page" : undefined}
+            >
+              Application Product
+            </a>
+          </div>
 
           <div className="stats">
             <div><strong>06</strong><small>Fixed Product Types</small></div>
             <div><strong>{categories.length}</strong><small>Total Categories</small></div>
             <div><strong>{totalSubcategories}</strong><small>Subcategories</small></div>
-            <div><strong>{totalTypedProducts}</strong><small>Typed Products</small></div>
+            <div><strong>{totalProducts}</strong><small>Products in this scope</small></div>
           </div>
+          <p className="scope-caption">বর্তমান বিভাগ: <strong>{sectionTitle}</strong></p>
         </section>
 
         {params.error && (
@@ -366,50 +577,53 @@ export default async function CategoriesPage({
           </div>
         )}
 
-        <section className="panel">
-          <div className="section-heading">
-            <div>
-              <span className="eyebrow">PRODUCT TYPE DIRECTORY</span>
-              <h2>Available Product Types</h2>
-              <p>এই ছয়টি Product Type স্থায়ী। প্রতিটির Product সংখ্যা Database থেকে দেখানো হচ্ছে।</p>
+        {scope === "APPLICATION_PRODUCT" && (
+          <section className="panel">
+            <div className="section-heading">
+              <div>
+                <span className="eyebrow">PRODUCT TYPE DIRECTORY</span>
+                <h2>Available Product Types</h2>
+                <p>এই ছয়টি Product Type স্থায়ী। প্রতিটির Product সংখ্যা Database থেকে দেখানো হচ্ছে।</p>
+              </div>
+              <span className="count-badge">06 TYPES</span>
             </div>
-            <span className="count-badge">06 TYPES</span>
-          </div>
 
-          <div className="type-grid">
-            {PRODUCT_TYPES.map((type) => (
-              <article className="type-card" key={type.value}>
-                <div className="type-icon">{type.icon}</div>
-                <div className="type-content">
-                  <h3>{type.title}</h3>
-                  <p>{type.description}</p>
-                  <span className="type-count">
-                    {typeCountMap.get(type.value) ?? 0} Products
-                  </span>
-                </div>
-                <span className="fixed-label">FIXED</span>
-              </article>
-            ))}
-          </div>
-          <p className="type-note">
-            Product Type পরিবর্তন বা নতুন Type তৈরি করার অপশন এখানে নেই।
-            প্রতিটি Product-এর Type তার নির্ধারিত Publishing Workflow অনুযায়ী পরিচালিত হবে।
-          </p>
-        </section>
+            <div className="type-grid">
+              {PRODUCT_TYPES.map((type) => (
+                <article className="type-card" key={type.value}>
+                  <div className="type-icon">{type.icon}</div>
+                  <div className="type-content">
+                    <h3>{type.title}</h3>
+                    <p>{type.description}</p>
+                    <span className="type-count">
+                      {typeCountMap.get(type.value) ?? 0} Products
+                    </span>
+                  </div>
+                  <span className="fixed-label">FIXED</span>
+                </article>
+              ))}
+            </div>
+            <p className="type-note">
+              Product Type পরিবর্তন বা নতুন Type তৈরি করার অপশন এখানে নেই।
+              প্রতিটি Product তার নির্ধারিত Publishing Workflow অনুযায়ী পরিচালিত হবে।
+            </p>
+          </section>
+        )}
 
         <section className="panel">
           <span className="eyebrow">CREATE CATEGORY</span>
-          <h2>New Product Category</h2>
+          <h2>New {scope === "FASHION" ? "Fashion" : "Application Product"} Category</h2>
 
           <form action={createCategory} className="form-grid">
+            <input type="hidden" name="scope" value={scope} />
             <label>
               Category Name
-              <input name="name" required maxLength={100} placeholder="Android Applications" />
+              <input name="name" required maxLength={100} placeholder="Category name" />
             </label>
 
             <label>
               URL Slug (Optional)
-              <input name="slug" maxLength={100} placeholder="android-applications" />
+              <input name="slug" maxLength={100} placeholder="category-name" />
             </label>
 
             <label className="full">
@@ -431,9 +645,10 @@ export default async function CategoriesPage({
           <h2>Add a Subcategory</h2>
 
           {categories.length === 0 ? (
-            <div className="empty">Subcategory তৈরির আগে একটি Category তৈরি করুন।</div>
+            <div className="empty">Subcategory তৈরির আগে এই বিভাগে একটি Category তৈরি করুন।</div>
           ) : (
             <form action={createSubcategory} className="form-grid">
+              <input type="hidden" name="scope" value={scope} />
               <label>
                 Parent Category
                 <select name="categoryId" required defaultValue="">
@@ -446,12 +661,12 @@ export default async function CategoriesPage({
 
               <label>
                 Subcategory Name
-                <input name="name" required maxLength={100} placeholder="Photo Editing Apps" />
+                <input name="name" required maxLength={100} placeholder="Subcategory name" />
               </label>
 
               <label>
                 URL Slug (Optional)
-                <input name="slug" maxLength={100} placeholder="photo-editing-apps" />
+                <input name="slug" maxLength={100} placeholder="subcategory-name" />
               </label>
 
               <label>
@@ -472,15 +687,43 @@ export default async function CategoriesPage({
         <section className="panel">
           <div className="section-heading">
             <div>
+              <span className="eyebrow">CATEGORY ORDER MANAGEMENT</span>
+              <h2>Arrange Category Display Order</h2>
+              <p>
+                Drag & Drop করে Category এবং প্রতিটি Category-এর Subcategory সাজিয়ে
+                Save Display Order চাপুন। এই বিভাগের Order আলাদাভাবে সংরক্ষিত হবে।
+              </p>
+            </div>
+          </div>
+
+          <CategoryOrderManager
+            scope={scope}
+            categories={categories.map((category) => ({
+              id: category.id,
+              name: category.name,
+              displayOrder: category.displayOrder,
+              subcategories: category.subcategories.map((subcategory) => ({
+                id: subcategory.id,
+                name: subcategory.name,
+                displayOrder: subcategory.displayOrder,
+              })),
+            }))}
+            saveOrderAction={saveCategoryOrder}
+          />
+        </section>
+
+        <section className="panel">
+          <div className="section-heading">
+            <div>
               <span className="eyebrow">CATEGORY DIRECTORY</span>
               <h2>Manage Existing Categories</h2>
-              <p>প্রতিটি Category ও তার Subcategory আলাদাভাবে পরিচালনা করুন।</p>
+              <p>এই বিভাগের Category ও Subcategory আলাদাভাবে পরিচালনা করুন।</p>
             </div>
             <span className="count-badge">{categories.length} Total</span>
           </div>
 
           {categories.length === 0 ? (
-            <div className="empty">এখনো কোনো Category তৈরি হয়নি।</div>
+            <div className="empty">এই বিভাগে এখনো কোনো Category তৈরি হয়নি।</div>
           ) : (
             <div className="category-list">
               {categories.map((category) => (
@@ -508,6 +751,7 @@ export default async function CategoriesPage({
 
                   <div className="actions">
                     <form action={toggleCategory}>
+                      <input type="hidden" name="scope" value={scope} />
                       <input type="hidden" name="id" value={category.id} />
                       <button className="secondary-button" type="submit">
                         {category.isVisible ? "Hide Category" : "Show Category"}
@@ -517,6 +761,7 @@ export default async function CategoriesPage({
                     <details className="edit-details">
                       <summary>Edit Category</summary>
                       <form action={updateCategory} className="edit-form">
+                        <input type="hidden" name="scope" value={scope} />
                         <input type="hidden" name="id" value={category.id} />
                         <label>Category Name
                           <input name="name" required maxLength={100} defaultValue={category.name} />
@@ -537,11 +782,12 @@ export default async function CategoriesPage({
                     <details className="danger-details">
                       <summary>Delete Category</summary>
                       <p>
-                        Category মুছলে তার Subcategory-গুলোও মুছে যেতে পারে।
-                        সংশ্লিষ্ট Product-এর Category সম্পর্ক Database-এর
-                        relation rules অনুযায়ী প্রভাবিত হবে।
+                        Category মুছে দিলে তার Subcategory-গুলোও মুছে যাবে।
+                        সংশ্লিষ্ট Product রেকর্ড থাকবে; Category ও Subcategory
+                        সম্পর্ক বিচ্ছিন্ন হবে।
                       </p>
                       <form action={deleteCategory} className="delete-form">
+                        <input type="hidden" name="scope" value={scope} />
                         <input type="hidden" name="id" value={category.id} />
                         <label>নিশ্চিত করতে DELETE লিখুন
                           <input name="confirmation" required pattern="DELETE" placeholder="DELETE" />
@@ -575,6 +821,7 @@ export default async function CategoriesPage({
                                 {subcategory.isVisible ? "Visible" : "Hidden"}
                               </span>
                               <form action={toggleSubcategory}>
+                                <input type="hidden" name="scope" value={scope} />
                                 <input type="hidden" name="id" value={subcategory.id} />
                                 <button className="secondary-button" type="submit">
                                   {subcategory.isVisible ? "Hide" : "Show"}
@@ -585,6 +832,7 @@ export default async function CategoriesPage({
                             <details className="edit-details wide">
                               <summary>Edit Subcategory</summary>
                               <form action={updateSubcategory} className="edit-form">
+                                <input type="hidden" name="scope" value={scope} />
                                 <input type="hidden" name="id" value={subcategory.id} />
                                 <label>Subcategory Name
                                   <input name="name" required maxLength={100} defaultValue={subcategory.name} />
@@ -606,9 +854,10 @@ export default async function CategoriesPage({
                               <summary>Delete Subcategory</summary>
                               <p>
                                 এই Subcategory মুছে দিলে সংশ্লিষ্ট Product-এর
-                                Subcategory সম্পর্ক Database relation rules অনুযায়ী প্রভাবিত হবে।
+                                Subcategory সম্পর্ক বিচ্ছিন্ন হবে; Product রেকর্ড থাকবে।
                               </p>
                               <form action={deleteSubcategory} className="delete-form">
+                                <input type="hidden" name="scope" value={scope} />
                                 <input type="hidden" name="id" value={subcategory.id} />
                                 <label>নিশ্চিত করতে DELETE লিখুন
                                   <input name="confirmation" required pattern="DELETE" placeholder="DELETE" />
@@ -628,8 +877,8 @@ export default async function CategoriesPage({
         </section>
 
         <p className="footnote">
-          Category ও Subcategory মুছে ফেলার আগে সংশ্লিষ্ট Product-এর সম্পর্ক
-          পরীক্ষা করুন। Display Order অনুযায়ী তালিকা সাজানো হয়।
+          Fashion এবং Application Product-এর Category আলাদা Scope-এ সংরক্ষিত।
+          Display Order অনুযায়ী তালিকা সাজানো হয়।
         </p>
       </main>
 
@@ -682,6 +931,38 @@ export default async function CategoriesPage({
           line-height: 1.9;
           overflow-wrap: anywhere;
         }
+        .scope-switch {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 9px;
+          margin-top: 18px;
+        }
+        .scope-switch a {
+          display: inline-flex;
+          min-height: 40px;
+          align-items: center;
+          justify-content: center;
+          padding: 9px 15px;
+          border: 1px solid var(--border, rgba(128,160,180,.35));
+          border-radius: 10px;
+          background: var(--surface-strong);
+          color: var(--muted);
+          text-decoration: none;
+          font-size: 11px;
+          font-weight: 800;
+        }
+        .scope-switch a.scope-active {
+          border-color: var(--cyan);
+          background: rgba(56,223,245,.12);
+          color: var(--cyan);
+          box-shadow: 0 0 18px rgba(56,223,245,.08);
+        }
+        .scope-caption {
+          margin: 13px 0 0;
+          color: var(--muted);
+          font-size: 10px;
+        }
+        .scope-caption strong { color: var(--cyan); }
         .stats {
           display: grid;
           grid-template-columns: repeat(4,minmax(0,1fr));
