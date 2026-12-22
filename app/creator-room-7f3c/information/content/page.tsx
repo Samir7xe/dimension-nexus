@@ -290,9 +290,13 @@ export default async function ContentManagement({
     prisma.announcement.findMany({
       orderBy: { createdAt: "desc" },
       take: 5,
-      include: {
-        product: {
-          select: { name: true },
+            include: {
+        products: {
+          select: {
+            product: {
+              select: { name: true },
+            },
+          },
         },
       },
     }),
@@ -424,10 +428,15 @@ export default async function ContentManagement({
                     <div className="cm-announcement-main">
                       <strong>{item.title}</strong>
                       <p>{item.description}</p>
-                      <span>
+                                            <span>
                         {item.isGlobal
                           ? "Global Announcement"
-                          : `Product: ${item.product?.name || "Not assigned"}`}
+                          : `Products: ${
+                              item.products
+                                .map((link) => link.product.name)
+                                .join(", ") || "Not assigned"
+                            }`}
+                      </span>
                       </span>
                     </div>
 
