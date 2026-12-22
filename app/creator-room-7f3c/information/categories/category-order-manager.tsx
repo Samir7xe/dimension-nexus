@@ -7,11 +7,6 @@ export type CategoryOrderItem = {
   id: string;
   name: string;
   displayOrder: number;
-  subcategories: {
-    id: string;
-    name: string;
-    displayOrder: number;
-  }[];
 };
 
 type Props = {
@@ -26,18 +21,15 @@ export default function CategoryOrderManager({
   saveOrderAction,
 }: Props) {
   const [categories, setCategories] = useState(initialCategories);
-  const [draggedCategory, setDraggedCategory] = useState<string | null>(null);
-  const [draggedSubcategory, setDraggedSubcategory] = useState<{
-    categoryId: string;
-    subcategoryId: string;
-  } | null>(null);
+  const [draggedCategory, setDraggedCategory] = useState<string | null>(
+    null
+  );
   const [changed, setChanged] = useState(false);
 
   useEffect(() => {
     setCategories(initialCategories);
     setChanged(false);
     setDraggedCategory(null);
-    setDraggedSubcategory(null);
   }, [initialCategories, scope]);
 
   function moveCategory(targetId: string) {
@@ -46,14 +38,19 @@ export default function CategoryOrderManager({
     const from = categories.findIndex(
       (item) => item.id === draggedCategory
     );
-    const to = categories.findIndex((item) => item.id === targetId);
+
+    const to = categories.findIndex(
+      (item) => item.id === targetId
+    );
 
     if (from < 0 || to < 0) return;
 
     setCategories((current) => {
       const next = [...current];
       const [item] = next.splice(from, 1);
+
       next.splice(to, 0, item);
+
       return next;
     });
 
@@ -61,47 +58,10 @@ export default function CategoryOrderManager({
     setChanged(true);
   }
 
-  function moveSubcategory(categoryId: string, targetId: string) {
-    if (
-      !draggedSubcategory ||
-      draggedSubcategory.categoryId !== categoryId ||
-      draggedSubcategory.subcategoryId === targetId
-    ) {
-      return;
-    }
-
-    const category = categories.find(
-      (item) => item.id === categoryId
-    );
-
-    if (!category) return;
-
-    const from = category.subcategories.findIndex(
-      (item) => item.id === draggedSubcategory.subcategoryId
-    );
-    const to = category.subcategories.findIndex(
-      (item) => item.id === targetId
-    );
-
-    if (from < 0 || to < 0) return;
-
-    setCategories((current) =>
-      current.map((item) => {
-        if (item.id !== categoryId) return item;
-
-        const next = [...item.subcategories];
-        const [subcategory] = next.splice(from, 1);
-        next.splice(to, 0, subcategory);
-
-        return { ...item, subcategories: next };
-      })
-    );
-
-    setDraggedSubcategory(null);
-    setChanged(true);
-  }
-
-  function moveCategoryByButton(index: number, direction: -1 | 1) {
+  function moveCategoryByButton(
+    index: number,
+    direction: -1 | 1
+  ) {
     const target = index + direction;
 
     if (target < 0 || target >= categories.length) return;
@@ -110,67 +70,34 @@ export default function CategoryOrderManager({
       if (!current[index] || !current[target]) return current;
 
       const next = [...current];
-      [next[index], next[target]] = [next[target], next[index]];
+
+      [next[index], next[target]] = [
+        next[target],
+        next[index],
+      ];
+
       return next;
     });
 
     setChanged(true);
   }
 
-  function moveSubcategoryByButton(
-    categoryId: string,
-    index: number,
-    direction: -1 | 1
-  ) {
-    const category = categories.find(
-      (item) => item.id === categoryId
-    );
-
-    if (!category) return;
-
-    const target = index + direction;
-
-    if (
-      index < 0 ||
-      target < 0 ||
-      target >= category.subcategories.length
-    ) {
-      return;
-    }
-
-    setCategories((current) =>
-      current.map((item) => {
-        if (item.id !== categoryId) return item;
-
-        const next = [...item.subcategories];
-
-        if (!next[index] || !next[target]) return item;
-
-        [next[index], next[target]] = [next[target], next[index]];
-
-        return { ...item, subcategories: next };
-      })
-    );
-
-    setChanged(true);
-  }
-
   const orderPayload = JSON.stringify({
     categoryIds: categories.map((item) => item.id),
-    subcategories: categories.map((category) => ({
-      categoryId: category.id,
-      ids: category.subcategories.map((item) => item.id),
-    })),
   });
 
   return (
     <section className="order-manager">
       <div className="order-heading">
         <div>
-          <span className="order-eyebrow">DISPLAY ORDER</span>
+          <span className="order-eyebrow">
+            DISPLAY ORDER
+          </span>
+
           <h3>Arrange Categories</h3>
+
           <p>
-            Drag করে Category ও Subcategory-এর অবস্থান পরিবর্তন করুন।
+            Drag করে Category-এর অবস্থান পরিবর্তন করুন।
             মোবাইলে উপরে-নিচের বোতামও ব্যবহার করতে পারবেন।
           </p>
         </div>
@@ -190,29 +117,41 @@ export default function CategoryOrderManager({
             <article
               key={category.id}
               className={`order-category ${
-                draggedCategory === category.id ? "is-dragging" : ""
+                draggedCategory === category.id
+                  ? "is-dragging"
+                  : ""
               }`}
               draggable
-              onDragStart={() => setDraggedCategory(category.id)}
+              onDragStart={() =>
+                setDraggedCategory(category.id)
+              }
               onDragOver={(event) => event.preventDefault()}
               onDrop={() => moveCategory(category.id)}
               onDragEnd={() => setDraggedCategory(null)}
             >
               <div className="order-category-row">
-                <span className="drag-handle" aria-label="Drag category">
+                <span
+                  className="drag-handle"
+                  aria-label="Drag category"
+                >
                   ⠿
                 </span>
 
                 <div className="order-name">
                   <strong>{category.name}</strong>
-                  <small>Category {index + 1}</small>
+
+                  <small>
+                    Category {index + 1}
+                  </small>
                 </div>
 
                 <div className="order-buttons">
                   <button
                     type="button"
                     disabled={index === 0}
-                    onClick={() => moveCategoryByButton(index, -1)}
+                    onClick={() =>
+                      moveCategoryByButton(index, -1)
+                    }
                     aria-label={`Move ${category.name} up`}
                   >
                     ↑
@@ -221,100 +160,44 @@ export default function CategoryOrderManager({
                   <button
                     type="button"
                     disabled={index === categories.length - 1}
-                    onClick={() => moveCategoryByButton(index, 1)}
+                    onClick={() =>
+                      moveCategoryByButton(index, 1)
+                    }
                     aria-label={`Move ${category.name} down`}
                   >
                     ↓
                   </button>
                 </div>
               </div>
-
-              {category.subcategories.length > 0 && (
-                <div className="order-subcategories">
-                  <div className="sub-heading">
-                    Subcategories
-                    <span>{category.subcategories.length}</span>
-                  </div>
-
-                  {category.subcategories.map((subcategory, subIndex) => (
-                    <div
-                      key={subcategory.id}
-                      className={`order-subcategory ${
-                        draggedSubcategory?.subcategoryId === subcategory.id
-                          ? "is-dragging"
-                          : ""
-                      }`}
-                      draggable
-                      onDragStart={() =>
-                        setDraggedSubcategory({
-                          categoryId: category.id,
-                          subcategoryId: subcategory.id,
-                        })
-                      }
-                      onDragOver={(event) => event.preventDefault()}
-                      onDrop={() =>
-                        moveSubcategory(category.id, subcategory.id)
-                      }
-                      onDragEnd={() => setDraggedSubcategory(null)}
-                    >
-                      <span className="sub-drag-handle">⠿</span>
-
-                      <span className="sub-name">
-                        {subcategory.name}
-                      </span>
-
-                      <div className="order-buttons">
-                        <button
-                          type="button"
-                          disabled={subIndex === 0}
-                          onClick={() =>
-                            moveSubcategoryByButton(
-                              category.id,
-                              subIndex,
-                              -1
-                            )
-                          }
-                          aria-label={`Move ${subcategory.name} up`}
-                        >
-                          ↑
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={
-                            subIndex === category.subcategories.length - 1
-                          }
-                          onClick={() =>
-                            moveSubcategoryByButton(
-                              category.id,
-                              subIndex,
-                              1
-                            )
-                          }
-                          aria-label={`Move ${subcategory.name} down`}
-                        >
-                          ↓
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
             </article>
           ))}
         </div>
       )}
 
-      <form action={saveOrderAction} className="order-save-form">
-        <input type="hidden" name="scope" value={scope} />
-        <input type="hidden" name="orderPayload" value={orderPayload} />
+      <form
+        action={saveOrderAction}
+        className="order-save-form"
+      >
+        <input
+          type="hidden"
+          name="scope"
+          value={scope}
+        />
+
+        <input
+          type="hidden"
+          name="orderPayload"
+          value={orderPayload}
+        />
 
         <button
           type="submit"
           className="save-order-button"
           disabled={!changed}
         >
-          {changed ? "Save Display Order" : "Order Saved"}
+          {changed
+            ? "Save Display Order"
+            : "Order Saved"}
         </button>
 
         <span className="order-hint">
@@ -381,24 +264,26 @@ export default function CategoryOrderManager({
           border-radius: 11px;
           background: var(--surface-strong);
           cursor: grab;
+          transition: border-color .18s ease, opacity .18s ease;
         }
 
-        .order-category.is-dragging,
-        .order-subcategory.is-dragging {
+        .order-category:active {
+          cursor: grabbing;
+        }
+
+        .order-category.is-dragging {
           opacity: .45;
           border-color: var(--cyan);
         }
 
-        .order-category-row,
-        .order-subcategory {
+        .order-category-row {
           display: flex;
           align-items: center;
           gap: 10px;
           min-width: 0;
         }
 
-        .drag-handle,
-        .sub-drag-handle {
+        .drag-handle {
           color: var(--cyan);
           font-size: 23px;
           line-height: 1;
@@ -443,48 +328,6 @@ export default function CategoryOrderManager({
         .order-buttons button:disabled {
           opacity: .3;
           cursor: not-allowed;
-        }
-
-        .order-subcategories {
-          display: grid;
-          gap: 7px;
-          margin: 12px 0 0 28px;
-          padding: 11px;
-          border-left: 2px solid var(--cyan);
-          border-radius: 0 9px 9px 0;
-          background: var(--surface);
-        }
-
-        .sub-heading {
-          display: flex;
-          justify-content: space-between;
-          color: var(--muted);
-          font-size: 9px;
-          font-weight: 800;
-          margin-bottom: 3px;
-        }
-
-        .sub-heading span {
-          color: var(--cyan);
-        }
-
-        .order-subcategory {
-          padding: 7px 8px;
-          border: 1px solid var(--border, rgba(128,160,180,.2));
-          border-radius: 8px;
-          background: var(--surface-strong);
-          cursor: grab;
-        }
-
-        .sub-drag-handle {
-          font-size: 18px;
-        }
-
-        .sub-name {
-          flex: 1;
-          min-width: 0;
-          font-size: 10px;
-          overflow-wrap: anywhere;
         }
 
         .order-save-form {
@@ -534,10 +377,6 @@ export default function CategoryOrderManager({
 
           .order-heading {
             flex-direction: column;
-          }
-
-          .order-subcategories {
-            margin-left: 12px;
           }
         }
       `}</style>
