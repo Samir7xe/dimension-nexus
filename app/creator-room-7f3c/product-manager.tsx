@@ -1,3 +1,4 @@
+
 "use client";
 
 import {
@@ -43,6 +44,7 @@ type Product = {
   shortDescription: string | null;
   type: string;
   customType: string | null;
+  packageName?: string | null;
   websiteUrl: string | null;
   accessUrl: string | null;
   fashionAffiliateUrl?: string | null;
@@ -113,16 +115,43 @@ type ProductManagerProps = {
   department?: ProductDepartment;
 };
 
-const DEPARTMENT_DEFAULT_TYPES: Record<ProductDepartment, string> = {
-  ALL: "DIGITAL_PRODUCT",
-  FASHION: "FASHION",
-  APPLICATION_PRODUCT: "DIGITAL_PRODUCT",
-  ANDROID_APK: "ANDROID_APK",
-  PLAY_STORE_APP: "PLAY_STORE_APP",
-  WEBSITE: "WEBSITE",
-  OTHER_TOOLS: "ONLINE_TOOL",
-  DIGITAL_PRODUCTS: "DIGITAL_PRODUCT",
+type FormState = {
+  name: string;
+  slug: string;
+  type: string;
+  customType: string;
+  packageName: string;
+  websiteUrl: string;
+  accessUrl: string;
+  fashionAffiliateUrl: string;
+  fashionGender: string;
+  fashionAgeGroup: string;
+  fashionAvailability: string;
+  fashionSeason: string;
+  description: string;
+  shortDescription: string;
+  categoryId: string;
+  subcategoryId: string;
+  publishStatus: string;
+  displayOrder: string;
+  priority: string;
+  isFeatured: boolean;
+  isVisible: boolean;
+  sellingPrice: string;
+  originalPrice: string;
+  currency: string;
+  downloadMode: string;
+  apkUrl: string;
+  playStoreUrl: string;
+  comingSoonMessage: string;
+  seoTitle: string;
+  seoDescription: string;
+  seoKeywords: string;
+  canonicalUrl: string;
+  logoMediaId: string;
+  mediaIds: string[];
 };
+
 const PRODUCT_TYPES = [
   ["FASHION", "Fashion"],
   ["ANDROID_APK", "APK Application"],
@@ -131,12 +160,6 @@ const PRODUCT_TYPES = [
   ["WEB_APP", "Web App"],
   ["ONLINE_TOOL", "Online Tool"],
   ["DIGITAL_PRODUCT", "Digital Product"],
-] as const;
-
-const DOWNLOAD_MODES = [
-  ["APK", "APK Download"],
-  ["PLAY_STORE", "Google Play Store"],
-  ["COMING_SOON", "Coming Soon"],
 ] as const;
 
 const PUBLISH_STATUSES = [
@@ -161,11 +184,12 @@ const MAX_FILE_SIZE = 6 * 1024 * 1024;
 const MAX_FILES_PER_UPLOAD = 10;
 const MAX_GALLERY_ITEMS = 30;
 
-const EMPTY_FORM = {
+const EMPTY_FORM: FormState = {
   name: "",
   slug: "",
   type: "DIGITAL_PRODUCT",
   customType: "",
+  packageName: "",
   websiteUrl: "",
   accessUrl: "",
   fashionAffiliateUrl: "",
@@ -194,10 +218,9 @@ const EMPTY_FORM = {
   seoKeywords: "",
   canonicalUrl: "",
   logoMediaId: "",
-  mediaIds: [] as string[],
+  mediaIds: [],
 };
 
-type FormState = typeof EMPTY_FORM;
 function isImageMedia(media: MediaAsset | null | undefined) {
   if (!media) return false;
 
@@ -212,86 +235,22 @@ function isValidHttpUrl(value: string) {
 
   try {
     const url = new URL(value.trim());
-    return url.protocol === "https:" || url.protocol === "http:";
+
+    return (
+      (url.protocol === "https:" || url.protocol === "http:") &&
+      Boolean(url.hostname) &&
+      !url.username &&
+      !url.password
+    );
   } catch {
     return false;
   }
-}
-
-function validateDescription(value: string): string[] {
-  if (!value.trim()) return [];
-
-  let document: {
-    format?: string;
-    html?: string;
-    css?: string;
-    javascript?: string;
-  };
-
-  try {
-    document = JSON.parse(value);
-  } catch {
-    return [];
-  }
-
-  if (document.format !== "dimension-nexus-description-v1") {
-    return [];
-  }
-
-  const errors: string[] = [];
-  const html = typeof document.html === "string" ? document.html : "";
-  const css = typeof document.css === "string" ? document.css : "";
-  const javascript =
-    typeof document.javascript === "string"
-      ? document.javascript
-      : "";
-
-  if (/<\s*script\b/i.test(html)) {
-    errors.push("HTML অংশে script tag ব্যবহার করা যাবে না।");
-  }
-
-  if (/\son[a-z]+\s*=/i.test(html)) {
-    errors.push("HTML-এর inline event handler সরিয়ে দিন।");
-  }
-
-  if (/javascript\s*:/i.test(html)) {
-    errors.push("HTML-এ javascript: URL ব্যবহার করা যাবে না।");
-  }
-
-  if (/@import\b/i.test(css)) {
-    errors.push("CSS @import ব্যবহার করা যাবে না।");
-  }
-
-  let braceCount = 0;
-
-  for (const character of css) {
-    if (character === "{") braceCount++;
-    if (character === "}") braceCount--;
-
-    if (braceCount < 0) {
-      errors.push("CSS-এ অতিরিক্ত closing brace পাওয়া গেছে।");
-      break;
-    }
-  }
-
-  if (braceCount > 0) {
-    errors.push("CSS-এর সব opening brace বন্ধ করা হয়নি।");
-  }
-
-  if (javascript.includes("</script")) {
-    errors.push("JavaScript-এ অনিরাপদ script closing sequence পাওয়া গেছে।");
-  }
-
-  return errors;
 }
 
 function calculateDiscount(
   sellingPrice: string | number | null | undefined,
   originalPrice: string | number | null | undefined
 ): number | null {
-  const selling = Number(sellingPrice);
-  const original = Number(originalPrice);
-
   if (
     sellingPrice === null ||
     sellingPrice === undefined ||
@@ -303,12 +262,15 @@ function calculateDiscount(
     return null;
   }
 
+  const selling = Number(sellingPrice);
+  const original = Number(originalPrice);
+
   if (
     !Number.isFinite(selling) ||
     !Number.isFinite(original) ||
     selling < 0 ||
-    original <= 0 ||
-    original <= selling
+    original <= selling ||
+    original <= 0
   ) {
     return null;
   }
@@ -319,27 +281,24 @@ function calculateDiscount(
 function formatPrice(
   price: string | number | null | undefined,
   currency: string | null | undefined
-): string {
+) {
   if (price === null || price === undefined || price === "") return "";
 
   const amount = Number(price);
-
   if (!Number.isFinite(amount)) return "";
-
-  const currencyCode = (currency || "INR").toUpperCase();
 
   try {
     return new Intl.NumberFormat("en-IN", {
       style: "currency",
-      currency: currencyCode,
+      currency: (currency || "INR").toUpperCase(),
       maximumFractionDigits: 2,
     }).format(amount);
   } catch {
-    return `${currencyCode} ${amount.toFixed(2)}`;
+    return `${currency || "INR"} ${amount.toFixed(2)}`;
   }
 }
 
-function formatVersionDate(value: string) {
+function formatDate(value: string) {
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) return value;
@@ -352,17 +311,22 @@ function formatVersionDate(value: string) {
 
 function getProductDepartment(type: string): ProductDepartment {
   if (type === "FASHION") return "FASHION";
-  if (type === "ANDROID_APK") return "APPLICATION_PRODUCT";
-  if (type === "PLAY_STORE_APP") return "APPLICATION_PRODUCT";
-  if (type === "WEBSITE") return "APPLICATION_PRODUCT";
-  if (["WEB_APP", "ONLINE_TOOL"].includes(type)) {
-    return "APPLICATION_PRODUCT";
-  }
-
   return "APPLICATION_PRODUCT";
 }
 
-  return "DIGITAL_PRODUCTS";
+function getDefaultType(department: ProductDepartment) {
+  if (department === "FASHION") return "FASHION";
+  if (department === "ANDROID_APK") return "ANDROID_APK";
+  if (department === "PLAY_STORE_APP") return "PLAY_STORE_APP";
+  if (department === "WEBSITE") return "WEBSITE";
+  if (department === "OTHER_TOOLS") return "ONLINE_TOOL";
+  return "DIGITAL_PRODUCT";
+}
+
+function getErrorMessage(error: unknown) {
+  return error instanceof Error
+    ? error.message
+    : "একটি অপ্রত্যাশিত সমস্যা হয়েছে।";
 }
 
 export default function ProductManager({
@@ -381,17 +345,20 @@ export default function ProductManager({
   const [editingId, setEditingId] = useState("");
 
   const [message, setMessage] = useState("");
-  const [messageType, setMessageType] = useState<"success" | "error">(
-    "success"
-  );
+  const [messageType, setMessageType] = useState<"success" | "error">("success");
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
   const [mediaSearch, setMediaSearch] = useState("");
-  const [showSeo, setShowSeo] = useState(false);
   const [showMedia, setShowMedia] = useState(false);
-  const [form, setForm] = useState<FormState>({ ...EMPTY_FORM });
+  const [showSeo, setShowSeo] = useState(false);
+  const [showVersionHistory, setShowVersionHistory] = useState(false);
+
+  const [form, setForm] = useState<FormState>({
+    ...EMPTY_FORM,
+    type: getDefaultType(department),
+  });
 
   const [descriptionVersions, setDescriptionVersions] = useState<
     DescriptionVersion[]
@@ -399,50 +366,10 @@ export default function ProductManager({
   const [versionsLoading, setVersionsLoading] = useState(false);
   const [versionSaving, setVersionSaving] = useState(false);
   const [restoringVersionId, setRestoringVersionId] = useState("");
-  const [showVersionHistory, setShowVersionHistory] = useState(false);
   const [versionChangeNote, setVersionChangeNote] = useState("");
-
-  const departmentDefaultType = DEPARTMENT_DEFAULT_TYPES[department];
 
   const isFashionDepartment = department === "FASHION";
   const isFashionForm = form.type === "FASHION";
-
-  const departmentTypeOptions = useMemo(() => {
-  if (department === "FASHION") {
-    return PRODUCT_TYPES.filter(([value]) => value === "FASHION");
-  }
-
-  if (department === "APPLICATION_PRODUCT") {
-    return PRODUCT_TYPES.filter(([value]) => value !== "FASHION");
-  }
-
-  if (department === "OTHER_TOOLS") {
-    return PRODUCT_TYPES.filter(([value]) =>
-      ["WEB_APP", "ONLINE_TOOL"].includes(value)
-    );
-  }
-
-  if (department === "DIGITAL_PRODUCTS") {
-    return PRODUCT_TYPES.filter(
-      ([value]) => value === "DIGITAL_PRODUCT"
-    );
-  }
-
-  if (department === "ALL") {
-    return PRODUCT_TYPES;
-  }
-
-  return PRODUCT_TYPES.filter(
-    ([value]) => value === DEPARTMENT_DEFAULT_TYPES[department]
-  );
-}, [department]);
-
-  const showTypeSelector =
-  department === "ALL" || department === "APPLICATION_PRODUCT";
-
-  const showCustomType =
-    department === "ALL" ||
-    department === "DIGITAL_PRODUCTS";
 
   const categoryScope = isFashionForm
     ? "FASHION"
@@ -466,7 +393,8 @@ export default function ProductManager({
     (category) => category.id === form.categoryId
   );
 
-  const availableSubcategories = selectedCategory?.subcategories || [];
+  const availableSubcategories =
+    selectedCategory?.subcategories || [];
 
   const galleryMedia = useMemo(
     () => media.filter(isImageMedia),
@@ -488,28 +416,11 @@ export default function ProductManager({
   const departmentProducts = useMemo(
     () =>
       products.filter((product) => {
-        return (
-          department === "ALL" ||
-          getProductDepartment(product.type) === department
-        );
+        if (department === "ALL") return true;
+
+        return getProductDepartment(product.type) === department;
       }),
     [products, department]
-  );
-
-  const counts = useMemo(
-    () => ({
-      total: departmentProducts.length,
-      published: departmentProducts.filter(
-        (product) => product.publishStatus === "published"
-      ).length,
-      drafts: departmentProducts.filter(
-        (product) => product.publishStatus === "draft"
-      ).length,
-      featured: departmentProducts.filter(
-        (product) => product.isFeatured
-      ).length,
-    }),
-    [departmentProducts]
   );
 
   const filteredProducts = useMemo(() => {
@@ -525,7 +436,6 @@ export default function ProductManager({
           product.shortDescription || "",
           product.customType || "",
           product.category?.name || "",
-          product.subcategory?.name || "",
         ]
           .join(" ")
           .toLowerCase()
@@ -540,11 +450,48 @@ export default function ProductManager({
     });
   }, [departmentProducts, search, statusFilter, typeFilter]);
 
-  const descriptionErrors = useMemo(
-    () => validateDescription(form.description),
-    [form.description]
-  );
-    const refreshPreviews = useCallback(async (mediaIds: string[]) => {
+  const descriptionErrors = useMemo(() => {
+    if (!form.description) return [];
+
+    try {
+      const parsed = JSON.parse(form.description);
+
+      if (parsed?.format !== "dimension-nexus-description-v1") {
+        return [];
+      }
+
+      const errors: string[] = [];
+      const html = String(parsed.html || "");
+      const css = String(parsed.css || "");
+      const javascript = String(parsed.javascript || "");
+
+      if (/<\s*script\b/i.test(html)) {
+        errors.push("HTML অংশে script tag ব্যবহার করা যাবে না।");
+      }
+
+      if (/\son[a-z]+\s*=/i.test(html)) {
+        errors.push("HTML-এর inline event handler সরিয়ে দিন।");
+      }
+
+      if (/javascript\s*:/i.test(html)) {
+        errors.push("HTML-এ javascript: URL ব্যবহার করা যাবে না।");
+      }
+
+      if (/@import\b/i.test(css)) {
+        errors.push("CSS @import ব্যবহার করা যাবে না।");
+      }
+
+      if (javascript.includes("</script")) {
+        errors.push("JavaScript-এ অনিরাপদ script closing sequence পাওয়া গেছে।");
+      }
+
+      return errors;
+    } catch {
+      return [];
+    }
+  }, [form.description]);
+
+  const refreshPreviews = useCallback(async (mediaIds: string[]) => {
     const uniqueIds = [...new Set(mediaIds)].filter(Boolean);
     if (uniqueIds.length === 0) return;
 
@@ -589,14 +536,13 @@ export default function ProductManager({
 
       const data = await response.json();
 
-      if (!response.ok) {
-        throw new Error(data.message || "Products could not be loaded.");
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Products load করা যায়নি।");
       }
 
       const nextProducts = Array.isArray(data.products)
         ? data.products
         : [];
-
       const nextMedia = Array.isArray(data.media) ? data.media : [];
 
       setProducts(nextProducts);
@@ -610,14 +556,10 @@ export default function ProductManager({
       }
 
       for (const product of nextProducts as Product[]) {
-        if (isImageMedia(product.logo)) {
-          ids.add(product.logo!.id);
-        }
+        if (isImageMedia(product.logo)) ids.add(product.logo!.id);
 
         for (const item of product.mediaItems || []) {
-          if (isImageMedia(item.media)) {
-            ids.add(item.media.id);
-          }
+          if (isImageMedia(item.media)) ids.add(item.media.id);
         }
       }
 
@@ -627,9 +569,7 @@ export default function ProductManager({
 
       setMessage("");
     } catch (error) {
-      setMessage(
-        error instanceof Error ? error.message : "Something went wrong."
-      );
+      setMessage(getErrorMessage(error));
       setMessageType("error");
     } finally {
       setLoading(false);
@@ -648,7 +588,6 @@ export default function ProductManager({
       const response = await fetch(
         `/api/admin/products/${encodeURIComponent(productId)}/description-versions`,
         {
-          method: "GET",
           credentials: "same-origin",
           cache: "no-store",
         }
@@ -656,10 +595,8 @@ export default function ProductManager({
 
       const data = await response.json();
 
-      if (!response.ok) {
-        throw new Error(
-          data.message || "Version history could not be loaded."
-        );
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Version History load করা যায়নি।");
       }
 
       setDescriptionVersions(
@@ -667,11 +604,7 @@ export default function ProductManager({
       );
     } catch (error) {
       setDescriptionVersions([]);
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Version history could not be loaded."
-      );
+      setMessage(getErrorMessage(error));
       setMessageType("error");
     } finally {
       setVersionsLoading(false);
@@ -691,16 +624,6 @@ export default function ProductManager({
       setShowVersionHistory(false);
     }
   }, [editingId, loadDescriptionVersions]);
-
-  useEffect(() => {
-    if (editingId) return;
-
-    setForm((current) => ({
-      ...current,
-      type: departmentDefaultType,
-      customType: "",
-    }));
-  }, [departmentDefaultType, editingId]);
 
   function updateField<K extends keyof FormState>(
     key: K,
@@ -729,8 +652,7 @@ export default function ProductManager({
     setEditingId("");
     setForm({
       ...EMPTY_FORM,
-      type: departmentDefaultType,
-      customType: "",
+      type: getDefaultType(department),
     });
     setShowSeo(false);
     setShowMedia(false);
@@ -750,8 +672,9 @@ export default function ProductManager({
     setForm({
       name: product.name,
       slug: product.slug,
-      type: product.type || "DIGITAL_PRODUCT",
+      type: product.type || getDefaultType(department),
       customType: product.customType || "",
+      packageName: product.packageName || "",
       websiteUrl: product.websiteUrl || "",
       accessUrl: product.accessUrl || "",
       fashionAffiliateUrl: product.fashionAffiliateUrl || "",
@@ -764,8 +687,7 @@ export default function ProductManager({
       categoryId: product.categoryId || product.category?.id || "",
       subcategoryId:
         product.subcategoryId || product.subcategory?.id || "",
-      publishStatus:
-        product.publishStatus || product.status || "draft",
+      publishStatus: product.publishStatus || product.status || "draft",
       displayOrder: String(product.displayOrder ?? 0),
       priority: String(product.priority ?? 0),
       isFeatured: Boolean(product.isFeatured),
@@ -806,144 +728,29 @@ export default function ProductManager({
     });
   }
 
-  async function saveDescriptionVersion() {
-    if (!editingId) {
-      setMessage("প্রথমে একটি Existing Product নির্বাচন করুন।");
-      setMessageType("error");
-      return;
+  function renderImagePreview(
+    item: MediaAsset,
+    className?: string
+  ) {
+    const src = previewUrls[item.id];
+
+    if (!src) {
+      return (
+        <div className={`pm-preview-placeholder ${className || ""}`}>
+          Preview unavailable
+        </div>
+      );
     }
 
-    if (descriptionErrors.length > 0) {
-      setMessage(
-        "Description-এর Code Error ঠিক করার পর Version Save করুন।"
-      );
-      setMessageType("error");
-      document.getElementById("pm-description-editor")?.scrollIntoView({
-        behavior: "smooth",
-        block: "center",
-      });
-      return;
-    }
-
-    setVersionSaving(true);
-    setMessage("");
-
-    try {
-      const response = await fetch(
-        `/api/admin/products/${encodeURIComponent(editingId)}/description-versions`,
-        {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            description: form.description || null,
-            changeNote: versionChangeNote,
-          }),
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          data.message || "Description version could not be saved."
-        );
-      }
-
-      setVersionChangeNote("");
-      await loadDescriptionVersions(editingId);
-
-      setProducts((current) =>
-        current.map((product) =>
-          product.id === editingId
-            ? { ...product, description: form.description || null }
-            : product
-        )
-      );
-
-      setMessage(
-        data.message || "Description version saved successfully."
-      );
-      setMessageType("success");
-    } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Description version could not be saved."
-      );
-      setMessageType("error");
-    } finally {
-      setVersionSaving(false);
-    }
-  }
-
-  async function restoreDescriptionVersion(version: DescriptionVersion) {
-    if (!editingId || restoringVersionId) return;
-
-    const confirmed = window.confirm(
-      `Version ${version.version} Restore করতে চান? বর্তমান Description-এর জায়গায় এই Version বসবে। পুরোনো History মুছে যাবে না।`
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        className={className}
+        src={src}
+        alt={item.altText || item.name}
+        loading="lazy"
+      />
     );
-
-    if (!confirmed) return;
-
-    setRestoringVersionId(version.id);
-    setMessage("");
-
-    try {
-      const response = await fetch(
-        `/api/admin/products/${encodeURIComponent(editingId)}/description-versions`,
-        {
-          method: "PATCH",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            versionId: version.id,
-          }),
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          data.message || "Description version could not be restored."
-        );
-      }
-
-      const restoredDescription =
-        typeof data.version?.description === "string"
-          ? data.version.description
-          : "";
-
-      updateField("description", restoredDescription);
-
-      setProducts((current) =>
-        current.map((product) =>
-          product.id === editingId
-            ? {
-                ...product,
-                description: restoredDescription || null,
-              }
-            : product
-        )
-      );
-
-      await loadDescriptionVersions(editingId);
-
-      setMessage(
-        data.message || "Description version restored successfully."
-      );
-      setMessageType("success");
-    } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Description version could not be restored."
-      );
-      setMessageType("error");
-    } finally {
-      setRestoringVersionId("");
-    }
   }
 
   function toggleGalleryImage(id: string) {
@@ -986,9 +793,7 @@ export default function ProductManager({
       }
 
       if (file.size <= 0 || file.size > MAX_FILE_SIZE) {
-        setMessage(
-          `${file.name}: ফাইলের Size 6 MB-এর বেশি হতে পারবে না।`
-        );
+        setMessage(`${file.name}: ফাইলের Size 6 MB-এর বেশি হতে পারবে না।`);
         setMessageType("error");
         return;
       }
@@ -1035,9 +840,7 @@ export default function ProductManager({
           signData.uploadHeaders &&
           typeof signData.uploadHeaders === "object"
             ? signData.uploadHeaders
-            : {
-                "Content-Type": file.type,
-              };
+            : { "Content-Type": file.type };
 
         const uploadResponse = await fetch(uploadUrl.toString(), {
           method: "PUT",
@@ -1046,9 +849,7 @@ export default function ProductManager({
         });
 
         if (!uploadResponse.ok) {
-          throw new Error(
-            `${file.name}: Storage-এ Upload ব্যর্থ হয়েছে।`
-          );
+          throw new Error(`${file.name}: Storage-এ Upload ব্যর্থ হয়েছে।`);
         }
 
         const completeResponse = await fetch("/api/admin/media", {
@@ -1086,32 +887,23 @@ export default function ProductManager({
           );
         }
 
-        setMedia((current) => {
-          if (current.some((item) => item.id === newMedia.id)) {
-            return current;
-          }
-
-          return [newMedia, ...current];
-        });
+        setMedia((current) =>
+          current.some((item) => item.id === newMedia.id)
+            ? current
+            : [newMedia, ...current]
+        );
 
         await refreshPreviews([newMedia.id]);
 
-        setForm((current) => {
-          const next = { ...current };
-
-          if (!next.logoMediaId) {
-            next.logoMediaId = newMedia.id;
-          }
-
-          if (
-            next.mediaIds.length < MAX_GALLERY_ITEMS &&
-            !next.mediaIds.includes(newMedia.id)
-          ) {
-            next.mediaIds = [...next.mediaIds, newMedia.id];
-          }
-
-          return next;
-        });
+        setForm((current) => ({
+          ...current,
+          logoMediaId: current.logoMediaId || newMedia.id,
+          mediaIds:
+            current.mediaIds.length < MAX_GALLERY_ITEMS &&
+            !current.mediaIds.includes(newMedia.id)
+              ? [...current.mediaIds, newMedia.id]
+              : current.mediaIds,
+        }));
 
         uploadedCount++;
       }
@@ -1121,27 +913,135 @@ export default function ProductManager({
       );
       setMessageType("success");
     } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Image Upload সম্পন্ন হয়নি।"
-      );
+      setMessage(getErrorMessage(error));
       setMessageType("error");
     } finally {
       setUploading(false);
       setUploadProgress("");
     }
   }
-    async function saveProduct(event: FormEvent<HTMLFormElement>) {
+
+  async function saveDescriptionVersion() {
+    if (!editingId) {
+      setMessage("প্রথমে একটি Existing Product নির্বাচন করুন।");
+      setMessageType("error");
+      return;
+    }
+
+    if (descriptionErrors.length > 0) {
+      setMessage("Description-এর Code Error ঠিক করার পর Version Save করুন।");
+      setMessageType("error");
+      return;
+    }
+
+    setVersionSaving(true);
+    setMessage("");
+
+    try {
+      const response = await fetch(
+        `/api/admin/products/${encodeURIComponent(editingId)}/description-versions`,
+        {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            description: form.description || null,
+            changeNote: versionChangeNote,
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Description version Save করা যায়নি।");
+      }
+
+      setVersionChangeNote("");
+      await loadDescriptionVersions(editingId);
+
+      setProducts((current) =>
+        current.map((product) =>
+          product.id === editingId
+            ? { ...product, description: form.description || null }
+            : product
+        )
+      );
+
+      setMessage(data.message || "Description version saved successfully.");
+      setMessageType("success");
+    } catch (error) {
+      setMessage(getErrorMessage(error));
+      setMessageType("error");
+    } finally {
+      setVersionSaving(false);
+    }
+  }
+
+  async function restoreDescriptionVersion(version: DescriptionVersion) {
+    if (!editingId || restoringVersionId) return;
+
+    if (
+      !window.confirm(
+        `Version ${version.version} Restore করতে চান? বর্তমান Description-এর জায়গায় এই Version বসবে।`
+      )
+    ) {
+      return;
+    }
+
+    setRestoringVersionId(version.id);
+    setMessage("");
+
+    try {
+      const response = await fetch(
+        `/api/admin/products/${encodeURIComponent(editingId)}/description-versions`,
+        {
+          method: "PATCH",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ versionId: version.id }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Description version Restore করা যায়নি।");
+      }
+
+      const restoredDescription =
+        typeof data.version?.description === "string"
+          ? data.version.description
+          : "";
+
+      updateField("description", restoredDescription);
+
+      setProducts((current) =>
+        current.map((product) =>
+          product.id === editingId
+            ? { ...product, description: restoredDescription || null }
+            : product
+        )
+      );
+
+      await loadDescriptionVersions(editingId);
+      setMessage(data.message || "Description version restored successfully.");
+      setMessageType("success");
+    } catch (error) {
+      setMessage(getErrorMessage(error));
+      setMessageType("error");
+    } finally {
+      setRestoringVersionId("");
+    }
+  }
+
+  async function saveProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     if (saving || uploading) return;
 
-    const firstInvalidField = (
-      id: string,
-      messageText: string
-    ) => {
-      setMessage(messageText);
+    const invalid = (id: string, text: string) => {
+      setMessage(text);
       setMessageType("error");
       document.getElementById(id)?.scrollIntoView({
         behavior: "smooth",
@@ -1151,80 +1051,53 @@ export default function ProductManager({
     };
 
     if (!form.name.trim()) {
-      firstInvalidField("pm-name", "Product Name লিখুন।");
+      invalid("pm-name", "Product Name লিখুন।");
       return;
     }
 
     if (!form.slug.trim()) {
-      firstInvalidField("pm-slug", "Product Slug লিখুন।");
+      invalid("pm-slug", "Product Slug লিখুন।");
       return;
     }
 
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(form.slug.trim())) {
-      firstInvalidField(
-        "pm-slug",
-        "Slug-এ শুধু ছোট হাতের ইংরেজি অক্ষর, সংখ্যা এবং hyphen ব্যবহার করুন।"
-      );
+      invalid("pm-slug", "Slug-এ শুধু ছোট হাতের ইংরেজি অক্ষর, সংখ্যা এবং hyphen ব্যবহার করুন।");
       return;
     }
 
     if (!form.categoryId) {
-      firstInvalidField("pm-category", "একটি Category নির্বাচন করুন।");
+      invalid("pm-category", "একটি Category নির্বাচন করুন।");
       return;
     }
 
     if (isFashionForm) {
       if (!form.fashionGender) {
-        firstInvalidField("pm-fashion-gender", "Gender নির্বাচন করুন।");
+        invalid("pm-fashion-gender", "Gender নির্বাচন করুন।");
         return;
       }
 
       if (!form.fashionAgeGroup) {
-        firstInvalidField(
-          "pm-fashion-age",
-          "Age Group নির্বাচন করুন।"
-        );
+        invalid("pm-fashion-age", "Age Group নির্বাচন করুন।");
         return;
       }
 
-      if (!form.fashionAffiliateUrl.trim()) {
-        firstInvalidField(
-          "pm-fashion-affiliate",
-          "Fashion Product-এর Affiliate URL লিখুন।"
-        );
-        return;
-      }
-
-      if (!isValidHttpUrl(form.fashionAffiliateUrl)) {
-        firstInvalidField(
-          "pm-fashion-affiliate",
-          "সঠিক HTTP বা HTTPS Affiliate URL দিন।"
-        );
+      if (!form.fashionAffiliateUrl.trim() ||
+          !isValidHttpUrl(form.fashionAffiliateUrl)) {
+        invalid("pm-fashion-affiliate", "সঠিক HTTP বা HTTPS Affiliate URL দিন।");
         return;
       }
     }
 
     if (
       form.type === "WEBSITE" &&
-      !form.websiteUrl.trim()
+      (!form.websiteUrl.trim() || !isValidHttpUrl(form.websiteUrl))
     ) {
-      firstInvalidField("pm-website-url", "Website URL লিখুন।");
+      invalid("pm-website-url", "সঠিক Website URL দিন।");
       return;
     }
 
-    if (
-      form.type === "WEBSITE" &&
-      !isValidHttpUrl(form.websiteUrl)
-    ) {
-      firstInvalidField("pm-website-url", "সঠিক Website URL দিন।");
-      return;
-    }
-
-    if (
-      form.accessUrl.trim() &&
-      !isValidHttpUrl(form.accessUrl)
-    ) {
-      firstInvalidField("pm-access-url", "সঠিক Access URL দিন।");
+    if (form.accessUrl.trim() && !isValidHttpUrl(form.accessUrl)) {
+      invalid("pm-access-url", "সঠিক Access URL দিন।");
       return;
     }
 
@@ -1233,7 +1106,7 @@ export default function ProductManager({
       (!Number.isFinite(Number(form.sellingPrice)) ||
         Number(form.sellingPrice) < 0)
     ) {
-      firstInvalidField("pm-selling-price", "সঠিক Selling Price লিখুন।");
+      invalid("pm-selling-price", "সঠিক Selling Price লিখুন।");
       return;
     }
 
@@ -1242,7 +1115,7 @@ export default function ProductManager({
       (!Number.isFinite(Number(form.originalPrice)) ||
         Number(form.originalPrice) < 0)
     ) {
-      firstInvalidField("pm-original-price", "সঠিক Original Price লিখুন।");
+      invalid("pm-original-price", "সঠিক Original Price লিখুন।");
       return;
     }
 
@@ -1251,57 +1124,33 @@ export default function ProductManager({
       form.originalPrice.trim() &&
       Number(form.originalPrice) < Number(form.sellingPrice)
     ) {
-      firstInvalidField(
-        "pm-original-price",
-        "Original Price Selling Price-এর চেয়ে কম হতে পারবে না।"
-      );
+      invalid("pm-original-price", "Original Price Selling Price-এর চেয়ে কম হতে পারবে না।");
       return;
     }
 
     if (descriptionErrors.length > 0) {
-      setMessage(
-        "Description-এর Code Error ঠিক না করা পর্যন্ত Product Save বা Publish করা যাবে না।"
-      );
-      setMessageType("error");
-      document.getElementById("pm-description-editor")?.scrollIntoView({
-        behavior: "smooth",
-        block: "center",
-      });
+      invalid("pm-description-editor", "Description-এর Code Error ঠিক করুন।");
       return;
     }
 
-    const logoMedia = media.find(
-      (item) => item.id === form.logoMediaId
-    );
+    const selectedIds = [
+      ...new Set([form.logoMediaId, ...form.mediaIds].filter(Boolean)),
+    ];
 
-    if (form.logoMediaId && !isImageMedia(logoMedia)) {
-      firstInvalidField(
-        "pm-media-section",
-        "Logo হিসেবে Media Library থেকে একটি Image নির্বাচন করুন।"
-      );
-      return;
-    }
-
-    const selectedGallery = form.mediaIds
+    const selectedMedia = selectedIds
       .map((id) => media.find((item) => item.id === id))
       .filter((item): item is MediaAsset => Boolean(item));
 
     if (
-      selectedGallery.length !== form.mediaIds.length ||
-      selectedGallery.some((item) => !isImageMedia(item))
+      selectedMedia.length !== selectedIds.length ||
+      selectedMedia.some((item) => !isImageMedia(item))
     ) {
-      firstInvalidField(
-        "pm-media-section",
-        "Gallery-তে থাকা সব Media Image হতে হবে।"
-      );
+      invalid("pm-media-section", "Logo এবং Gallery-তে শুধু Image ব্যবহার করুন।");
       return;
     }
 
     if (form.mediaIds.length > MAX_GALLERY_ITEMS) {
-      firstInvalidField(
-        "pm-media-section",
-        `সর্বোচ্চ ${MAX_GALLERY_ITEMS}টি Gallery Image যোগ করা যাবে।`
-      );
+      invalid("pm-media-section", `সর্বোচ্চ ${MAX_GALLERY_ITEMS}টি Gallery Image যোগ করা যাবে।`);
       return;
     }
 
@@ -1314,25 +1163,18 @@ export default function ProductManager({
       slug: form.slug.trim(),
       type: form.type,
       customType: form.customType.trim() || null,
+      packageName: form.packageName.trim() || null,
       websiteUrl: form.websiteUrl.trim() || null,
       accessUrl: form.accessUrl.trim() || null,
-
-      fashionGender: isFashionForm
-        ? form.fashionGender
-        : null,
-      fashionAgeGroup: isFashionForm
-        ? form.fashionAgeGroup
-        : null,
+      fashionGender: isFashionForm ? form.fashionGender : null,
+      fashionAgeGroup: isFashionForm ? form.fashionAgeGroup : null,
       fashionAffiliateUrl: isFashionForm
         ? form.fashionAffiliateUrl.trim()
         : null,
       fashionAvailability: isFashionForm
         ? form.fashionAvailability || null
         : null,
-      fashionSeason: isFashionForm
-        ? form.fashionSeason.trim() || null
-        : null,
-
+      fashionSeason: isFashionForm ? form.fashionSeason.trim() || null : null,
       description: form.description || null,
       shortDescription: form.shortDescription.trim() || null,
       categoryId: form.categoryId,
@@ -1352,20 +1194,20 @@ export default function ProductManager({
       currency: form.currency || "INR",
       logoMediaId: form.logoMediaId || null,
       mediaIds: form.mediaIds,
-
+      downloadMode: form.downloadMode || null,
+      apkUrl: form.apkUrl.trim() || null,
+      playStoreUrl: form.playStoreUrl.trim() || null,
+      comingSoonMessage: form.comingSoonMessage.trim() || null,
       downloadConfig:
-        !isFashionForm &&
         ["ANDROID_APK", "PLAY_STORE_APP"].includes(form.type)
           ? {
               mode: form.downloadMode || "COMING_SOON",
               isEnabled: true,
               apkUrl: form.apkUrl.trim() || null,
               playStoreUrl: form.playStoreUrl.trim() || null,
-              comingSoonMessage:
-                form.comingSoonMessage.trim() || null,
+              comingSoonMessage: form.comingSoonMessage.trim() || null,
             }
           : null,
-
       seoTitle: form.seoTitle.trim() || null,
       seoDescription: form.seoDescription.trim() || null,
       seoKeywords: form.seoKeywords.trim() || null,
@@ -1383,54 +1225,19 @@ export default function ProductManager({
       const data = await response.json();
 
       if (!response.ok || !data.success) {
-        const fieldErrors = data.errors;
-
-        if (fieldErrors && typeof fieldErrors === "object") {
-          const fieldMap: Record<string, string> = {
-            name: "pm-name",
-            slug: "pm-slug",
-            categoryId: "pm-category",
-            fashionGender: "pm-fashion-gender",
-            fashionAgeGroup: "pm-fashion-age",
-            fashionAffiliateUrl: "pm-fashion-affiliate",
-          };
-
-          const firstErrorKey = Object.keys(fieldErrors)[0];
-          const targetId = fieldMap[firstErrorKey];
-
-          if (targetId) {
-            firstInvalidField(
-              targetId,
-              String(fieldErrors[firstErrorKey])
-            );
-            return;
-          }
-        }
-
-        throw new Error(
-          data.message ||
-            (editingId
-              ? "Product Update করা যায়নি।"
-              : "Product Create করা যায়নি।")
-        );
+        throw new Error(data.message || "Product Save করা যায়নি।");
       }
 
-      const savedProduct = data.product as Product | undefined;
+      if (data.product) {
+        const savedProduct = data.product as Product;
 
-      if (savedProduct) {
-        setProducts((current) => {
-          const exists = current.some(
-            (product) => product.id === savedProduct.id
-          );
-
-          return exists
-            ? current.map((product) =>
-                product.id === savedProduct.id
-                  ? savedProduct
-                  : product
+        setProducts((current) =>
+          current.some((item) => item.id === savedProduct.id)
+            ? current.map((item) =>
+                item.id === savedProduct.id ? savedProduct : item
               )
-            : [savedProduct, ...current];
-        });
+            : [savedProduct, ...current]
+        );
       } else {
         await loadProducts();
       }
@@ -1438,34 +1245,15 @@ export default function ProductManager({
       setMessage(
         data.message ||
           (editingId
-            ? "Product সফলভাবে Update হয়েছে।"
+            ? "Product Update হয়েছে।"
             : form.publishStatus === "published"
-              ? "Product সফলভাবে Publish হয়েছে।"
+              ? "Product Publish হয়েছে।"
               : "Product Draft হিসেবে Save হয়েছে।")
       );
       setMessageType("success");
-
       resetForm();
-
-      window.setTimeout(() => {
-        setMessage((current) =>
-          current ===
-          (data.message ||
-            (editingId
-              ? "Product সফলভাবে Update হয়েছে।"
-              : form.publishStatus === "published"
-                ? "Product সফলভাবে Publish হয়েছে।"
-                : "Product Draft হিসেবে Save হয়েছে।"))
-            ? ""
-            : current
-        );
-      }, 1800);
     } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Product Save করা যায়নি।"
-      );
+      setMessage(getErrorMessage(error));
       setMessageType("error");
     } finally {
       setSaving(false);
@@ -1475,11 +1263,13 @@ export default function ProductManager({
   async function deleteProduct(product: Product) {
     if (deletingId) return;
 
-    const confirmed = window.confirm(
-      `"${product.name}" Product Delete করতে চান? এই কাজটি Undo করা যাবে না।`
-    );
-
-    if (!confirmed) return;
+    if (
+      !window.confirm(
+        `"${product.name}" Product Delete করতে চান? এই কাজটি Undo করা যাবে না।`
+      )
+    ) {
+      return;
+    }
 
     setDeletingId(product.id);
     setMessage("");
@@ -1495,27 +1285,19 @@ export default function ProductManager({
       const data = await response.json();
 
       if (!response.ok || !data.success) {
-        throw new Error(
-          data.message || "Product Delete করা যায়নি।"
-        );
+        throw new Error(data.message || "Product Delete করা যায়নি।");
       }
 
       setProducts((current) =>
         current.filter((item) => item.id !== product.id)
       );
 
-      if (editingId === product.id) {
-        resetForm();
-      }
+      if (editingId === product.id) resetForm();
 
       setMessage(data.message || "Product Delete হয়েছে।");
       setMessageType("success");
     } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Product Delete করা যায়নি।"
-      );
+      setMessage(getErrorMessage(error));
       setMessageType("error");
     } finally {
       setDeletingId("");
@@ -1535,9 +1317,7 @@ export default function ProductManager({
         !product.fashionAgeGroup ||
         !product.fashionAffiliateUrl)
     ) {
-      setMessage(
-        "Fashion Product Publish করার আগে Gender, Age Group এবং Affiliate URL সম্পূর্ণ করুন।"
-      );
+      setMessage("Fashion Product Publish করার আগে Gender, Age Group এবং Affiliate URL সম্পূর্ণ করুন।");
       setMessageType("error");
       startEditing(product);
       return;
@@ -1561,9 +1341,7 @@ export default function ProductManager({
       const data = await response.json();
 
       if (!response.ok || !data.success) {
-        throw new Error(
-          data.message || "Publish Status পরিবর্তন করা যায়নি।"
-        );
+        throw new Error(data.message || "Publish Status পরিবর্তন করা যায়নি।");
       }
 
       if (data.product) {
@@ -1573,17 +1351,7 @@ export default function ProductManager({
           )
         );
       } else {
-        setProducts((current) =>
-          current.map((item) =>
-            item.id === product.id
-              ? {
-                  ...item,
-                  publishStatus: nextStatus,
-                  status: nextStatus,
-                }
-              : item
-          )
-        );
+        await loadProducts();
       }
 
       setMessage(
@@ -1593,46 +1361,81 @@ export default function ProductManager({
       );
       setMessageType("success");
     } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Publish Status পরিবর্তন করা যায়নি।"
-      );
+      setMessage(getErrorMessage(error));
       setMessageType("error");
     } finally {
       setSaving(false);
     }
   }
-    function statusLabel(status: string) {
+
+  function statusLabel(status: string) {
     return (
       PUBLISH_STATUSES.find(([value]) => value === status)?.[1] ||
       status
     );
   }
+  
+  const departmentTypeOptions = useMemo(() => {
+    if (department === "FASHION") {
+      return PRODUCT_TYPES.filter(([value]) => value === "FASHION");
+    }
 
-  function renderImagePreview(
-    item: MediaAsset,
-    className?: string
-  ) {
-    const src = previewUrls[item.id];
+    if (department === "APPLICATION_PRODUCT") {
+      return PRODUCT_TYPES.filter(([value]) => value !== "FASHION");
+    }
 
-    if (!src) {
-      return (
-        <div className={`pm-preview-placeholder ${className || ""}`}>
-          Preview unavailable
-        </div>
+    if (department === "OTHER_TOOLS") {
+      return PRODUCT_TYPES.filter(([value]) =>
+        ["WEB_APP", "ONLINE_TOOL"].includes(value)
       );
     }
 
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        className={className}
-        src={src}
-        alt={item.altText || item.name}
-        loading="lazy"
-      />
+    if (department === "DIGITAL_PRODUCTS") {
+      return PRODUCT_TYPES.filter(
+        ([value]) => value === "DIGITAL_PRODUCT"
+      );
+    }
+
+    if (department === "ALL") return PRODUCT_TYPES;
+
+    return PRODUCT_TYPES.filter(
+      ([value]) => value === getDefaultType(department)
     );
+  }, [department]);
+
+  const showTypeSelector =
+    department === "ALL" || department === "APPLICATION_PRODUCT";
+
+  const showCustomType =
+    department === "ALL" || department === "DIGITAL_PRODUCTS";
+
+  const counts = useMemo(
+    () => ({
+      total: departmentProducts.length,
+      published: departmentProducts.filter(
+        (product) => product.publishStatus === "published"
+      ).length,
+      drafts: departmentProducts.filter(
+        (product) => product.publishStatus === "draft"
+      ).length,
+      featured: departmentProducts.filter(
+        (product) => product.isFeatured
+      ).length,
+    }),
+    [departmentProducts]
+  );
+
+  const [showStats] = useState(true);
+
+  function formatVersionDate(value: string) {
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) return value;
+
+    return new Intl.DateTimeFormat("en-IN", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(date);
   }
 
   return (
@@ -1640,7 +1443,11 @@ export default function ProductManager({
       <div className="pm-heading">
         <div>
           <span className="pm-eyebrow">PRODUCT DATABASE</span>
-          <h2>{isFashionDepartment ? "Fashion Management" : "Product Management"}</h2>
+          <h2>
+            {isFashionDepartment
+              ? "Fashion Management"
+              : "Product Management"}
+          </h2>
           <p>
             {isFashionDepartment
               ? "Fashion Product তৈরি, সম্পাদনা এবং পরিচালনা করুন।"
@@ -1658,36 +1465,41 @@ export default function ProductManager({
         </button>
       </div>
 
-      <div className="pm-stats">
-        <div className="pm-stat">
-          <span className="pm-stat-icon">P</span>
-          <div>
-            <strong>{counts.total}</strong>
-            <small>Total Products</small>
+      {showStats && (
+        <div className="pm-stats">
+          <div className="pm-stat">
+            <span className="pm-stat-icon">P</span>
+            <div>
+              <strong>{counts.total}</strong>
+              <small>Total Products</small>
+            </div>
+          </div>
+
+          <div className="pm-stat">
+            <span className="pm-stat-icon published">✓</span>
+            <div>
+              <strong>{counts.published}</strong>
+              <small>Published</small>
+            </div>
+          </div>
+
+          <div className="pm-stat">
+            <span className="pm-stat-icon draft">D</span>
+            <div>
+              <strong>{counts.drafts}</strong>
+              <small>Drafts</small>
+            </div>
+          </div>
+
+          <div className="pm-stat">
+            <span className="pm-stat-icon featured">★</span>
+            <div>
+              <strong>{counts.featured}</strong>
+              <small>Featured</small>
+            </div>
           </div>
         </div>
-        <div className="pm-stat">
-          <span className="pm-stat-icon published">✓</span>
-          <div>
-            <strong>{counts.published}</strong>
-            <small>Published</small>
-          </div>
-        </div>
-        <div className="pm-stat">
-          <span className="pm-stat-icon draft">D</span>
-          <div>
-            <strong>{counts.drafts}</strong>
-            <small>Drafts</small>
-          </div>
-        </div>
-        <div className="pm-stat">
-          <span className="pm-stat-icon featured">★</span>
-          <div>
-            <strong>{counts.featured}</strong>
-            <small>Featured</small>
-          </div>
-        </div>
-      </div>
+      )}
 
       {message && (
         <div className={`pm-message ${messageType}`} role="status">
@@ -1711,6 +1523,7 @@ export default function ProductManager({
                 আপনার পরিবর্তনগুলো এই Product-এর তথ্যেই সংরক্ষিত হবে।
               </small>
             </div>
+
             <button type="button" onClick={resetForm}>
               Cancel Editing
             </button>
@@ -1762,6 +1575,7 @@ export default function ProductManager({
                   value={form.type}
                   onChange={(event) => {
                     const nextType = event.target.value;
+
                     setForm((current) => ({
                       ...current,
                       type: nextType,
@@ -1785,8 +1599,9 @@ export default function ProductManager({
                 Product Type
                 <input
                   value={
-                    PRODUCT_TYPES.find(([value]) => value === form.type)?.[1] ||
-                    "Product"
+                    PRODUCT_TYPES.find(
+                      ([value]) => value === form.type
+                    )?.[1] || "Product"
                   }
                   readOnly
                 />
@@ -1825,7 +1640,9 @@ export default function ProductManager({
                   }
                   websiteUrl={form.websiteUrl}
                   accessUrl={form.accessUrl}
-                  onChange={(field, value) => updateField(field, value)}
+                  onChange={(field, value) =>
+                    updateField(field, value)
+                  }
                   disabled={saving}
                 />
               </div>
@@ -1878,7 +1695,10 @@ export default function ProductManager({
                     type="url"
                     value={form.fashionAffiliateUrl}
                     onChange={(event) =>
-                      updateField("fashionAffiliateUrl", event.target.value)
+                      updateField(
+                        "fashionAffiliateUrl",
+                        event.target.value
+                      )
                     }
                     placeholder="https://..."
                     required
@@ -1890,7 +1710,10 @@ export default function ProductManager({
                   <input
                     value={form.fashionAvailability}
                     onChange={(event) =>
-                      updateField("fashionAvailability", event.target.value)
+                      updateField(
+                        "fashionAvailability",
+                        event.target.value
+                      )
                     }
                     placeholder="যেমন: In Stock"
                   />
@@ -1932,7 +1755,9 @@ export default function ProductManager({
 
               <ProductDescriptionEditor
                 value={form.description}
-                onChange={(value) => updateField("description", value)}
+                onChange={(value) =>
+                  updateField("description", value)
+                }
                 disabled={
                   saving ||
                   versionSaving ||
@@ -1953,20 +1778,25 @@ export default function ProductManager({
                 <div className="pm-version-panel">
                   <div className="pm-version-heading">
                     <div>
-                      <span className="pm-eyebrow">DESCRIPTION HISTORY</span>
+                      <span className="pm-eyebrow">
+                        DESCRIPTION HISTORY
+                      </span>
                       <h4>Version History</h4>
                       <p>
-                        Description-এর Version সংরক্ষণ করুন এবং আগের Version
-                        Restore করুন।
+                        Description-এর Version সংরক্ষণ করুন এবং আগের
+                        Version Restore করুন।
                       </p>
                     </div>
+
                     <button
                       type="button"
                       onClick={() =>
                         setShowVersionHistory((current) => !current)
                       }
                     >
-                      {showVersionHistory ? "Hide History" : "View History"}
+                      {showVersionHistory
+                        ? "Hide History"
+                        : "View History"}
                     </button>
                   </div>
 
@@ -1982,6 +1812,7 @@ export default function ProductManager({
                         placeholder="Describe this change"
                       />
                     </label>
+
                     <button
                       type="button"
                       onClick={() => void saveDescriptionVersion()}
@@ -2004,21 +1835,30 @@ export default function ProductManager({
                         <p>No saved versions yet.</p>
                       ) : (
                         descriptionVersions.map((version) => (
-                          <div className="pm-version-item" key={version.id}>
+                          <div
+                            className="pm-version-item"
+                            key={version.id}
+                          >
                             <div>
-                              <strong>Version {version.version}</strong>
-                              <small>{formatVersionDate(version.createdAt)}</small>
+                              <strong>
+                                Version {version.version}
+                              </strong>
+                              <small>
+                                {formatVersionDate(version.createdAt)}
+                              </small>
                               {version.changeNote && (
                                 <p>{version.changeNote}</p>
                               )}
                             </div>
+
                             <button
                               type="button"
                               onClick={() =>
                                 void restoreDescriptionVersion(version)
                               }
                               disabled={
-                                Boolean(restoringVersionId) || versionSaving
+                                Boolean(restoringVersionId) ||
+                                versionSaving
                               }
                             >
                               {restoringVersionId === version.id
@@ -2035,7 +1875,7 @@ export default function ProductManager({
             </div>
           </div>
         </section>
-                <section className="pm-section">
+        <section className="pm-section">
           <div className="pm-section-heading">
             <span className="pm-section-number">02</span>
             <div>
@@ -2049,7 +1889,6 @@ export default function ProductManager({
             <label>
               Category <b>*</b>
               <select
-                id="pm-category"
                 value={form.categoryId}
                 onChange={(event) =>
                   setForm((current) => ({
@@ -2059,6 +1898,7 @@ export default function ProductManager({
                   }))
                 }
                 required
+                disabled={saving}
               >
                 <option value="">Select Category</option>
                 {scopedCategories.map((category) => (
@@ -2076,7 +1916,11 @@ export default function ProductManager({
                 onChange={(event) =>
                   updateField("subcategoryId", event.target.value)
                 }
-                disabled={!form.categoryId || availableSubcategories.length === 0}
+                disabled={
+                  saving ||
+                  !form.categoryId ||
+                  availableSubcategories.length === 0
+                }
               >
                 <option value="">No Subcategory</option>
                 {availableSubcategories.map((subcategory) => (
@@ -2098,6 +1942,7 @@ export default function ProductManager({
                   updateField("sellingPrice", event.target.value)
                 }
                 placeholder="0.00"
+                disabled={saving}
               />
             </label>
 
@@ -2112,6 +1957,7 @@ export default function ProductManager({
                   updateField("originalPrice", event.target.value)
                 }
                 placeholder="0.00"
+                disabled={saving}
               />
             </label>
 
@@ -2122,6 +1968,7 @@ export default function ProductManager({
                 onChange={(event) =>
                   updateField("currency", event.target.value)
                 }
+                disabled={saving}
               >
                 <option value="INR">INR — Indian Rupee</option>
                 <option value="USD">USD — US Dollar</option>
@@ -2139,6 +1986,7 @@ export default function ProductManager({
                 onChange={(event) =>
                   updateField("displayOrder", event.target.value)
                 }
+                disabled={saving}
               />
             </label>
 
@@ -2150,6 +1998,7 @@ export default function ProductManager({
                 onChange={(event) =>
                   updateField("priority", event.target.value)
                 }
+                disabled={saving}
               />
             </label>
 
@@ -2164,11 +2013,13 @@ export default function ProductManager({
                   % Discount
                 </span>
               )}
+
               {form.sellingPrice && (
                 <strong>
                   Preview: {formatPrice(form.sellingPrice, form.currency)}
                 </strong>
               )}
+
               {form.originalPrice && (
                 <del>
                   {formatPrice(form.originalPrice, form.currency)}
@@ -2184,6 +2035,7 @@ export default function ProductManager({
                   onChange={(event) =>
                     updateField("isFeatured", event.target.checked)
                   }
+                  disabled={saving}
                 />
                 <span>Featured Product</span>
               </label>
@@ -2195,6 +2047,7 @@ export default function ProductManager({
                   onChange={(event) =>
                     updateField("isVisible", event.target.checked)
                   }
+                  disabled={saving}
                 />
                 <span>Visible on Website</span>
               </label>
@@ -2208,7 +2061,10 @@ export default function ProductManager({
             <div>
               <span className="pm-eyebrow">PRODUCT IMAGES</span>
               <h3>Logo & Image Gallery</h3>
-              <p>Product-এর প্রধান Image এবং অতিরিক্ত Gallery Image নির্বাচন করুন।</p>
+              <p>
+                Product-এর প্রধান Image এবং অতিরিক্ত Gallery Image নির্বাচন
+                করুন।
+              </p>
             </div>
           </div>
 
@@ -2249,12 +2105,13 @@ export default function ProductManager({
             <div className="pm-selected-logo">
               <strong>Selected Main Image</strong>
               <span>
-  {media.find((item) => item.id === form.logoMediaId)?.name ||
-    "Selected image"}
-</span>
+                {media.find((item) => item.id === form.logoMediaId)?.name ||
+                  "Selected image"}
+              </span>
               <button
                 type="button"
                 onClick={() => updateField("logoMediaId", "")}
+                disabled={saving}
               >
                 Remove
               </button>
@@ -2294,6 +2151,7 @@ export default function ProductManager({
                           }`}
                           onClick={() => toggleGalleryImage(item.id)}
                           aria-label={`Toggle ${item.name} in gallery`}
+                          disabled={saving}
                         >
                           {renderImagePreview(item)}
                           {isGallery && (
@@ -2306,7 +2164,10 @@ export default function ProductManager({
                           <button
                             type="button"
                             className={isLogo ? "active" : ""}
-                            onClick={() => updateField("logoMediaId", item.id)}
+                            onClick={() =>
+                              updateField("logoMediaId", item.id)
+                            }
+                            disabled={saving}
                           >
                             {isLogo ? "Main Image ✓" : "Set Main"}
                           </button>
@@ -2321,7 +2182,9 @@ export default function ProductManager({
 
           {form.mediaIds.length > 0 && (
             <div className="pm-selected-gallery">
-              <strong>Selected Gallery Images ({form.mediaIds.length})</strong>
+              <strong>
+                Selected Gallery Images ({form.mediaIds.length})
+              </strong>
               <div className="pm-selected-gallery-list">
                 {form.mediaIds.map((id) => {
                   const item = media.find((entry) => entry.id === id);
@@ -2334,6 +2197,7 @@ export default function ProductManager({
                         type="button"
                         onClick={() => toggleGalleryImage(id)}
                         aria-label={`Remove ${item.name}`}
+                        disabled={saving}
                       >
                         ×
                       </button>
@@ -2368,6 +2232,7 @@ export default function ProductManager({
                     onChange={(event) =>
                       updateField("downloadMode", event.target.value)
                     }
+                    disabled={saving}
                   >
                     <option value="">Select Download Mode</option>
                     {DOWNLOAD_MODES.map(([value, label]) => (
@@ -2387,6 +2252,7 @@ export default function ProductManager({
                         updateField("apkUrl", event.target.value)
                       }
                       placeholder="https://..."
+                      disabled={saving}
                     />
                   </label>
                 )}
@@ -2400,6 +2266,7 @@ export default function ProductManager({
                         updateField("playStoreUrl", event.target.value)
                       }
                       placeholder="https://play.google.com/store/apps/..."
+                      disabled={saving}
                     />
                   </label>
                 )}
@@ -2413,6 +2280,7 @@ export default function ProductManager({
                         updateField("comingSoonMessage", event.target.value)
                       }
                       placeholder="Coming soon..."
+                      disabled={saving}
                     />
                   </label>
                 )}
@@ -2432,13 +2300,17 @@ export default function ProductManager({
               )}
             </section>
           )}
-                <section className="pm-section">
+
+        <section className="pm-section">
           <div className="pm-section-heading">
             <span className="pm-section-number">05</span>
             <div>
               <span className="pm-eyebrow">SEARCH VISIBILITY</span>
               <h3>SEO Settings</h3>
-              <p>Search Engine-এ Product-এর তথ্য কেমন দেখাবে তা নির্ধারণ করুন।</p>
+              <p>
+                Search Engine-এ Product-এর তথ্য কেমন দেখাবে তা নির্ধারণ
+                করুন।
+              </p>
             </div>
           </div>
 
@@ -2461,6 +2333,7 @@ export default function ProductManager({
                   onChange={(event) =>
                     updateField("seoTitle", event.target.value)
                   }
+                  disabled={saving}
                 />
               </label>
 
@@ -2472,6 +2345,7 @@ export default function ProductManager({
                     updateField("canonicalUrl", event.target.value)
                   }
                   placeholder="https://..."
+                  disabled={saving}
                 />
               </label>
 
@@ -2484,6 +2358,7 @@ export default function ProductManager({
                   onChange={(event) =>
                     updateField("seoDescription", event.target.value)
                   }
+                  disabled={saving}
                 />
               </label>
 
@@ -2495,6 +2370,7 @@ export default function ProductManager({
                     updateField("seoKeywords", event.target.value)
                   }
                   placeholder="keyword one, keyword two"
+                  disabled={saving}
                 />
               </label>
             </div>
@@ -2507,7 +2383,9 @@ export default function ProductManager({
             <div>
               <span className="pm-eyebrow">PUBLISHING CONTROL</span>
               <h3>Save & Publish</h3>
-              <p>Product-টি Draft হিসেবে রাখুন অথবা Website-এ Publish করুন।</p>
+              <p>
+                Product-টি Draft হিসেবে রাখুন অথবা Website-এ Publish করুন।
+              </p>
             </div>
           </div>
 
@@ -2519,6 +2397,7 @@ export default function ProductManager({
                 onChange={(event) =>
                   updateField("publishStatus", event.target.value)
                 }
+                disabled={saving}
               >
                 {PUBLISH_STATUSES.map(([value, label]) => (
                   <option value={value} key={value}>
@@ -2542,7 +2421,11 @@ export default function ProductManager({
             <button
               type="submit"
               className="pm-save-button"
-              disabled={saving || uploading || descriptionErrors.length > 0}
+              disabled={
+                saving ||
+                uploading ||
+                descriptionErrors.length > 0
+              }
             >
               {saving
                 ? "Saving Product..."
@@ -2555,7 +2438,6 @@ export default function ProductManager({
           </div>
         </section>
       </form>
-
       <section className="pm-section pm-products-section">
         <div className="pm-section-heading">
           <span className="pm-section-number">07</span>
@@ -2575,11 +2457,13 @@ export default function ProductManager({
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search by name, slug or category..."
+            aria-label="Search products"
           />
 
           <select
             value={statusFilter}
             onChange={(event) => setStatusFilter(event.target.value)}
+            aria-label="Filter by publish status"
           >
             <option value="all">All Statuses</option>
             <option value="draft">Draft</option>
@@ -2590,24 +2474,23 @@ export default function ProductManager({
           <select
             value={typeFilter}
             onChange={(event) => setTypeFilter(event.target.value)}
+            aria-label="Filter by product type"
           >
             <option value="all">All Types</option>
             {PRODUCT_TYPES.filter(([value]) => {
-  if (department === "ALL") return true;
-  if (department === "FASHION") return value === "FASHION";
-  if (department === "APPLICATION_PRODUCT") return value !== "FASHION";
-  if (department === "OTHER_TOOLS") {
-    return ["WEB_APP", "ONLINE_TOOL"].includes(value);
-  }
-  if (department === "DIGITAL_PRODUCTS") {
-    return value === "DIGITAL_PRODUCT";
-  }
-  return value === department;
-}).map(([value, label]) => (
-  <option value={value} key={value}>
-    {label}
-  </option>
-))}
+              if (department === "ALL") return true;
+              if (department === "FASHION") return value === "FASHION";
+              if (department === "APPLICATION_PRODUCT") {
+                return value !== "FASHION";
+              }
+              if (department === "OTHER_TOOLS") {
+                return ["WEB_APP", "ONLINE_TOOL"].includes(value);
+              }
+              if (department === "DIGITAL_PRODUCTS") {
+                return value === "DIGITAL_PRODUCT";
+              }
+              return value === department;
+            }).map(([value, label]) => (
               <option value={value} key={value}>
                 {label}
               </option>
@@ -2675,6 +2558,7 @@ export default function ProductManager({
                               <strong title={product.name}>
                                 {product.name}
                               </strong>
+
                               <small>
                                 {product.category?.name || "Uncategorized"}
                                 {" · "}
@@ -2682,11 +2566,13 @@ export default function ProductManager({
                                   ([value]) => value === product.type
                                 )?.[1] || product.type}
                               </small>
+
                               <div className="pm-product-price">
                                 {formatPrice(
                                   product.sellingPrice,
                                   product.currency
                                 )}
+
                                 {product.originalPrice &&
                                   Number(product.originalPrice) >
                                     Number(product.sellingPrice) && (
@@ -2757,7 +2643,8 @@ export default function ProductManager({
             })}
           </>
         )}
-              <style jsx>{`
+      </section>
+      <style jsx>{`
         .pm-root {
           --pm-bg: #071321;
           --pm-panel: #0d1d30;
@@ -3476,7 +3363,6 @@ export default function ProductManager({
           }
         }
       `}</style>
-      </section>
     </section>
   );
 }
