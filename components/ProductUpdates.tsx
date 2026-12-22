@@ -402,6 +402,10 @@ export default function ProductUpdates({
               >
                 Download Latest Version
               </a>
+
+              <p className="latest-version-name">
+                Version Name: {latestVersion.versionName}
+              </p>
             </div>
           )}
 
@@ -690,6 +694,15 @@ export default function ProductUpdates({
           max-width: 100%;
           margin-top: 14px;
           text-align: center;
+        }
+
+        .latest-version-name {
+          margin: 8px 0 0;
+          color: var(--muted);
+          font-size: 11px;
+          line-height: 1.45;
+          text-align: center;
+          overflow-wrap: anywhere;
         }
 
         .version-list {
