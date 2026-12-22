@@ -10,6 +10,12 @@ const PAGE_PATH = "/creator-room-7f3c/settings/announcements";
 
 type AnnouncementType = "INFO" | "SUCCESS" | "WARNING" | "IMPORTANT";
 type AnnouncementScope = "GLOBAL" | "PRODUCT";
+type AnnouncementStatus =
+  | "ACTIVE"
+  | "ONGOING"
+  | "SCHEDULED"
+  | "EXPIRED"
+  | "INACTIVE";
 
 async function requireAdmin() {
   const session = await getAdminSession();
@@ -20,9 +26,33 @@ function cleanText(value: FormDataEntryValue | null) {
   return typeof value === "string" ? value.trim() : "";
 }
 
+function getProductIds(formData: FormData) {
+  return [
+    ...new Set(
+      formData
+        .getAll("productIds")
+        .filter((value): value is string => typeof value === "string")
+        .map((value) => value.trim())
+        .filter(Boolean)
+    ),
+  ];
+}
+
 function parseDate(value: string): Date | null {
   if (!value) return null;
-  const date = new Date(value);
+
+  const match = value.match(
+    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/
+  );
+
+  if (!match) return null;
+
+  const [, year, month, day, hour, minute] = match;
+
+  const date = new Date(
+    `${year}-${month}-${day}T${hour}:${minute}:00+05:30`
+  );
+
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
@@ -31,7 +61,7 @@ function validateDates(startsAt: Date | null, endsAt: Date | null) {
 }
 
 function dateLabel(date: Date | null) {
-  if (!date) return "Not scheduled";
+  if (!date) return "Not set";
 
   return new Intl.DateTimeFormat("en-IN", {
     dateStyle: "medium",
@@ -60,6 +90,23 @@ function dateInputValue(date: Date | null) {
   return `${values.year}-${values.month}-${values.day}T${values.hour}:${values.minute}`;
 }
 
+function formatDistance(milliseconds: number) {
+  const totalMinutes = Math.max(0, Math.floor(milliseconds / 60000));
+  const days = Math.floor(totalMinutes / 1440);
+  const hours = Math.floor((totalMinutes % 1440) / 60);
+  const minutes = totalMinutes % 60;
+
+  const parts: string[] = [];
+
+  if (days) parts.push(`${days} day${days === 1 ? "" : "s"}`);
+  if (hours) parts.push(`${hours} hour${hours === 1 ? "" : "s"}`);
+  if (minutes && parts.length < 2) {
+    parts.push(`${minutes} minute${minutes === 1 ? "" : "s"}`);
+  }
+
+  return parts.length ? parts.join(" ") : "Less than a minute";
+}
+
 function getAnnouncementStatus(
   item: {
     isActive: boolean;
@@ -67,7 +114,7 @@ function getAnnouncementStatus(
     endsAt: Date | null;
   },
   now: Date
-) {
+): AnnouncementStatus {
   if (!item.isActive) return "INACTIVE";
   if (item.startsAt && item.startsAt > now) return "SCHEDULED";
   if (item.endsAt && item.endsAt < now) return "EXPIRED";
@@ -75,10 +122,71 @@ function getAnnouncementStatus(
   return "ACTIVE";
 }
 
+function getStatusLabel(status: AnnouncementStatus) {
+  const labels: Record<AnnouncementStatus, string> = {
+    ACTIVE: "ACTIVE",
+    ONGOING: "ACTIVE / ONGOING",
+    SCHEDULED: "SCHEDULED",
+    EXPIRED: "EXPIRED",
+    INACTIVE: "INACTIVE",
+  };
+
+  return labels[status];
+}
+
+function getDurationLabel(
+  startsAt: Date | null,
+  endsAt: Date | null
+) {
+  if (!startsAt || !endsAt) return "Not fully specified";
+
+  return formatDistance(endsAt.getTime() - startsAt.getTime());
+}
+
+function getTimeProgress(
+  item: {
+    startsAt: Date | null;
+    endsAt: Date | null;
+    isActive: boolean;
+  },
+  now: Date
+) {
+  if (!item.isActive) return "Inactive";
+
+  if (item.startsAt && item.startsAt > now) {
+    return `Starts in ${formatDistance(item.startsAt.getTime() - now.getTime())}`;
+  }
+
+  if (item.endsAt && item.endsAt < now) {
+    return `Ended on ${dateLabel(item.endsAt)}`;
+  }
+
+  if (item.endsAt) {
+    return `Remaining ${formatDistance(item.endsAt.getTime() - now.getTime())}`;
+  }
+
+  return "Ongoing";
+}
+
 function redirectError(code: string, field?: string): never {
   redirect(
-    `${PAGE_PATH}?error=${encodeURIComponent(code)}${field ? `&field=${field}` : ""}#${field || "announcement-form"}`
+    `${PAGE_PATH}?error=${encodeURIComponent(code)}${field ? `&field=${encodeURIComponent(field)}` : ""}#${field || "announcement-form"}`
   );
+}
+
+async function validateProductIds(productIds: string[]) {
+  if (!productIds.length) return false;
+
+  const found = await prisma.product.findMany({
+    where: {
+      id: { in: productIds },
+    },
+    select: {
+      id: true,
+    },
+  });
+
+  return found.length === productIds.length;
 }
 
 async function createAnnouncement(formData: FormData) {
@@ -90,7 +198,7 @@ async function createAnnouncement(formData: FormData) {
   const description = cleanText(formData.get("description"));
   const type = cleanText(formData.get("type"));
   const scope = cleanText(formData.get("scope"));
-  const productId = cleanText(formData.get("productId"));
+  const productIds = getProductIds(formData);
   const startsValue = cleanText(formData.get("startsAt"));
   const endsValue = cleanText(formData.get("endsAt"));
 
@@ -110,11 +218,11 @@ async function createAnnouncement(formData: FormData) {
     redirectError("invalid-scope", "announcement-scope");
   }
 
-  if (scope === "PRODUCT" && !productId) {
+  if (scope === "PRODUCT" && !productIds.length) {
     redirectError("product-required", "announcement-product");
   }
 
-  if (scope === "GLOBAL" && productId) {
+  if (scope === "GLOBAL" && productIds.length) {
     redirectError("invalid-scope", "announcement-scope");
   }
 
@@ -134,12 +242,9 @@ async function createAnnouncement(formData: FormData) {
   }
 
   if (scope === "PRODUCT") {
-    const product = await prisma.product.findUnique({
-      where: { id: productId },
-      select: { id: true },
-    });
+    const validProducts = await validateProductIds(productIds);
 
-    if (!product) {
+    if (!validProducts) {
       redirectError("product-not-found", "announcement-product");
     }
   }
@@ -151,18 +256,25 @@ async function createAnnouncement(formData: FormData) {
         description,
         type: type as AnnouncementType,
         isGlobal: scope === "GLOBAL",
-        productId: scope === "PRODUCT" ? productId : null,
         startsAt,
         endsAt,
         isActive: true,
         isVisible: true,
+        products:
+          scope === "PRODUCT"
+            ? {
+                create: productIds.map((productId) => ({
+                  productId,
+                })),
+              }
+            : undefined,
       },
     });
   } catch {
     redirectError("create-failed");
   }
 
-  redirect(`${PAGE_PATH}?success=created#all-announcements`);
+  redirect(`${PAGE_PATH}?view=all&success=created#all-announcements`);
 }
 
 async function updateAnnouncement(formData: FormData) {
@@ -175,7 +287,7 @@ async function updateAnnouncement(formData: FormData) {
   const description = cleanText(formData.get("description"));
   const type = cleanText(formData.get("type"));
   const scope = cleanText(formData.get("scope"));
-  const productId = cleanText(formData.get("productId"));
+  const productIds = getProductIds(formData);
   const startsValue = cleanText(formData.get("startsAt"));
   const endsValue = cleanText(formData.get("endsAt"));
 
@@ -197,11 +309,11 @@ async function updateAnnouncement(formData: FormData) {
     redirectError("invalid-scope", `edit-scope-${id}`);
   }
 
-  if (scope === "PRODUCT" && !productId) {
+  if (scope === "PRODUCT" && !productIds.length) {
     redirectError("product-required", `edit-product-${id}`);
   }
 
-  if (scope === "GLOBAL" && productId) {
+  if (scope === "GLOBAL" && productIds.length) {
     redirectError("invalid-scope", `edit-scope-${id}`);
   }
 
@@ -221,12 +333,9 @@ async function updateAnnouncement(formData: FormData) {
   }
 
   if (scope === "PRODUCT") {
-    const product = await prisma.product.findUnique({
-      where: { id: productId },
-      select: { id: true },
-    });
+    const validProducts = await validateProductIds(productIds);
 
-    if (!product) {
+    if (!validProducts) {
       redirectError("product-not-found", `edit-product-${id}`);
     }
   }
@@ -246,16 +355,24 @@ async function updateAnnouncement(formData: FormData) {
         description,
         type: type as AnnouncementType,
         isGlobal: scope === "GLOBAL",
-        productId: scope === "PRODUCT" ? productId : null,
         startsAt,
         endsAt,
+        products: {
+          deleteMany: {},
+          create:
+            scope === "PRODUCT"
+              ? productIds.map((productId) => ({
+                  productId,
+                }))
+              : [],
+        },
       },
     });
   } catch {
     redirectError("update-failed");
   }
 
-  redirect(`${PAGE_PATH}?success=updated#all-announcements`);
+  redirect(`${PAGE_PATH}?view=all&success=updated#all-announcements`);
 }
 
 async function updateAnnouncementState(formData: FormData) {
@@ -264,30 +381,24 @@ async function updateAnnouncementState(formData: FormData) {
   await requireAdmin();
 
   const id = cleanText(formData.get("id"));
-  const field = cleanText(formData.get("field"));
   const value = cleanText(formData.get("value"));
 
-  if (
-    !id ||
-    !["active", "visible"].includes(field) ||
-    !["true", "false"].includes(value)
-  ) {
+  if (!id || !["true", "false"].includes(value)) {
     redirectError("invalid");
   }
 
   try {
     await prisma.announcement.update({
       where: { id },
-      data:
-        field === "active"
-          ? { isActive: value === "true" }
-          : { isVisible: value === "true" },
+      data: {
+        isActive: value === "true",
+      },
     });
   } catch {
     redirectError("update-failed");
   }
 
-  redirect(`${PAGE_PATH}?success=state-updated#all-announcements`);
+  redirect(`${PAGE_PATH}?view=all&success=state-updated#all-announcements`);
 }
 
 async function deleteAnnouncement(formData: FormData) {
@@ -310,7 +421,7 @@ async function deleteAnnouncement(formData: FormData) {
     redirectError("delete-failed");
   }
 
-  redirect(`${PAGE_PATH}?success=deleted#all-announcements`);
+  redirect(`${PAGE_PATH}?view=all&success=deleted#all-announcements`);
 }
 
 export default async function AnnouncementsPage({
@@ -338,10 +449,15 @@ export default async function AnnouncementsPage({
     prisma.announcement.findMany({
       orderBy: { createdAt: "desc" },
       include: {
-        product: {
-          select: {
-            name: true,
-            slug: true,
+        products: {
+          include: {
+            product: {
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+              },
+            },
           },
         },
       },
@@ -358,9 +474,13 @@ export default async function AnnouncementsPage({
   const now = new Date();
 
   const filtered = announcements.filter((item) => {
+    const productNames = item.products
+      .map(({ product }) => product.name)
+      .join(" ");
+
     const matchesQuery =
       !query ||
-      `${item.title} ${item.description} ${item.product?.name || ""}`
+      `${item.title} ${item.description} ${productNames}`
         .toLowerCase()
         .includes(query);
 
@@ -370,7 +490,12 @@ export default async function AnnouncementsPage({
       (selectedScope === "PRODUCT" && !item.isGlobal);
 
     const status = getAnnouncementStatus(item, now);
-    const matchesStatus = !selectedStatus || status === selectedStatus;
+
+    const matchesStatus =
+      !selectedStatus ||
+      (selectedStatus === "ACTIVE" &&
+        (status === "ACTIVE" || status === "ONGOING")) ||
+      status === selectedStatus;
 
     return matchesQuery && matchesScope && matchesStatus;
   });
@@ -384,9 +509,8 @@ export default async function AnnouncementsPage({
     {} as Record<string, number>
   );
 
-  const visibleCount = announcements.filter(
-    (item) => item.isVisible
-  ).length;
+  const activeCount =
+    (statusCounts.ACTIVE || 0) + (statusCounts.ONGOING || 0);
 
   const errorMessages: Record<string, string> = {
     invalid: "তথ্য সঠিক নয়। আবার পরীক্ষা করুন।",
@@ -394,8 +518,8 @@ export default async function AnnouncementsPage({
     "invalid-description": "Description লিখুন (সর্বোচ্চ ৫০০০ অক্ষর)।",
     "invalid-type": "Announcement Type নির্বাচন সঠিক নয়।",
     "invalid-scope": "Announcement Scope নির্বাচন সঠিক নয়।",
-    "product-required": "Product Announcement-এর জন্য একটি Product নির্বাচন করুন।",
-    "product-not-found": "নির্বাচিত Product পাওয়া যায়নি।",
+    "product-required": "Product Announcement-এর জন্য এক বা একাধিক Product নির্বাচন করুন।",
+    "product-not-found": "নির্বাচিত Product-এর মধ্যে কোনোটি পাওয়া যায়নি। আবার নির্বাচন করুন।",
     "invalid-start-date": "Start Date সঠিক নয়।",
     "invalid-end-date": "End Date সঠিক নয়।",
     "invalid-date-range": "End Date অবশ্যই Start Date-এর পরে হতে হবে।",
@@ -409,9 +533,11 @@ export default async function AnnouncementsPage({
   const successMessages: Record<string, string> = {
     created: "নতুন Announcement তৈরি হয়েছে।",
     updated: "Announcement-এর তথ্য আপডেট হয়েছে।",
-    "state-updated": "Announcement-এর Active অথবা Visibility অবস্থা আপডেট হয়েছে।",
+    "state-updated": "Announcement-এর Active অবস্থা আপডেট হয়েছে।",
     deleted: "Announcement মুছে ফেলা হয়েছে।",
   };
+
+  const errorField = params.field || "";
 
   return (
     <AdminShell
@@ -426,8 +552,8 @@ export default async function AnnouncementsPage({
               <span className="eyebrow">DIMENSION NEXUS / COMMUNICATION</span>
               <h2>Announcement Center</h2>
               <p>
-                Platform অথবা নির্দিষ্ট Product-এর জন্য Announcement তৈরি,
-                Schedule এবং পরিচালনা করুন।
+                Platform অথবা নির্দিষ্ট এক বা একাধিক Product-এর জন্য
+                Announcement তৈরি, Schedule এবং পরিচালনা করুন।
               </p>
             </div>
             <div className="hero-icon">✦</div>
@@ -439,22 +565,20 @@ export default async function AnnouncementsPage({
               <span>Total Announcements</span>
             </div>
             <div>
-              <strong>{statusCounts.ONGOING || 0}</strong>
-              <span>Ongoing</span>
+              <strong>{activeCount}</strong>
+              <span>Active / Ongoing</span>
             </div>
             <div>
               <strong>{statusCounts.SCHEDULED || 0}</strong>
               <span>Scheduled</span>
             </div>
             <div>
-              <strong>{visibleCount}</strong>
-              <span>Visible</span>
+              <strong>{statusCounts.EXPIRED || 0}</strong>
+              <span>Expired</span>
             </div>
           </div>
 
           <div className="status-summary">
-            <span>Active: {statusCounts.ACTIVE || 0}</span>
-            <span>Expired: {statusCounts.EXPIRED || 0}</span>
             <span>Inactive: {statusCounts.INACTIVE || 0}</span>
           </div>
         </section>
@@ -502,7 +626,7 @@ export default async function AnnouncementsPage({
           </div>
 
           <form action={createAnnouncement} className="create-form">
-            <div className="field">
+            <div className={`field ${errorField === "announcement-title" ? "field-invalid" : ""}`}>
               <label htmlFor="announcement-title">Announcement Title</label>
               <input
                 id="announcement-title"
@@ -510,11 +634,12 @@ export default async function AnnouncementsPage({
                 required
                 maxLength={150}
                 placeholder="Enter announcement title"
+                aria-invalid={errorField === "announcement-title"}
               />
               <small>Maximum 150 characters</small>
             </div>
 
-            <div className="field">
+            <div className={`field ${errorField === "announcement-description" ? "field-invalid" : ""}`}>
               <label htmlFor="announcement-description">Description</label>
               <textarea
                 id="announcement-description"
@@ -523,12 +648,13 @@ export default async function AnnouncementsPage({
                 maxLength={5000}
                 rows={5}
                 placeholder="Write announcement details..."
+                aria-invalid={errorField === "announcement-description"}
               />
               <small>Maximum 5000 characters</small>
             </div>
 
             <div className="two">
-              <div className="field">
+              <div className={`field ${errorField === "announcement-type" ? "field-invalid" : ""}`}>
                 <label htmlFor="announcement-type">Announcement Type</label>
                 <select id="announcement-type" name="type" defaultValue="INFO">
                   <option value="INFO">Information</option>
@@ -538,19 +664,24 @@ export default async function AnnouncementsPage({
                 </select>
               </div>
 
-              <div className="field">
+              <div className={`field ${errorField === "announcement-scope" ? "field-invalid" : ""}`}>
                 <label htmlFor="announcement-scope">Announcement Scope</label>
                 <select id="announcement-scope" name="scope" defaultValue="GLOBAL">
                   <option value="GLOBAL">Global</option>
-                  <option value="PRODUCT">Specific Product</option>
+                  <option value="PRODUCT">Specific Product(s)</option>
                 </select>
               </div>
             </div>
 
-            <div className="field">
-              <label htmlFor="announcement-product">Product</label>
-              <select id="announcement-product" name="productId" defaultValue="">
-                <option value="">No product selected</option>
+            <div className={`field ${errorField === "announcement-product" ? "field-invalid" : ""}`}>
+              <label htmlFor="announcement-product">Select Product(s)</label>
+              <select
+                id="announcement-product"
+                name="productIds"
+                multiple
+                size={Math.min(Math.max(products.length, 3), 7)}
+                aria-invalid={errorField === "announcement-product"}
+              >
                 {products.map((product) => (
                   <option value={product.id} key={product.id}>
                     {product.name}
@@ -558,13 +689,14 @@ export default async function AnnouncementsPage({
                 ))}
               </select>
               <small>
-                Product Scope নির্বাচন করলে Product নির্বাচন করুন।
-                Global Announcement-এর ক্ষেত্রে এটি ফাঁকা রাখুন।
+                Product Scope নির্বাচন করলে এক বা একাধিক Product নির্বাচন করুন।
+                একাধিক Product বাছতে Ctrl অথবা ফোনে একাধিক নির্বাচন সুবিধা ব্যবহার করুন।
+                Global Announcement-এর ক্ষেত্রে Product নির্বাচন করবেন না।
               </small>
             </div>
 
             <div className="two">
-              <div className="field">
+              <div className={`field ${errorField === "announcement-start" ? "field-invalid" : ""}`}>
                 <label htmlFor="announcement-start">Start Date &amp; Time</label>
                 <input
                   id="announcement-start"
@@ -573,7 +705,7 @@ export default async function AnnouncementsPage({
                 />
               </div>
 
-              <div className="field">
+              <div className={`field ${errorField === "announcement-end" ? "field-invalid" : ""}`}>
                 <label htmlFor="announcement-end">End Date &amp; Time</label>
                 <input
                   id="announcement-end"
@@ -584,8 +716,10 @@ export default async function AnnouncementsPage({
             </div>
 
             <div className="form-note">
+              Start Date ভবিষ্যতের হলে Announcement Scheduled থাকবে।
+              নির্ধারিত সময় শুরু হলে Active/Ongoing হবে।
+              End Date পেরিয়ে গেলে Expired হবে।
               Start ও End Date ফাঁকা রাখলে নির্দিষ্ট সময়সীমা থাকবে না।
-              End Date অবশ্যই Start Date-এর পরে হতে হবে।
             </div>
 
             <button className="primary-button" type="submit">
@@ -600,7 +734,7 @@ export default async function AnnouncementsPage({
               <span className="eyebrow">MANAGEMENT</span>
               <h2>All Announcements</h2>
               <p>
-                Announcement খুঁজুন, Edit করুন, Active/Inactive করুন অথবা Delete করুন।
+                Announcement খুঁজুন, Edit করুন, Activate/Deactivate করুন অথবা Delete করুন।
               </p>
             </div>
             <span className="record-count">{filtered.length} Records</span>
@@ -642,8 +776,7 @@ export default async function AnnouncementsPage({
                   defaultValue={selectedStatus}
                 >
                   <option value="">All Statuses</option>
-                  <option value="ACTIVE">Active</option>
-                  <option value="ONGOING">Ongoing</option>
+                  <option value="ACTIVE">Active / Ongoing</option>
                   <option value="SCHEDULED">Scheduled</option>
                   <option value="EXPIRED">Expired</option>
                   <option value="INACTIVE">Inactive</option>
@@ -675,6 +808,10 @@ export default async function AnnouncementsPage({
               {filtered.map((item) => {
                 const status = getAnnouncementStatus(item, now);
                 const editId = `edit-${item.id}`;
+                const targetNames = item.isGlobal
+                  ? "All Visitors"
+                  : item.products.map(({ product }) => product.name).join(", ") ||
+                    "Not Assigned";
 
                 return (
                   <article className="announcement-card" key={item.id}>
@@ -689,7 +826,7 @@ export default async function AnnouncementsPage({
                       </div>
 
                       <span className={`status-badge ${status.toLowerCase()}`}>
-                        {status}
+                        {getStatusLabel(status)}
                       </span>
                     </div>
 
@@ -700,19 +837,24 @@ export default async function AnnouncementsPage({
 
                     <div className="metadata-grid">
                       <div>
-                        <span>Target</span>
+                        <span>Target Product(s)</span>
+                        <strong>{targetNames}</strong>
+                      </div>
+                      <div>
+                        <span>Date Range</span>
                         <strong>
-                          {item.product?.name ||
-                            (item.isGlobal ? "All Visitors" : "Not Assigned")}
+                          {dateLabel(item.startsAt)} — {dateLabel(item.endsAt)}
                         </strong>
                       </div>
                       <div>
-                        <span>Start Date</span>
-                        <strong>{dateLabel(item.startsAt)}</strong>
+                        <span>Duration</span>
+                        <strong>
+                          {getDurationLabel(item.startsAt, item.endsAt)}
+                        </strong>
                       </div>
                       <div>
-                        <span>End Date</span>
-                        <strong>{dateLabel(item.endsAt)}</strong>
+                        <span>Time Status</span>
+                        <strong>{getTimeProgress(item, now)}</strong>
                       </div>
                       <div>
                         <span>Created</span>
@@ -720,19 +862,9 @@ export default async function AnnouncementsPage({
                       </div>
                     </div>
 
-                    <div className="visibility-row">
-                      <span className={item.isVisible ? "visible" : "hidden"}>
-                        {item.isVisible ? "VISIBLE" : "HIDDEN"}
-                      </span>
-                      <span className={item.isActive ? "active" : "inactive"}>
-                        {item.isActive ? "ACTIVE CONTROL ON" : "ACTIVE CONTROL OFF"}
-                      </span>
-                    </div>
-
                     <div className="actions">
                       <form action={updateAnnouncementState}>
                         <input type="hidden" name="id" value={item.id} />
-                        <input type="hidden" name="field" value="active" />
                         <input
                           type="hidden"
                           name="value"
@@ -740,19 +872,6 @@ export default async function AnnouncementsPage({
                         />
                         <button type="submit" className="secondary-button">
                           {item.isActive ? "Deactivate" : "Activate"}
-                        </button>
-                      </form>
-
-                      <form action={updateAnnouncementState}>
-                        <input type="hidden" name="id" value={item.id} />
-                        <input type="hidden" name="field" value="visible" />
-                        <input
-                          type="hidden"
-                          name="value"
-                          value={String(!item.isVisible)}
-                        />
-                        <button type="submit" className="secondary-button">
-                          {item.isVisible ? "Hide" : "Show"}
                         </button>
                       </form>
 
@@ -789,7 +908,7 @@ export default async function AnnouncementsPage({
                       <form action={updateAnnouncement} className="edit-form">
                         <input type="hidden" name="id" value={item.id} />
 
-                        <div className="field">
+                        <div className={`field ${errorField === `edit-title-${item.id}` ? "field-invalid" : ""}`}>
                           <label htmlFor={`edit-title-${item.id}`}>
                             Announcement Title
                           </label>
@@ -802,7 +921,7 @@ export default async function AnnouncementsPage({
                           />
                         </div>
 
-                        <div className="field">
+                        <div className={`field ${errorField === `edit-description-${item.id}` ? "field-invalid" : ""}`}>
                           <label htmlFor={`edit-description-${item.id}`}>
                             Description
                           </label>
@@ -843,21 +962,24 @@ export default async function AnnouncementsPage({
                               defaultValue={item.isGlobal ? "GLOBAL" : "PRODUCT"}
                             >
                               <option value="GLOBAL">Global</option>
-                              <option value="PRODUCT">Specific Product</option>
+                              <option value="PRODUCT">Specific Product(s)</option>
                             </select>
                           </div>
                         </div>
 
-                        <div className="field">
+                        <div className={`field ${errorField === `edit-product-${item.id}` ? "field-invalid" : ""}`}>
                           <label htmlFor={`edit-product-${item.id}`}>
-                            Product
+                            Select Product(s)
                           </label>
                           <select
                             id={`edit-product-${item.id}`}
-                            name="productId"
-                            defaultValue={item.productId || ""}
+                            name="productIds"
+                            multiple
+                            size={Math.min(Math.max(products.length, 3), 7)}
+                            defaultValue={item.products.map(
+                              ({ product }) => product.id
+                            )}
                           >
-                            <option value="">No product selected</option>
                             {products.map((product) => (
                               <option value={product.id} key={product.id}>
                                 {product.name}
@@ -867,7 +989,7 @@ export default async function AnnouncementsPage({
                         </div>
 
                         <div className="two">
-                          <div className="field">
+                          <div className={`field ${errorField === `edit-start-${item.id}` ? "field-invalid" : ""}`}>
                             <label htmlFor={`edit-start-${item.id}`}>
                               Start Date &amp; Time
                             </label>
@@ -879,7 +1001,7 @@ export default async function AnnouncementsPage({
                             />
                           </div>
 
-                          <div className="field">
+                          <div className={`field ${errorField === `edit-end-${item.id}` ? "field-invalid" : ""}`}>
                             <label htmlFor={`edit-end-${item.id}`}>
                               End Date &amp; Time
                             </label>
@@ -894,8 +1016,7 @@ export default async function AnnouncementsPage({
 
                         <p className="form-note">
                           Edit করলে Announcement-এর Title, Description, Type,
-                          Scope এবং সময়সীমা আপডেট হবে। Active ও Visibility আলাদাভাবে
-                          নিয়ন্ত্রণ করা যাবে।
+                          Product Target এবং সময়সীমা আপডেট হবে।
                         </p>
 
                         <button type="submit" className="primary-button">
@@ -913,11 +1034,10 @@ export default async function AnnouncementsPage({
         <section className="notice">
           <strong>Announcement Status Guide</strong>
           <p>
-            <b>Scheduled:</b> Start Date এখনো আসেনি।{" "}
-            <b>Ongoing:</b> নির্ধারিত সময়সীমার মধ্যে আছে।{" "}
-            <b>Expired:</b> End Date পেরিয়ে গেছে।{" "}
-            <b>Inactive:</b> Admin Active Control বন্ধ করেছেন।{" "}
-            <b>Active:</b> Active আছে এবং নির্দিষ্ট সময়সীমা দেওয়া হয়নি।
+            <b>Active / Ongoing:</b> Announcement বর্তমানে চালু আছে।
+            <b> Scheduled:</b> Start Date এখনো আসেনি।
+            <b> Expired:</b> End Date পেরিয়ে গেছে।
+            <b> Inactive:</b> Admin Announcement Deactivate করেছেন।
           </p>
         </section>
       </main>
@@ -1137,6 +1257,16 @@ export default async function AnnouncementsPage({
           font-size: 12px;
         }
 
+        .field select[multiple] {
+          min-height: 100px;
+          padding: 7px;
+        }
+
+        .field select[multiple] option {
+          padding: 7px;
+          border-radius: 5px;
+        }
+
         .field textarea {
           resize: vertical;
           line-height: 1.7;
@@ -1148,6 +1278,13 @@ export default async function AnnouncementsPage({
         .delete-confirm input:focus {
           border-color: #22d3ee;
           box-shadow: 0 0 0 2px rgba(34,211,238,.12);
+        }
+
+        .field-invalid input,
+        .field-invalid textarea,
+        .field-invalid select {
+          border-color: #ff7185;
+          box-shadow: 0 0 0 2px rgba(255,113,133,.12);
         }
 
         .field small {
@@ -1367,32 +1504,6 @@ export default async function AnnouncementsPage({
           font-size: 10px;
           line-height: 1.6;
           overflow-wrap: anywhere;
-        }
-
-        .visibility-row {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 8px;
-          margin-top: 12px;
-        }
-
-        .visibility-row span {
-          padding: 6px 8px;
-          border-radius: 7px;
-          font-size: 8px;
-          font-weight: 850;
-        }
-
-        .visible,
-        .active {
-          background: #123b32;
-          color: #7de2ba;
-        }
-
-        .hidden,
-        .inactive {
-          background: #40341d;
-          color: #e8c77f;
         }
 
         .actions {
