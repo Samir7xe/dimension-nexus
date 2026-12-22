@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import {
   Prisma,
@@ -253,6 +254,13 @@ export async function GET(request: NextRequest) {
 
     const sort = getParam(params, "sort").toLowerCase();
 
+    // Optional Product dropdown selection.
+    // The complete dropdown list remains independent.
+    const selectedProductSlug = getParam(
+      params,
+      "product"
+    ).slice(0, 160);
+
     // Homepage can skip filter facets for faster product loading.
     const includeFacets = getParam(params, "facets") !== "false";
 
@@ -379,6 +387,20 @@ export async function GET(request: NextRequest) {
       where.isVerified = getBoolean(verified);
     }
 
+    // Keep the complete filtered product set for dropdown options.
+    // Apply the selected slug only to the visible Product Grid query.
+    const productWhere: Prisma.ProductWhereInput =
+      selectedProductSlug
+        ? {
+            AND: [
+              where,
+              {
+                slug: selectedProductSlug,
+              },
+            ],
+          }
+        : where;
+
     let orderBy: Prisma.ProductOrderByWithRelationInput[];
 
     switch (sort) {
@@ -446,7 +468,7 @@ export async function GET(request: NextRequest) {
       productOptions,
     ] = await Promise.all([
       prisma.product.findMany({
-        where,
+        where: productWhere,
 
         select: {
           id: true,
@@ -572,7 +594,7 @@ export async function GET(request: NextRequest) {
       }),
 
       prisma.product.count({
-        where,
+        where: productWhere,
       }),
 
       includeFacets
@@ -580,7 +602,7 @@ export async function GET(request: NextRequest) {
         : Promise.resolve(null),
 
       // Complete lightweight list for the Product dropdown.
-      // This query is independent of the paginated Product Grid.
+      // Independent of the paginated Product Grid and selection.
       prisma.product.findMany({
         where,
         select: {
@@ -697,6 +719,7 @@ export async function GET(request: NextRequest) {
           category: category || null,
           subcategory: subcategory || null,
           type: selectedType,
+          product: selectedProductSlug || null,
           platform: platform || null,
           pricing: pricing || null,
           sort: sort || "default",
