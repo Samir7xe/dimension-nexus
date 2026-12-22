@@ -1,4 +1,3 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import {
   Prisma,
@@ -247,10 +246,7 @@ export async function GET(request: NextRequest) {
       "platform"
     ).slice(0, 50);
 
-    const pricing = getParam(
-      params,
-      "pricing"
-    ).toLowerCase();
+    const pricing = getParam(params, "pricing").toLowerCase();
 
     const featured = getParam(params, "featured");
     const verified = getParam(params, "verified");
@@ -443,7 +439,12 @@ export async function GET(request: NextRequest) {
 
     const skip = (page - 1) * limit;
 
-    const [products, total, facets] = await Promise.all([
+    const [
+      products,
+      total,
+      facets,
+      productOptions,
+    ] = await Promise.all([
       prisma.product.findMany({
         where,
 
@@ -577,6 +578,21 @@ export async function GET(request: NextRequest) {
       includeFacets
         ? getProductFacets(selectedType, category)
         : Promise.resolve(null),
+
+      // Complete lightweight list for the Product dropdown.
+      // This query is independent of the paginated Product Grid.
+      prisma.product.findMany({
+        where,
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+        },
+        orderBy: [
+          { name: "asc" },
+          { createdAt: "desc" },
+        ],
+      }),
     ]);
 
     const productIds = products.map((product) => product.id);
@@ -688,6 +704,10 @@ export async function GET(request: NextRequest) {
 
         facets,
 
+        // All matching public products for the Product dropdown.
+        // Only id, name and slug are returned to keep this lightweight.
+        productOptions,
+
         products: formattedProducts,
       },
       {
@@ -705,6 +725,7 @@ export async function GET(request: NextRequest) {
         success: false,
         message: "Products could not be loaded.",
         products: [],
+        productOptions: [],
         count: 0,
         total: 0,
       },
