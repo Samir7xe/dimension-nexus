@@ -56,12 +56,16 @@ export default async function UpdatesPage() {
       isGlobal: true,
       createdAt: true,
       startsAt: true,
-      product: {
+      products: {
         select: {
-          name: true,
-          slug: true,
-          publishStatus: true,
-          isVisible: true,
+          product: {
+            select: {
+              name: true,
+              slug: true,
+              publishStatus: true,
+              isVisible: true,
+            },
+          },
         },
       },
     },
@@ -74,10 +78,10 @@ export default async function UpdatesPage() {
   const visibleAnnouncements = announcements.filter(item => {
     if (item.isGlobal) return true;
 
-    return Boolean(
-      item.product &&
-      item.product.publishStatus === "published" &&
-      item.product.isVisible
+    return item.products.some(
+      ({ product }) =>
+        product.publishStatus === "published" &&
+        product.isVisible
     );
   });
 
@@ -503,14 +507,20 @@ export default async function UpdatesPage() {
                     {item.description}
                   </p>
 
-                  {!item.isGlobal && item.product && (
-                    <Link
-                      className="dn-product"
-                      href={`/products/${encodeURIComponent(item.product.slug)}`}
-                    >
-                      Related Product: {item.product.name}
-                    </Link>
-                  )}
+                  {!item.isGlobal && item.products
+                    .filter(({ product }) =>
+                      product.publishStatus === "published" &&
+                      product.isVisible
+                    )
+                    .map(({ product }) => (
+                      <Link
+                        key={product.slug}
+                        className="dn-product"
+                        href={`/products/${encodeURIComponent(product.slug)}`}
+                      >
+                        Related Product: {product.name}
+                      </Link>
+                    ))}
                 </article>
               ))
             )}
