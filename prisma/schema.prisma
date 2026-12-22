@@ -199,7 +199,7 @@ model Product {
 
   mediaItems          ProductMedia[]
   downloadConfig      ProductDownloadConfig?
-  announcements       Announcement[]
+  announcementLinks   AnnouncementProduct[]
   downloadEvents      DownloadEvent[]
   apkVersions         ProductApkVersion[]
   descriptionVersions ProductDescriptionVersion[]
@@ -574,7 +574,6 @@ model Announcement {
   title       String
   description String           @db.Text
   type        AnnouncementType @default(INFO)
-  productId   String?
   isGlobal    Boolean          @default(false)
   isVisible   Boolean          @default(true)
   isActive    Boolean          @default(true)
@@ -584,11 +583,22 @@ model Announcement {
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
 
-  product     Product?         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  products    AnnouncementProduct[]
   createdBy   AdminAccount?    @relation(fields: [createdById], references: [id], onDelete: Cascade)
 
-  @@index([productId, isActive])
   @@index([isGlobal, isActive])
+}
+
+model AnnouncementProduct {
+  announcementId String
+  productId      String
+  createdAt      DateTime @default(now())
+
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  product        Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([announcementId, productId])
+  @@index([productId])
 }
 
 model ContentPage {
