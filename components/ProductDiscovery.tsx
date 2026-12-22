@@ -49,6 +49,12 @@ type Product = {
   }[];
 };
 
+type ProductOption = {
+  id: string;
+  name: string;
+  slug: string;
+};
+
 type Category = {
   id?: string;
   name: string;
@@ -150,6 +156,7 @@ export default function ProductDiscovery({
   categories?: Category[];
 }) {
   const [products, setProducts] = useState<Product[]>(initialProducts);
+  const [productOptions, setProductOptions] = useState<ProductOption[]>(initialProducts);
   const [categories, setCategories] = useState<Category[]>(initialCategories);
 
   const [search, setSearch] = useState("");
@@ -170,21 +177,7 @@ export default function ProductDiscovery({
     search.trim() || type || category || selectedProduct
   );
 
-  const availableProducts = useMemo(() => {
-    return products.filter((product) => {
-      if (type && product.type !== type) return false;
-
-      if (category && product.category?.slug !== category) {
-        return false;
-      }
-
-      if (selectedProduct && product.slug !== selectedProduct) {
-        return false;
-      }
-
-      return true;
-    });
-  }, [products, type, category, selectedProduct]);
+  const availableProducts = useMemo(() => products, [products]);
 
   const loadProducts = useCallback(
     async (nextPage = 1, append = false) => {
@@ -199,6 +192,7 @@ export default function ProductDiscovery({
         if (search.trim()) params.set("q", search.trim());
         if (type) params.set("type", type);
         if (category) params.set("category", category);
+        if (selectedProduct) params.set("product", selectedProduct);
 
         if (sort !== "default") {
           params.set("sort", sort);
@@ -228,6 +222,10 @@ export default function ProductDiscovery({
             : data.products || []
         );
 
+        setProductOptions(
+          Array.isArray(data.productOptions) ? data.productOptions : []
+        );
+
         const categoryFacets =
           data.facets?.categoriesByType?.[type || "all"] ||
           data.facets?.categories ||
@@ -251,7 +249,7 @@ export default function ProductDiscovery({
         }
       }
     },
-    [search, type, category, sort]
+    [search, type, category, selectedProduct, sort]
   );
 
   useEffect(() => {
@@ -796,11 +794,11 @@ export default function ProductDiscovery({
             className="pd-select"
             value={selectedProduct}
             onChange={(event) => setSelectedProduct(event.target.value)}
-            disabled={products.length === 0}
+            disabled={productOptions.length === 0}
           >
             <option value="">All Products</option>
 
-            {products.map((item) => (
+            {productOptions.map((item) => (
               <option key={item.id} value={item.slug}>
                 {item.name}
               </option>
@@ -836,7 +834,7 @@ export default function ProductDiscovery({
 
       <div className="pd-results">
         <span>
-          <strong>{selectedProduct ? availableProducts.length : total}</strong>{" "}
+          <strong>{total}</strong>{" "}
           products found
         </span>
 
