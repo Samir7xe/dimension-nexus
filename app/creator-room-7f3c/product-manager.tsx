@@ -46,6 +46,7 @@ type Product = {
   customType: string | null;
   packageName?: string | null;
   websiteUrl: string | null;
+  configuration?: Record<string, unknown> | null;
   accessUrl: string | null;
   fashionAffiliateUrl?: string | null;
   fashionGender?: string | null;
@@ -126,6 +127,7 @@ type FormState = {
   fashionAffiliateUrl: string;
   fashionGender: string;
   fashionAgeGroup: string;
+  customActionLabel: string;
   fashionAvailability: string;
   fashionSeason: string;
   description: string;
@@ -198,6 +200,7 @@ const EMPTY_FORM: FormState = {
   customType: "",
   packageName: "",
   websiteUrl: "",
+  customActionLabel: "",
   accessUrl: "",
   fashionAffiliateUrl: "",
   fashionGender: "",
@@ -684,6 +687,13 @@ export default function ProductManager({
       packageName: product.packageName || "",
       websiteUrl: product.websiteUrl || "",
       accessUrl: product.accessUrl || "",
+            customActionLabel:
+        product.configuration &&
+        typeof product.configuration === "object" &&
+        !Array.isArray(product.configuration) &&
+        typeof product.configuration.customActionLabel === "string"
+          ? product.configuration.customActionLabel.slice(0, 15)
+          : "",
       fashionAffiliateUrl: product.fashionAffiliateUrl || "",
       fashionGender: product.fashionGender || "",
       fashionAgeGroup: product.fashionAgeGroup || "",
@@ -1071,7 +1081,7 @@ export default function ProductManager({
       invalid("pm-slug", "Slug-এ শুধু ছোট হাতের ইংরেজি অক্ষর, সংখ্যা এবং hyphen ব্যবহার করুন।");
       return;
     }
-
+    
     if (!form.categoryId) {
       invalid("pm-category", "একটি Category নির্বাচন করুন।");
       return;
@@ -1173,6 +1183,7 @@ export default function ProductManager({
       packageName: form.packageName.trim() || null,
       websiteUrl: form.websiteUrl.trim() || null,
       accessUrl: form.accessUrl.trim() || null,
+      customActionLabel: form.customActionLabel.trim().slice(0, 15) || null,
       fashionGender: isFashionForm ? form.fashionGender : null,
       fashionAgeGroup: isFashionForm ? form.fashionAgeGroup : null,
       fashionAffiliateUrl: isFashionForm
@@ -1651,6 +1662,10 @@ export default function ProductManager({
                     updateField(field, value)
                   }
                   disabled={saving}
+                                    customActionLabel={form.customActionLabel}
+                  onCustomActionLabelChange={(value) =>
+                    updateField("customActionLabel", value)
+                  }
                 />
               </div>
             )}
