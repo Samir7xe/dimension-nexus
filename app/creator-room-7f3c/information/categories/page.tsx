@@ -1,22 +1,15 @@
+
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { AdminShell } from "../../admin-shell";
 import CategoryOrderManager from "./category-order-manager";
+import type { CategoryOrderItem } from "./category-order-manager";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
 
 const PAGE_PATH = "/creator-room-7f3c/information/categories";
 
 type CategoryScope = "FASHION" | "APPLICATION_PRODUCT";
-
-const PRODUCT_TYPES = [
-  { value: "ANDROID_APK", title: "Android APK", description: "Android application APK downloads", icon: "▣" },
-  { value: "PLAY_STORE_APP", title: "Play Store App", description: "Applications published on Google Play", icon: "◉" },
-  { value: "WEBSITE", title: "Website", description: "Websites and online platforms", icon: "◎" },
-  { value: "WEB_APP", title: "Web App", description: "Browser-based applications", icon: "⌘" },
-  { value: "ONLINE_TOOL", title: "Online Tool", description: "Online utilities and tools", icon: "⚙" },
-  { value: "DIGITAL_PRODUCT", title: "Digital Product", description: "Other digital products", icon: "◇" },
-] as const;
 
 function getScope(value?: string): CategoryScope {
   return value === "fashion" || value === "FASHION"
@@ -35,7 +28,10 @@ function pageUrl(scope: CategoryScope, query = "") {
 
 async function requireAdmin() {
   const session = await getAdminSession();
-  if (!session) redirect("/creator-room-7f3c");
+
+  if (!session) {
+    redirect("/creator-room-7f3c");
+  }
 }
 
 function readText(formData: FormData, key: string) {
@@ -45,18 +41,12 @@ function readText(formData: FormData, key: string) {
 
 function makeSlug(value: string) {
   return value
-    .normalize("NFKD")
+    .normalize("NFKC")
     .toLowerCase()
     .trim()
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 100);
-}
-
-function validOrder(value: string) {
-  const number = Number(value || 0);
-  return Number.isInteger(number) && number >= 0 && number <= 100000;
 }
 
 function refreshPages() {
@@ -68,32 +58,37 @@ function refreshPages() {
 
 async function createCategory(formData: FormData) {
   "use server";
+
   await requireAdmin();
 
   const scope = getScope(readText(formData, "scope"));
   const name = readText(formData, "name");
   const description = readText(formData, "description");
   const slug = makeSlug(readText(formData, "slug") || name);
-  const displayOrder = readText(formData, "displayOrder");
 
   if (
     !name ||
     name.length > 100 ||
     description.length > 2000 ||
-    !slug ||
-    !validOrder(displayOrder)
+    !slug
   ) {
     redirect(pageUrl(scope, "error=invalid"));
   }
 
   try {
+    const lastCategory = await prisma.category.findFirst({
+      where: { scope },
+      orderBy: { displayOrder: "desc" },
+      select: { displayOrder: true },
+    });
+
     await prisma.category.create({
       data: {
         name,
         slug,
         scope,
         description: description || null,
-        displayOrder: Number(displayOrder || 0),
+        displayOrder: (lastCategory?.displayOrder ?? -1) + 1,
       },
     });
   } catch {
@@ -106,6 +101,7 @@ async function createCategory(formData: FormData) {
 
 async function updateCategory(formData: FormData) {
   "use server";
+
   await requireAdmin();
 
   const scope = getScope(readText(formData, "scope"));
@@ -113,15 +109,13 @@ async function updateCategory(formData: FormData) {
   const name = readText(formData, "name");
   const description = readText(formData, "description");
   const slug = makeSlug(readText(formData, "slug") || name);
-  const displayOrder = readText(formData, "displayOrder");
 
   if (
     !id ||
     !name ||
     name.length > 100 ||
     description.length > 2000 ||
-    !slug ||
-    !validOrder(displayOrder)
+    !slug
   ) {
     redirect(pageUrl(scope, "error=invalid"));
   }
@@ -131,7 +125,9 @@ async function updateCategory(formData: FormData) {
     select: { id: true },
   });
 
-  if (!existing) redirect(pageUrl(scope, "error=notfound"));
+  if (!existing) {
+    redirect(pageUrl(scope, "error=notfound"));
+  }
 
   try {
     await prisma.category.update({
@@ -140,7 +136,6 @@ async function updateCategory(formData: FormData) {
         name,
         slug,
         description: description || null,
-        displayOrder: Number(displayOrder || 0),
       },
     });
   } catch {
@@ -151,208 +146,9 @@ async function updateCategory(formData: FormData) {
   redirect(pageUrl(scope, "success=category-updated"));
 }
 
-async function toggleCategory(formData: FormData) {
-  "use server";
-  await requireAdmin();
-
-  const scope = getScope(readText(formData, "scope"));
-  const id = readText(formData, "id");
-
-  const category = await prisma.category.findFirst({
-    where: { id, scope },
-    select: { id: true, isVisible: true },
-  });
-
-  if (!category) redirect(pageUrl(scope, "error=notfound"));
-
-  await prisma.category.update({
-    where: { id: category.id },
-    data: { isVisible: !category.isVisible },
-  });
-
-  refreshPages();
-  redirect(pageUrl(scope, "success=visibility"));
-}
-
-async function deleteCategory(formData: FormData) {
-  "use server";
-  await requireAdmin();
-
-  const scope = getScope(readText(formData, "scope"));
-  const id = readText(formData, "id");
-  const confirmation = readText(formData, "confirmation");
-
-  if (!id || confirmation !== "DELETE") {
-    redirect(pageUrl(scope, "error=confirmation"));
-  }
-
-  const category = await prisma.category.findFirst({
-    where: { id, scope },
-    select: { id: true },
-  });
-
-  if (!category) redirect(pageUrl(scope, "error=notfound"));
-
-  try {
-    // Product records are preserved by the database relations.
-    // Category and its Subcategories are deleted; Product relations become null.
-    await prisma.category.delete({ where: { id: category.id } });
-  } catch {
-    redirect(pageUrl(scope, "error=delete"));
-  }
-
-  refreshPages();
-  redirect(pageUrl(scope, "success=category-deleted"));
-}
-
-async function createSubcategory(formData: FormData) {
-  "use server";
-  await requireAdmin();
-
-  const scope = getScope(readText(formData, "scope"));
-  const categoryId = readText(formData, "categoryId");
-  const name = readText(formData, "name");
-  const description = readText(formData, "description");
-  const slug = makeSlug(readText(formData, "slug") || name);
-  const displayOrder = readText(formData, "displayOrder");
-
-  if (
-    !categoryId ||
-    !name ||
-    name.length > 100 ||
-    description.length > 2000 ||
-    !slug ||
-    !validOrder(displayOrder)
-  ) {
-    redirect(pageUrl(scope, "error=invalid"));
-  }
-
-  const category = await prisma.category.findFirst({
-    where: { id: categoryId, scope },
-    select: { id: true },
-  });
-
-  if (!category) redirect(pageUrl(scope, "error=notfound"));
-
-  try {
-    await prisma.subcategory.create({
-      data: {
-        categoryId,
-        name,
-        slug,
-        description: description || null,
-        displayOrder: Number(displayOrder || 0),
-      },
-    });
-  } catch {
-    redirect(pageUrl(scope, "error=duplicate"));
-  }
-
-  refreshPages();
-  redirect(pageUrl(scope, "success=subcategory-created"));
-}
-
-async function updateSubcategory(formData: FormData) {
-  "use server";
-  await requireAdmin();
-
-  const scope = getScope(readText(formData, "scope"));
-  const id = readText(formData, "id");
-  const name = readText(formData, "name");
-  const description = readText(formData, "description");
-  const slug = makeSlug(readText(formData, "slug") || name);
-  const displayOrder = readText(formData, "displayOrder");
-
-  if (
-    !id ||
-    !name ||
-    name.length > 100 ||
-    description.length > 2000 ||
-    !slug ||
-    !validOrder(displayOrder)
-  ) {
-    redirect(pageUrl(scope, "error=invalid"));
-  }
-
-  const subcategory = await prisma.subcategory.findFirst({
-    where: { id, category: { scope } },
-    select: { id: true },
-  });
-
-  if (!subcategory) redirect(pageUrl(scope, "error=notfound"));
-
-  try {
-    await prisma.subcategory.update({
-      where: { id: subcategory.id },
-      data: {
-        name,
-        slug,
-        description: description || null,
-        displayOrder: Number(displayOrder || 0),
-      },
-    });
-  } catch {
-    redirect(pageUrl(scope, "error=duplicate"));
-  }
-
-  refreshPages();
-  redirect(pageUrl(scope, "success=subcategory-updated"));
-}
-
-async function toggleSubcategory(formData: FormData) {
-  "use server";
-  await requireAdmin();
-
-  const scope = getScope(readText(formData, "scope"));
-  const id = readText(formData, "id");
-
-  const subcategory = await prisma.subcategory.findFirst({
-    where: { id, category: { scope } },
-    select: { id: true, isVisible: true },
-  });
-
-  if (!subcategory) redirect(pageUrl(scope, "error=notfound"));
-
-  await prisma.subcategory.update({
-    where: { id: subcategory.id },
-    data: { isVisible: !subcategory.isVisible },
-  });
-
-  refreshPages();
-  redirect(pageUrl(scope, "success=visibility"));
-}
-
-async function deleteSubcategory(formData: FormData) {
-  "use server";
-  await requireAdmin();
-
-  const scope = getScope(readText(formData, "scope"));
-  const id = readText(formData, "id");
-  const confirmation = readText(formData, "confirmation");
-
-  if (!id || confirmation !== "DELETE") {
-    redirect(pageUrl(scope, "error=confirmation"));
-  }
-
-  const subcategory = await prisma.subcategory.findFirst({
-    where: { id, category: { scope } },
-    select: { id: true },
-  });
-
-  if (!subcategory) redirect(pageUrl(scope, "error=notfound"));
-
-  try {
-    await prisma.subcategory.delete({ where: { id: subcategory.id } });
-  } catch {
-    redirect(pageUrl(scope, "error=delete"));
-  }
-
-  refreshPages();
-  redirect(pageUrl(scope, "success=subcategory-deleted"));
-}
-
 async function saveCategoryOrder(formData: FormData) {
   "use server";
+
   await requireAdmin();
 
   const scope = getScope(readText(formData, "scope"));
@@ -380,149 +176,64 @@ async function saveCategoryOrder(formData: FormData) {
 
   const orderData = payload as {
     categoryIds?: unknown;
-    subcategories?: unknown;
   };
 
   if (
     !Array.isArray(orderData.categoryIds) ||
-    !orderData.categoryIds.every((id) => typeof id === "string") ||
-    !Array.isArray(orderData.subcategories)
-  ) {
-    redirect(pageUrl(scope, "error=order"));
-  }
-
-  const currentCategories = await prisma.category.findMany({
-    where: { scope },
-    select: {
-      id: true,
-      subcategories: { select: { id: true } },
-    },
-  });
-
-  const categoryIds = new Set(currentCategories.map((item) => item.id));
-  const submittedCategoryIds = orderData.categoryIds as string[];
-
-  if (
-    submittedCategoryIds.length !== categoryIds.size ||
-    new Set(submittedCategoryIds).size !== submittedCategoryIds.length ||
-    submittedCategoryIds.some((id) => !categoryIds.has(id))
-  ) {
-    redirect(pageUrl(scope, "error=order"));
-  }
-
-  const subcategoryParent = new Map<string, string>();
-
-  for (const category of currentCategories) {
-    for (const subcategory of category.subcategories) {
-      subcategoryParent.set(subcategory.id, category.id);
-    }
-  }
-
-  const submittedSubcategories = orderData.subcategories as unknown[];
-
-  if (submittedSubcategories.length !== currentCategories.length) {
-    redirect(pageUrl(scope, "error=order"));
-  }
-
-  const subcategoryOrders = new Map<string, string[]>();
-
-  for (const entry of submittedSubcategories) {
-    if (
-      !entry ||
-      typeof entry !== "object" ||
-      Array.isArray(entry)
-    ) {
-      redirect(pageUrl(scope, "error=order"));
-    }
-
-    const item = entry as {
-      categoryId?: unknown;
-      ids?: unknown;
-    };
-
-    if (
-      typeof item.categoryId !== "string" ||
-      !Array.isArray(item.ids) ||
-      !item.ids.every((id) => typeof id === "string") ||
-      subcategoryOrders.has(item.categoryId)
-    ) {
-      redirect(pageUrl(scope, "error=order"));
-    }
-
-    const expectedSubcategoryIds =
-      currentCategories.find(
-        (category) => category.id === item.categoryId
-      )?.subcategories.map((subcategory) => subcategory.id);
-
-    if (!expectedSubcategoryIds) {
-      redirect(pageUrl(scope, "error=order"));
-    }
-
-    const submittedIds = item.ids as string[];
-
-    if (
-      submittedIds.length !== expectedSubcategoryIds.length ||
-      new Set(submittedIds).size !== submittedIds.length ||
-      submittedIds.some(
-        (id) =>
-          !expectedSubcategoryIds.includes(id) ||
-          subcategoryParent.get(id) !== item.categoryId
-      )
-    ) {
-      redirect(pageUrl(scope, "error=order"));
-    }
-
-    subcategoryOrders.set(item.categoryId, submittedIds);
-  }
-
-  if (
-    currentCategories.some(
-      (category) => !subcategoryOrders.has(category.id)
+    !orderData.categoryIds.every(
+      (id) => typeof id === "string"
     )
   ) {
     redirect(pageUrl(scope, "error=order"));
   }
 
-  await prisma.$transaction(async (tx) => {
-    for (const [categoryIndex, categoryId] of submittedCategoryIds.entries()) {
-      await tx.category.update({
-        where: { id: categoryId },
-        data: { displayOrder: categoryIndex },
-      });
+  const submittedIds = orderData.categoryIds as string[];
 
-      const subcategoryIds = subcategoryOrders.get(categoryId) || [];
-
-      for (const [subcategoryIndex, subcategoryId] of subcategoryIds.entries()) {
-        await tx.subcategory.update({
-          where: { id: subcategoryId },
-          data: { displayOrder: subcategoryIndex },
-        });
-      }
-    }
+  const currentCategories = await prisma.category.findMany({
+    where: { scope },
+    select: { id: true },
   });
+
+  const currentIds = new Set(
+    currentCategories.map((category) => category.id)
+  );
+
+  if (
+    submittedIds.length !== currentIds.size ||
+    new Set(submittedIds).size !== submittedIds.length ||
+    submittedIds.some((id) => !currentIds.has(id))
+  ) {
+    redirect(pageUrl(scope, "error=order"));
+  }
+
+  try {
+    await prisma.$transaction(
+      submittedIds.map((id, index) =>
+        prisma.category.update({
+          where: { id },
+          data: { displayOrder: index },
+        })
+      )
+    );
+  } catch {
+    redirect(pageUrl(scope, "error=order"));
+  }
 
   refreshPages();
   redirect(pageUrl(scope, "success=order-saved"));
 }
 
 const errorMessages: Record<string, string> = {
-  invalid: "সব তথ্য সঠিকভাবে পূরণ করুন।",
-  duplicate: "এই Slug একই Category-এর মধ্যে আগে থেকেই রয়েছে।",
-  notfound: "নির্বাচিত Category অথবা Subcategory পাওয়া যায়নি।",
-  confirmation: "মুছে ফেলার আগে DELETE লিখে নিশ্চিত করুন।",
-  delete: "মুছে ফেলা যায়নি। সংশ্লিষ্ট তথ্যের সম্পর্ক পরীক্ষা করুন।",
-  order: "Category Order সংরক্ষণ করা যায়নি। তালিকাটি আবার সাজিয়ে চেষ্টা করুন।",
+  invalid: "Category-এর তথ্য সঠিকভাবে পূরণ করুন।",
+  duplicate: "এই Category Slug আগে থেকেই রয়েছে। অন্য নাম বা Slug ব্যবহার করুন।",
+  notfound: "নির্বাচিত Category পাওয়া যায়নি।",
+  order: "Category-এর সাজানোর ক্রম সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।",
 };
 
 const successMessages: Record<string, string> = {
   "category-created": "নতুন Category তৈরি হয়েছে।",
-  "category-updated": "Category আপডেট হয়েছে।",
-  "category-deleted": "Category মুছে ফেলা হয়েছে। Product রেকর্ড অক্ষত রয়েছে।",
-  "subcategory-created": "নতুন Subcategory তৈরি হয়েছে।",
-  "subcategory-updated": "Subcategory আপডেট হয়েছে।",
-  "subcategory-deleted": "Subcategory মুছে ফেলা হয়েছে।",
-  visibility: "Visibility পরিবর্তন সংরক্ষণ করা হয়েছে।",
-  "order-saved": "Category এবং Subcategory-এর Display Order সংরক্ষণ করা হয়েছে।",
+  "category-updated": "Category-এর তথ্য আপডেট হয়েছে।",
+  "order-saved": "Category-এর Display Order সংরক্ষণ হয়েছে।",
 };
 
 export default async function CategoriesPage({
@@ -539,32 +250,18 @@ export default async function CategoriesPage({
   const params = await searchParams;
   const scope = getScope(params.scope);
 
-  const [categories, productTypeCounts] = await Promise.all([
-    prisma.category.findMany({
-      where: { scope },
-      orderBy: [{ displayOrder: "asc" }, { createdAt: "desc" }],
-      include: {
-        _count: { select: { products: true } },
-        subcategories: {
-          orderBy: [{ displayOrder: "asc" }, { createdAt: "desc" }],
-          include: { _count: { select: { products: true } } },
-        },
+  const categories = await prisma.category.findMany({
+    where: { scope },
+    orderBy: [
+      { displayOrder: "asc" },
+      { createdAt: "desc" },
+    ],
+    include: {
+      _count: {
+        select: { products: true },
       },
-    }),
-    prisma.product.groupBy({
-      by: ["type"],
-      _count: { _all: true },
-    }),
-  ]);
-
-  const typeCountMap = new Map(
-    productTypeCounts.map((item) => [item.type, item._count._all])
-  );
-
-  const totalSubcategories = categories.reduce(
-    (sum, category) => sum + category.subcategories.length,
-    0
-  );
+    },
+  });
 
   const totalProducts = categories.reduce(
     (sum, category) => sum + category._count.products,
@@ -572,363 +269,280 @@ export default async function CategoriesPage({
   );
 
   const sectionTitle =
-    scope === "FASHION" ? "Fashion Categories" : "Application Product Categories";
+    scope === "FASHION"
+      ? "Fashion Categories"
+      : "Application Product Categories";
+
+  const orderCategories: CategoryOrderItem[] = categories.map(
+    (category) => ({
+      id: category.id,
+      name: category.name,
+      displayOrder: category.displayOrder,
+      subcategories: [],
+    })
+  );
 
   return (
     <AdminShell
       activeGroup="information"
-      title="Product Types & Categories"
+      title="Product Categories"
       description="Manage Fashion and Application Product categories separately."
     >
       <main className="categories-page">
         <section className="hero">
-          <span className="eyebrow">INFORMATION / CATALOG MANAGEMENT</span>
-          <h1>Product Types <span>&</span> Categories</h1>
+          <span className="eyebrow">
+            INFORMATION / CATEGORY MANAGEMENT
+          </span>
+
+          <h1>
+            Product <span>Categories</span>
+          </h1>
+
           <p>
-            Fashion এবং Application Product-এর Category আলাদাভাবে পরিচালনা করুন।
-            একটি বিভাগের Category অন্য বিভাগে প্রভাব ফেলবে না।
+            Fashion এবং Application Product-এর Category আলাদাভাবে
+            পরিচালনা করুন। একটি বিভাগের Category অন্য বিভাগে
+            প্রভাব ফেলবে না।
           </p>
 
-          <div className="scope-switch" aria-label="Category department">
+          <div className="scope-switch">
             <a
               href={`${PAGE_PATH}?scope=fashion`}
-              className={scope === "FASHION" ? "scope-active" : ""}
-              aria-current={scope === "FASHION" ? "page" : undefined}
+              className={
+                scope === "FASHION" ? "scope-active" : ""
+              }
+              aria-current={
+                scope === "FASHION" ? "page" : undefined
+              }
             >
               Fashion
             </a>
+
             <a
               href={`${PAGE_PATH}?scope=application`}
-              className={scope === "APPLICATION_PRODUCT" ? "scope-active" : ""}
-              aria-current={scope === "APPLICATION_PRODUCT" ? "page" : undefined}
+              className={
+                scope === "APPLICATION_PRODUCT"
+                  ? "scope-active"
+                  : ""
+              }
+              aria-current={
+                scope === "APPLICATION_PRODUCT"
+                  ? "page"
+                  : undefined
+              }
             >
               Application Product
             </a>
           </div>
 
-          <div className="stats">
-            <div><strong>06</strong><small>Fixed Product Types</small></div>
-            <div><strong>{categories.length}</strong><small>Total Categories</small></div>
-            <div><strong>{totalSubcategories}</strong><small>Subcategories</small></div>
-            <div><strong>{totalProducts}</strong><small>Products in this scope</small></div>
+          <div className="overview">
+            <div>
+              <strong>{categories.length}</strong>
+              <small>Total Categories</small>
+            </div>
+
+            <div>
+              <strong>{totalProducts}</strong>
+              <small>Products in this section</small>
+            </div>
           </div>
-          <p className="scope-caption">বর্তমান বিভাগ: <strong>{sectionTitle}</strong></p>
+
+          <p className="scope-caption">
+            Current Section: <strong>{sectionTitle}</strong>
+          </p>
         </section>
 
         {params.error && (
           <div className="notice error" role="alert">
-            {errorMessages[params.error] || "একটি সমস্যা হয়েছে।"}
+            {errorMessages[params.error] ||
+              "একটি সমস্যা হয়েছে।"}
           </div>
         )}
 
         {params.success && (
           <div className="notice success" role="status">
-            {successMessages[params.success] || "পরিবর্তন সংরক্ষণ করা হয়েছে।"}
+            {successMessages[params.success] ||
+              "পরিবর্তন সংরক্ষণ করা হয়েছে।"}
           </div>
         )}
-
-        {scope === "APPLICATION_PRODUCT" && (
-          <section className="panel">
-            <div className="section-heading">
-              <div>
-                <span className="eyebrow">PRODUCT TYPE DIRECTORY</span>
-                <h2>Available Product Types</h2>
-                <p>এই ছয়টি Product Type স্থায়ী। প্রতিটির Product সংখ্যা Database থেকে দেখানো হচ্ছে।</p>
-              </div>
-              <span className="count-badge">06 TYPES</span>
-            </div>
-
-            <div className="type-grid">
-              {PRODUCT_TYPES.map((type) => (
-                <article className="type-card" key={type.value}>
-                  <div className="type-icon">{type.icon}</div>
-                  <div className="type-content">
-                    <h3>{type.title}</h3>
-                    <p>{type.description}</p>
-                    <span className="type-count">
-                      {typeCountMap.get(type.value) ?? 0} Products
-                    </span>
-                  </div>
-                  <span className="fixed-label">FIXED</span>
-                </article>
-              ))}
-            </div>
-            <p className="type-note">
-              Product Type পরিবর্তন বা নতুন Type তৈরি করার অপশন এখানে নেই।
-              প্রতিটি Product তার নির্ধারিত Publishing Workflow অনুযায়ী পরিচালিত হবে।
-            </p>
-          </section>
-        )}
-
-        <section className="panel">
-          <span className="eyebrow">CREATE CATEGORY</span>
-          <h2>New {scope === "FASHION" ? "Fashion" : "Application Product"} Category</h2>
-
-          <form action={createCategory} className="form-grid">
-            <input type="hidden" name="scope" value={scope} />
-            <label>
-              Category Name
-              <input name="name" required maxLength={100} placeholder="Category name" />
-            </label>
-
-            <label>
-              URL Slug (Optional)
-              <input name="slug" maxLength={100} placeholder="category-name" />
-            </label>
-
-            <label className="full">
-              Description
-              <textarea name="description" maxLength={2000} rows={3} placeholder="Describe this category..." />
-            </label>
-
-            <label>
-              Display Order
-              <input name="displayOrder" type="number" min="0" max="100000" defaultValue="0" />
-            </label>
-
-            <button className="primary-button" type="submit">Create Category</button>
-          </form>
-        </section>
-
-        <section className="panel">
-          <span className="eyebrow">CREATE SUBCATEGORY</span>
-          <h2>Add a Subcategory</h2>
-
-          {categories.length === 0 ? (
-            <div className="empty">Subcategory তৈরির আগে এই বিভাগে একটি Category তৈরি করুন।</div>
-          ) : (
-            <form action={createSubcategory} className="form-grid">
-              <input type="hidden" name="scope" value={scope} />
-              <label>
-                Parent Category
-                <select name="categoryId" required defaultValue="">
-                  <option value="" disabled>Select Category</option>
-                  {categories.map((category) => (
-                    <option key={category.id} value={category.id}>{category.name}</option>
-                  ))}
-                </select>
-              </label>
-
-              <label>
-                Subcategory Name
-                <input name="name" required maxLength={100} placeholder="Subcategory name" />
-              </label>
-
-              <label>
-                URL Slug (Optional)
-                <input name="slug" maxLength={100} placeholder="subcategory-name" />
-              </label>
-
-              <label>
-                Display Order
-                <input name="displayOrder" type="number" min="0" max="100000" defaultValue="0" />
-              </label>
-
-              <label className="full">
-                Description
-                <textarea name="description" maxLength={2000} rows={3} placeholder="Describe this subcategory..." />
-              </label>
-
-              <button className="primary-button" type="submit">Create Subcategory</button>
-            </form>
-          )}
-        </section>
 
         <section className="panel">
           <div className="section-heading">
             <div>
-              <span className="eyebrow">CATEGORY ORDER MANAGEMENT</span>
-              <h2>Arrange Category Display Order</h2>
+              <span className="eyebrow">CREATE CATEGORY</span>
+              <h2>Add New Category</h2>
               <p>
-                Drag & Drop করে Category এবং প্রতিটি Category-এর Subcategory সাজিয়ে
-                Save Display Order চাপুন। এই বিভাগের Order আলাদাভাবে সংরক্ষিত হবে।
+                বর্তমান বিভাগের জন্য নতুন Product Category তৈরি করুন।
               </p>
             </div>
           </div>
 
-          <CategoryOrderManager
-            scope={scope}
-            categories={categories.map((category) => ({
-              id: category.id,
-              name: category.name,
-              displayOrder: category.displayOrder,
-              subcategories: category.subcategories.map((subcategory) => ({
-                id: subcategory.id,
-                name: subcategory.name,
-                displayOrder: subcategory.displayOrder,
-              })),
-            }))}
-            saveOrderAction={saveCategoryOrder}
-          />
+          <form action={createCategory} className="category-form">
+            <input
+              type="hidden"
+              name="scope"
+              value={scope}
+            />
+
+            <label>
+              Category Name
+              <input
+                name="name"
+                required
+                maxLength={100}
+                placeholder="Enter category name"
+              />
+            </label>
+
+            <label>
+              URL Slug
+              <input
+                name="slug"
+                maxLength={100}
+                placeholder="Leave empty to generate from name"
+              />
+            </label>
+
+            <label className="full">
+              Description
+              <textarea
+                name="description"
+                rows={3}
+                maxLength={2000}
+                placeholder="Optional category description"
+              />
+            </label>
+
+            <button
+              type="submit"
+              className="primary-button"
+            >
+              Add Category
+            </button>
+          </form>
         </section>
 
         <section className="panel">
           <div className="section-heading">
             <div>
-              <span className="eyebrow">CATEGORY DIRECTORY</span>
-              <h2>Manage Existing Categories</h2>
-              <p>এই বিভাগের Category ও Subcategory আলাদাভাবে পরিচালনা করুন।</p>
+              <span className="eyebrow">CATEGORY LIST</span>
+              <h2>{sectionTitle}</h2>
+              <p>
+                প্রতিটি Category-এর নাম ও প্রয়োজনীয় তথ্য এখান থেকে
+                পরিবর্তন করতে পারবেন।
+              </p>
             </div>
-            <span className="count-badge">{categories.length} Total</span>
+
+            <span className="count-badge">
+              {categories.length} Categories
+            </span>
           </div>
 
           {categories.length === 0 ? (
-            <div className="empty">এই বিভাগে এখনো কোনো Category তৈরি হয়নি।</div>
+            <div className="empty">
+              এই বিভাগে এখনো কোনো Category তৈরি করা হয়নি।
+            </div>
           ) : (
             <div className="category-list">
-              {categories.map((category) => (
-                <article className="category-card" key={category.id}>
+              {categories.map((category, index) => (
+                <article
+                  className="category-card"
+                  key={category.id}
+                >
                   <div className="category-heading">
-                    <div className="category-icon">C</div>
-                    <div className="category-title">
-                      <h3>{category.name}</h3>
-                      <p>/{category.slug}</p>
+                    <span className="category-number">
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+
+                    <div className="category-info">
+                      <strong>{category.name}</strong>
+                      <small>/{category.slug}</small>
                     </div>
-                    <span className={`status ${category.isVisible ? "visible" : "hidden"}`}>
-                      {category.isVisible ? "Visible" : "Hidden"}
+
+                    <span className="product-count">
+                      {category._count.products} Products
                     </span>
                   </div>
 
                   {category.description && (
-                    <p className="description">{category.description}</p>
+                    <p className="category-description">
+                      {category.description}
+                    </p>
                   )}
 
-                  <div className="category-meta">
-                    <span>{category._count.products} Products</span>
-                    <span>{category.subcategories.length} Subcategories</span>
-                    <span>Order: {category.displayOrder}</span>
-                  </div>
+                  <details className="edit-details">
+                    <summary>Edit Category</summary>
 
-                  <div className="actions">
-                    <form action={toggleCategory}>
-                      <input type="hidden" name="scope" value={scope} />
-                      <input type="hidden" name="id" value={category.id} />
-                      <button className="secondary-button" type="submit">
-                        {category.isVisible ? "Hide Category" : "Show Category"}
+                    <form
+                      action={updateCategory}
+                      className="edit-form"
+                    >
+                      <input
+                        type="hidden"
+                        name="scope"
+                        value={scope}
+                      />
+
+                      <input
+                        type="hidden"
+                        name="id"
+                        value={category.id}
+                      />
+
+                      <label>
+                        Category Name
+                        <input
+                          name="name"
+                          required
+                          maxLength={100}
+                          defaultValue={category.name}
+                        />
+                      </label>
+
+                      <label>
+                        URL Slug
+                        <input
+                          name="slug"
+                          required
+                          maxLength={100}
+                          defaultValue={category.slug}
+                        />
+                      </label>
+
+                      <label className="full">
+                        Description
+                        <textarea
+                          name="description"
+                          rows={3}
+                          maxLength={2000}
+                          defaultValue={
+                            category.description || ""
+                          }
+                        />
+                      </label>
+
+                      <button
+                        type="submit"
+                        className="primary-button"
+                      >
+                        Save Category
                       </button>
                     </form>
-
-                    <details className="edit-details">
-                      <summary>Edit Category</summary>
-                      <form action={updateCategory} className="edit-form">
-                        <input type="hidden" name="scope" value={scope} />
-                        <input type="hidden" name="id" value={category.id} />
-                        <label>Category Name
-                          <input name="name" required maxLength={100} defaultValue={category.name} />
-                        </label>
-                        <label>URL Slug
-                          <input name="slug" required maxLength={100} defaultValue={category.slug} />
-                        </label>
-                        <label>Description
-                          <textarea name="description" rows={3} maxLength={2000} defaultValue={category.description || ""} />
-                        </label>
-                        <label>Display Order
-                          <input name="displayOrder" type="number" min="0" max="100000" defaultValue={category.displayOrder} />
-                        </label>
-                        <button className="primary-button" type="submit">Save Category</button>
-                      </form>
-                    </details>
-
-                    <details className="danger-details">
-                      <summary>Delete Category</summary>
-                      <p>
-                        Category মুছে দিলে তার Subcategory-গুলোও মুছে যাবে।
-                        সংশ্লিষ্ট Product রেকর্ড থাকবে; Category ও Subcategory
-                        সম্পর্ক বিচ্ছিন্ন হবে।
-                      </p>
-                      <form action={deleteCategory} className="delete-form">
-                        <input type="hidden" name="scope" value={scope} />
-                        <input type="hidden" name="id" value={category.id} />
-                        <label>নিশ্চিত করতে DELETE লিখুন
-                          <input name="confirmation" required pattern="DELETE" placeholder="DELETE" />
-                        </label>
-                        <button className="danger-button" type="submit">Confirm Delete</button>
-                      </form>
-                    </details>
-                  </div>
-
-                  <div className="subcategory-area">
-                    <div className="subcategory-heading">
-                      <strong>Subcategories</strong>
-                      <span>{category.subcategories.length}</span>
-                    </div>
-
-                    {category.subcategories.length === 0 ? (
-                      <p className="empty-sub">এই Category-তে কোনো Subcategory নেই।</p>
-                    ) : (
-                      <div className="subcategory-list">
-                        {category.subcategories.map((subcategory) => (
-                          <div className="subcategory-card" key={subcategory.id}>
-                            <div className="subcategory-info">
-                              <strong>{subcategory.name}</strong>
-                              <small>/{category.slug}/{subcategory.slug}</small>
-                              <small>{subcategory._count.products} Products · Order {subcategory.displayOrder}</small>
-                              {subcategory.description && <small>{subcategory.description}</small>}
-                            </div>
-
-                            <div className="subcategory-actions">
-                              <span className={`status ${subcategory.isVisible ? "visible" : "hidden"}`}>
-                                {subcategory.isVisible ? "Visible" : "Hidden"}
-                              </span>
-                              <form action={toggleSubcategory}>
-                                <input type="hidden" name="scope" value={scope} />
-                                <input type="hidden" name="id" value={subcategory.id} />
-                                <button className="secondary-button" type="submit">
-                                  {subcategory.isVisible ? "Hide" : "Show"}
-                                </button>
-                              </form>
-                            </div>
-
-                            <details className="edit-details wide">
-                              <summary>Edit Subcategory</summary>
-                              <form action={updateSubcategory} className="edit-form">
-                                <input type="hidden" name="scope" value={scope} />
-                                <input type="hidden" name="id" value={subcategory.id} />
-                                <label>Subcategory Name
-                                  <input name="name" required maxLength={100} defaultValue={subcategory.name} />
-                                </label>
-                                <label>URL Slug
-                                  <input name="slug" required maxLength={100} defaultValue={subcategory.slug} />
-                                </label>
-                                <label>Description
-                                  <textarea name="description" rows={3} maxLength={2000} defaultValue={subcategory.description || ""} />
-                                </label>
-                                <label>Display Order
-                                  <input name="displayOrder" type="number" min="0" max="100000" defaultValue={subcategory.displayOrder} />
-                                </label>
-                                <button className="primary-button" type="submit">Save Subcategory</button>
-                              </form>
-                            </details>
-
-                            <details className="danger-details wide">
-                              <summary>Delete Subcategory</summary>
-                              <p>
-                                এই Subcategory মুছে দিলে সংশ্লিষ্ট Product-এর
-                                Subcategory সম্পর্ক বিচ্ছিন্ন হবে; Product রেকর্ড থাকবে।
-                              </p>
-                              <form action={deleteSubcategory} className="delete-form">
-                                <input type="hidden" name="scope" value={scope} />
-                                <input type="hidden" name="id" value={subcategory.id} />
-                                <label>নিশ্চিত করতে DELETE লিখুন
-                                  <input name="confirmation" required pattern="DELETE" placeholder="DELETE" />
-                                </label>
-                                <button className="danger-button" type="submit">Confirm Delete</button>
-                              </form>
-                            </details>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                  </details>
                 </article>
               ))}
             </div>
           )}
         </section>
 
+        <CategoryOrderManager
+          scope={scope}
+          categories={orderCategories}
+          saveOrderAction={saveCategoryOrder}
+        />
+
         <p className="footnote">
-          Fashion এবং Application Product-এর Category আলাদা Scope-এ সংরক্ষিত।
-          Display Order অনুযায়ী তালিকা সাজানো হয়।
+          Category-এর নাম, Slug এবং Display Order পরিবর্তন করলে
+          সংশ্লিষ্ট Product-এর রেকর্ড অক্ষত থাকবে।
         </p>
       </main>
 
@@ -941,8 +555,13 @@ export default async function CategoriesPage({
           color: var(--text);
           min-width: 0;
         }
-        .categories-page * { box-sizing: border-box; }
-        .hero, .panel {
+
+        .categories-page * {
+          box-sizing: border-box;
+        }
+
+        .hero,
+        .panel {
           min-width: 0;
           padding: 21px;
           margin-bottom: 18px;
@@ -950,11 +569,17 @@ export default async function CategoriesPage({
           border-radius: 17px;
           background: var(--surface-card);
         }
+
         .hero {
           background:
-            radial-gradient(circle at 90% 0%, rgba(56,223,245,.13), transparent 38%),
+            radial-gradient(
+              circle at 90% 0%,
+              rgba(56,223,245,.13),
+              transparent 38%
+            ),
             var(--surface-card);
         }
+
         .eyebrow {
           color: var(--cyan);
           font-size: 9px;
@@ -962,31 +587,40 @@ export default async function CategoriesPage({
           letter-spacing: 1.4px;
           line-height: 1.7;
         }
+
         .categories-page h1 {
           margin: 10px 0;
           font-size: clamp(23px,5vw,30px);
           line-height: 1.3;
           overflow-wrap: anywhere;
         }
-        .categories-page h1 span { color: var(--cyan); }
+
+        .categories-page h1 span {
+          color: var(--cyan);
+        }
+
         .categories-page h2 {
-          margin: 8px 0 13px;
-          font-size: 19px;
+          margin: 8px 0;
+          font-size: 18px;
           line-height: 1.45;
           overflow-wrap: anywhere;
         }
-        .hero p, .section-heading p {
+
+        .hero > p,
+        .section-heading p {
           color: var(--muted);
           font-size: 12px;
           line-height: 1.9;
           overflow-wrap: anywhere;
         }
+
         .scope-switch {
           display: flex;
           flex-wrap: wrap;
           gap: 9px;
           margin-top: 18px;
         }
+
         .scope-switch a {
           display: inline-flex;
           min-height: 40px;
@@ -1001,25 +635,22 @@ export default async function CategoriesPage({
           font-size: 11px;
           font-weight: 800;
         }
+
         .scope-switch a.scope-active {
           border-color: var(--cyan);
           background: rgba(56,223,245,.12);
           color: var(--cyan);
           box-shadow: 0 0 18px rgba(56,223,245,.08);
         }
-        .scope-caption {
-          margin: 13px 0 0;
-          color: var(--muted);
-          font-size: 10px;
-        }
-        .scope-caption strong { color: var(--cyan); }
-        .stats {
+
+        .overview {
           display: grid;
-          grid-template-columns: repeat(4,minmax(0,1fr));
+          grid-template-columns: repeat(2,minmax(0,1fr));
           gap: 10px;
           margin-top: 20px;
         }
-        .stats div {
+
+        .overview > div {
           min-width: 0;
           display: grid;
           gap: 6px;
@@ -1028,20 +659,41 @@ export default async function CategoriesPage({
           border-radius: 11px;
           background: var(--surface-strong);
         }
-        .stats strong { color: var(--cyan); font-size: 21px; }
-        .stats small {
+
+        .overview strong {
+          color: var(--cyan);
+          font-size: 21px;
+        }
+
+        .overview small {
           color: var(--muted);
           font-size: 10px;
           line-height: 1.5;
-          overflow-wrap: anywhere;
         }
+
+        .scope-caption {
+          margin: 13px 0 0;
+          color: var(--muted);
+          font-size: 10px;
+        }
+
+        .scope-caption strong {
+          color: var(--cyan);
+        }
+
         .section-heading {
           display: flex;
           justify-content: space-between;
           align-items: center;
           gap: 12px;
         }
+
+        .section-heading > div {
+          min-width: 0;
+        }
+
         .count-badge {
+          flex-shrink: 0;
           padding: 7px 10px;
           border-radius: 20px;
           background: var(--surface-strong);
@@ -1050,78 +702,15 @@ export default async function CategoriesPage({
           font-size: 10px;
           white-space: nowrap;
         }
-        .type-grid {
-          display: grid;
-          grid-template-columns: repeat(2,minmax(0,1fr));
-          gap: 11px;
-          margin-top: 16px;
-        }
-        .type-card {
-          min-width: 0;
-          display: flex;
-          align-items: flex-start;
-          gap: 12px;
-          padding: 14px;
-          border: 1px solid rgba(128,160,180,.25);
-          border-radius: 12px;
-          background: var(--surface-strong);
-        }
-        .type-icon {
-          width: 39px;
-          height: 39px;
-          flex-shrink: 0;
-          display: grid;
-          place-items: center;
-          border: 1px solid rgba(56,223,245,.3);
-          border-radius: 11px;
-          background: rgba(56,223,245,.09);
-          color: var(--cyan);
-          font-size: 18px;
-        }
-        .type-content { min-width: 0; flex: 1; }
-        .type-content h3 {
-          margin: 1px 0 5px;
-          color: var(--text);
-          font-size: 12px;
-          line-height: 1.5;
-        }
-        .type-content p {
-          margin: 0 0 9px;
-          color: var(--muted);
-          font-size: 10px;
-          line-height: 1.6;
-        }
-        .type-count {
-          display: inline-flex;
-          padding: 5px 8px;
-          border: 1px solid rgba(56,223,245,.25);
-          border-radius: 7px;
-          color: var(--cyan);
-          font-size: 9px;
-          font-weight: 800;
-        }
-        .fixed-label {
-          flex-shrink: 0;
-          padding: 5px 7px;
-          border-radius: 6px;
-          background: rgba(128,160,180,.12);
-          color: var(--muted);
-          font-size: 8px;
-          font-weight: 800;
-          letter-spacing: .5px;
-        }
-        .type-note, .footnote {
-          color: var(--muted);
-          font-size: 10px;
-          line-height: 1.8;
-        }
-        .type-note { margin: 13px 0 0; }
-        .form-grid, .edit-form, .delete-form {
+
+        .category-form,
+        .edit-form {
           display: grid;
           grid-template-columns: repeat(2,minmax(0,1fr));
           gap: 13px;
           margin-top: 15px;
         }
+
         .categories-page label {
           min-width: 0;
           display: grid;
@@ -1131,8 +720,8 @@ export default async function CategoriesPage({
           font-weight: 650;
           line-height: 1.6;
         }
+
         .categories-page input,
-        .categories-page select,
         .categories-page textarea {
           box-sizing: border-box;
           width: 100%;
@@ -1147,43 +736,41 @@ export default async function CategoriesPage({
           font: inherit;
           font-size: 12px;
         }
+
         .categories-page input:focus,
-        .categories-page select:focus,
         .categories-page textarea:focus {
           border-color: var(--cyan);
           box-shadow: 0 0 0 2px rgba(56,223,245,.12);
         }
-        .categories-page textarea { resize: vertical; line-height: 1.7; }
-        .full { grid-column: 1/-1; }
+
+        .categories-page textarea {
+          resize: vertical;
+          line-height: 1.7;
+        }
+
+        .full {
+          grid-column: 1/-1;
+        }
+
         .categories-page button {
           min-height: 42px;
           max-width: 100%;
-          padding: 9px 13px;
+          padding: 9px 14px;
           border-radius: 9px;
           font: inherit;
           font-size: 10px;
           font-weight: 850;
           line-height: 1.5;
           cursor: pointer;
-          white-space: normal;
-          overflow-wrap: anywhere;
         }
+
         .primary-button {
           align-self: end;
           border: 0;
           background: linear-gradient(110deg,#70e8dc,#75a8ff);
           color: #061526;
         }
-        .secondary-button {
-          border: 1px solid rgba(128,160,180,.4);
-          background: var(--surface);
-          color: var(--text);
-        }
-        .danger-button {
-          border: 1px solid #a94e60;
-          background: rgba(169,78,96,.13);
-          color: #e28a98;
-        }
+
         .notice {
           padding: 13px;
           margin-bottom: 15px;
@@ -1191,18 +778,22 @@ export default async function CategoriesPage({
           font-size: 12px;
           line-height: 1.7;
         }
+
         .error {
           border: 1px solid #b65d6d;
           background: rgba(182,93,109,.12);
           color: #d97888;
         }
+
         .success {
           border: 1px solid #329879;
           background: rgba(50,152,121,.12);
           color: #38b88f;
         }
+
         .empty {
           padding: 17px;
+          margin-top: 15px;
           border: 1px dashed rgba(128,160,180,.4);
           border-radius: 12px;
           color: var(--muted);
@@ -1210,90 +801,88 @@ export default async function CategoriesPage({
           line-height: 1.8;
           text-align: center;
         }
-        .category-list { display: grid; gap: 15px; margin-top: 16px; }
+
+        .category-list {
+          display: grid;
+          gap: 12px;
+          margin-top: 16px;
+        }
+
         .category-card {
           min-width: 0;
-          padding: 16px;
+          padding: 15px;
           border: 1px solid rgba(128,160,180,.27);
-          border-radius: 14px;
+          border-radius: 13px;
           background: var(--surface-strong);
         }
+
         .category-heading {
           display: flex;
           align-items: center;
           gap: 11px;
           min-width: 0;
         }
-        .category-icon {
+
+        .category-number {
           display: grid;
           place-items: center;
-          width: 40px;
-          height: 40px;
+          width: 38px;
+          height: 38px;
           flex-shrink: 0;
           border: 1px solid rgba(56,223,245,.3);
-          border-radius: 12px;
+          border-radius: 10px;
           background: rgba(56,223,245,.09);
           color: var(--cyan);
-          font-size: 17px;
+          font-size: 12px;
           font-weight: 900;
         }
-        .category-title { flex: 1; min-width: 0; }
-        .category-title h3 {
-          margin: 0 0 5px;
-          font-size: 14px;
+
+        .category-info {
+          flex: 1;
+          min-width: 0;
+          display: grid;
+          gap: 5px;
+        }
+
+        .category-info strong {
+          color: var(--text);
+          font-size: 13px;
           line-height: 1.5;
           overflow-wrap: anywhere;
         }
-        .category-title p {
-          margin: 0;
+
+        .category-info small {
           color: var(--muted);
-          font-size: 10px;
+          font-size: 9px;
           overflow-wrap: anywhere;
         }
-        .status {
-          padding: 6px 9px;
-          border-radius: 20px;
+
+        .product-count {
+          flex-shrink: 0;
+          padding: 6px 8px;
+          border: 1px solid rgba(56,223,245,.25);
+          border-radius: 8px;
+          color: var(--cyan);
           font-size: 9px;
           white-space: nowrap;
         }
-        .visible { background: rgba(39,160,117,.14); color: #39b98e; }
-        .hidden { background: rgba(190,148,53,.14); color: #c49b46; }
-        .description {
+
+        .category-description {
+          margin: 12px 0;
           color: var(--muted);
-          font-size: 11px;
+          font-size: 10px;
           line-height: 1.8;
           overflow-wrap: anywhere;
         }
-        .category-meta {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 8px;
+
+        .edit-details {
           margin-top: 13px;
-        }
-        .category-meta span {
-          padding: 7px 9px;
-          border: 1px solid rgba(128,160,180,.25);
-          border-radius: 8px;
-          background: var(--surface);
-          color: var(--muted);
-          font-size: 9px;
-          line-height: 1.5;
-        }
-        .actions {
-          display: flex;
-          flex-wrap: wrap;
-          align-items: flex-start;
-          gap: 9px;
-          margin-top: 14px;
-        }
-        .actions form { margin: 0; }
-        .edit-details, .danger-details {
-          min-width: 0;
           border: 1px solid rgba(128,160,180,.3);
           border-radius: 9px;
           background: var(--surface);
         }
-        .edit-details summary, .danger-details summary {
+
+        .edit-details summary {
           padding: 11px 12px;
           color: var(--cyan);
           font-size: 10px;
@@ -1301,83 +890,55 @@ export default async function CategoriesPage({
           line-height: 1.5;
           cursor: pointer;
         }
-        .danger-details { border-color: rgba(190,90,105,.45); }
-        .danger-details summary { color: #d97888; }
-        .edit-form, .delete-form { padding: 0 12px 13px; }
-        .danger-details > p {
-          padding: 0 12px;
+
+        .edit-form {
+          padding: 0 12px 13px;
+        }
+
+        .footnote {
+          padding: 12px 3px;
           color: var(--muted);
           font-size: 10px;
           line-height: 1.8;
         }
-        .delete-form { grid-template-columns: 1fr; }
-        .subcategory-area {
-          min-width: 0;
-          margin-top: 17px;
-          padding: 13px;
-          border-left: 2px solid var(--cyan);
-          border-radius: 0 11px 11px 0;
-          background: var(--surface);
-        }
-        .subcategory-heading {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 10px;
-          margin-bottom: 11px;
-        }
-        .subcategory-heading strong { color: var(--cyan); font-size: 11px; }
-        .subcategory-heading span { color: var(--muted); font-size: 10px; }
-        .empty-sub { color: var(--muted); font-size: 10px; line-height: 1.7; }
-        .subcategory-list { display: grid; gap: 10px; }
-        .subcategory-card {
-          min-width: 0;
-          display: grid;
-          grid-template-columns: minmax(0,1fr) auto;
-          gap: 10px;
-          padding: 12px;
-          border: 1px solid rgba(128,160,180,.25);
-          border-radius: 10px;
-          background: var(--surface-strong);
-        }
-        .subcategory-info { display: grid; gap: 6px; min-width: 0; }
-        .subcategory-info strong { font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
-        .subcategory-info small {
-          color: var(--muted);
-          font-size: 9px;
-          line-height: 1.6;
-          overflow-wrap: anywhere;
-        }
-        .subcategory-actions {
-          display: grid;
-          justify-items: end;
-          align-content: start;
-          gap: 8px;
-        }
-        .wide { grid-column: 1/-1; }
-        .footnote { padding: 12px 3px; }
+
         @media(max-width:600px) {
-          .hero, .panel { padding: 16px; }
-          .stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
-          .form-grid, .edit-form { grid-template-columns: minmax(0,1fr); }
-          .full { grid-column: auto; }
-          .type-grid { grid-template-columns: minmax(0,1fr); }
-          .subcategory-card { grid-template-columns: minmax(0,1fr); }
-          .subcategory-actions {
-            display: flex;
-            flex-wrap: wrap;
-            justify-items: start;
-            align-items: center;
+          .hero,
+          .panel {
+            padding: 16px;
           }
-          .section-heading { align-items: flex-start; }
+
+          .category-form,
+          .edit-form {
+            grid-template-columns: minmax(0,1fr);
+          }
+
+          .full {
+            grid-column: auto;
+          }
+
+          .section-heading {
+            align-items: flex-start;
+          }
         }
-        @media(max-width:360px) {
-          .hero, .panel { padding: 13px; }
-          .category-card { padding: 12px; }
-          .category-heading { flex-wrap: wrap; }
-          .category-heading .status { margin-left: 50px; }
-          .actions { display: grid; grid-template-columns: minmax(0,1fr); }
-          .actions > * { max-width: 100%; }
+
+        @media(max-width:380px) {
+          .hero,
+          .panel {
+            padding: 13px;
+          }
+
+          .category-card {
+            padding: 12px;
+          }
+
+          .category-heading {
+            flex-wrap: wrap;
+          }
+
+          .product-count {
+            margin-left: 49px;
+          }
         }
       `}</style>
     </AdminShell>
