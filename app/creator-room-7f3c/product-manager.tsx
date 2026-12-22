@@ -358,8 +358,6 @@ export default function ProductManager({
   const [messageType, setMessageType] = useState<"success" | "error">("success");
 
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [typeFilter, setTypeFilter] = useState("all");
   const [mediaSearch, setMediaSearch] = useState("");
   const [showMedia, setShowMedia] = useState(false);
   const [showSeo, setShowSeo] = useState(false);
@@ -433,7 +431,7 @@ export default function ProductManager({
     [products, department]
   );
 
-  const filteredProducts = useMemo(() => {
+    const filteredProducts = useMemo(() => {
     const query = search.trim().toLowerCase();
 
     return departmentProducts.filter((product) => {
@@ -453,12 +451,10 @@ export default function ProductManager({
 
       return (
         matchesSearch &&
-        (statusFilter === "all" ||
-          product.publishStatus === statusFilter) &&
-        (typeFilter === "all" || product.type === typeFilter)
+        ["draft", "published"].includes(product.publishStatus)
       );
     });
-  }, [departmentProducts, search, statusFilter, typeFilter]);
+  }, [departmentProducts, search]);
 
   const descriptionErrors = useMemo(() => {
     if (!form.description) return [];
@@ -1469,24 +1465,6 @@ export default function ProductManager({
   const showCustomType =
     department === "ALL" || department === "DIGITAL_PRODUCTS";
 
-  const counts = useMemo(
-    () => ({
-      total: departmentProducts.length,
-      published: departmentProducts.filter(
-        (product) => product.publishStatus === "published"
-      ).length,
-      drafts: departmentProducts.filter(
-        (product) => product.publishStatus === "draft"
-      ).length,
-      featured: departmentProducts.filter(
-        (product) => product.isFeatured
-      ).length,
-    }),
-    [departmentProducts]
-  );
-
-  const [showStats] = useState(true);
-
   function formatVersionDate(value: string) {
     const date = new Date(value);
 
@@ -1524,43 +1502,7 @@ export default function ProductManager({
           {loading ? "Loading..." : "Refresh Products"}
         </button>
       </div>
-
-      {showStats && (
-        <div className="pm-stats">
-          <div className="pm-stat">
-            <span className="pm-stat-icon">P</span>
-            <div>
-              <strong>{counts.total}</strong>
-              <small>Total Products</small>
-            </div>
-          </div>
-
-          <div className="pm-stat">
-            <span className="pm-stat-icon published">✓</span>
-            <div>
-              <strong>{counts.published}</strong>
-              <small>Published</small>
-            </div>
-          </div>
-
-          <div className="pm-stat">
-            <span className="pm-stat-icon draft">D</span>
-            <div>
-              <strong>{counts.drafts}</strong>
-              <small>Drafts</small>
-            </div>
-          </div>
-
-          <div className="pm-stat">
-            <span className="pm-stat-icon featured">★</span>
-            <div>
-              <strong>{counts.featured}</strong>
-              <small>Featured</small>
-            </div>
-          </div>
-        </div>
-      )}
-
+      
       {message && (
         <div className={`pm-message ${messageType}`} role="status">
           <strong>
@@ -2516,52 +2458,14 @@ export default function ProductManager({
           </div>
         </div>
 
-        <div className="pm-list-filters">
+                <div className="pm-list-filters">
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search by name, slug or category..."
             aria-label="Search products"
           />
-
-          <select
-            value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
-            aria-label="Filter by publish status"
-          >
-            <option value="all">All Statuses</option>
-            <option value="draft">Draft</option>
-            <option value="published">Published</option>
-            <option value="archived">Archived</option>
-          </select>
-
-          <select
-            value={typeFilter}
-            onChange={(event) => setTypeFilter(event.target.value)}
-            aria-label="Filter by product type"
-          >
-            <option value="all">All Types</option>
-            {PRODUCT_TYPES.filter(([value]) => {
-              if (department === "ALL") return true;
-              if (department === "FASHION") return value === "FASHION";
-              if (department === "APPLICATION_PRODUCT") {
-                return value !== "FASHION";
-              }
-              if (department === "OTHER_TOOLS") {
-                return ["WEB_APP", "ONLINE_TOOL"].includes(value);
-              }
-              if (department === "DIGITAL_PRODUCTS") {
-                return value === "DIGITAL_PRODUCT";
-              }
-              return value === department;
-            }).map(([value, label]) => (
-              <option value={value} key={value}>
-                {label}
-              </option>
-            ))}
-          </select>
         </div>
-
         {loading ? (
           <div className="pm-empty">
             <span className="pm-loader" />
@@ -2576,14 +2480,12 @@ export default function ProductManager({
           </div>
         ) : (
           <>
-             {(["draft", "published", "archived"] as const).map((status) => {
+                         {(["draft", "published"] as const).map((status) => {
               const group = filteredProducts.filter(
                 (product) => product.publishStatus === status
               );
 
-              if (statusFilter !== "all" && statusFilter !== status) {
-                return null;
-              }
+              return (
 
               return (
                 <div className="pm-product-group" key={status}>
