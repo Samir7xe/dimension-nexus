@@ -1,4 +1,3 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import { Script } from "node:vm";
 import { Prisma } from "@/app/generated/prisma/client";
@@ -61,6 +60,7 @@ type ProductInput = {
   canonicalUrl: string;
   websiteUrl: string;
   accessUrl: string;
+  customActionLabel: string;
   sellingPrice: string | null;
   originalPrice: string | null;
   currency: string;
@@ -322,7 +322,6 @@ function validateProductDescription(value: string): string | null {
 
   if (javascript.trim()) {
     try {
-      // Parse JavaScript without executing it.
       new Script(javascript);
     } catch (error) {
       errors.push(
@@ -372,6 +371,7 @@ function parseProductInput(
 
   const websiteUrl = text(value.websiteUrl);
   const accessUrl = text(value.accessUrl);
+  const customActionLabel = text(value.customActionLabel);
 
   const downloadConfig =
     value.downloadConfig &&
@@ -380,7 +380,6 @@ function parseProductInput(
       ? (value.downloadConfig as Record<string, unknown>)
       : {};
 
-  // Support the current nested payload and legacy top-level API fields.
   const downloadMode = text(downloadConfig.mode ?? value.downloadMode);
   const apkUrl = text(downloadConfig.apkUrl ?? value.apkUrl);
   const playStoreUrl = text(
@@ -638,6 +637,23 @@ function parseProductInput(
     };
   }
 
+  if (!validLength(customActionLabel, 15)) {
+    return {
+      success: false,
+      message: "Custom Action Button label সর্বোচ্চ ১৫ অক্ষরের হতে পারবে।",
+    };
+  }
+
+  if (
+    customActionLabel &&
+    !["WEBSITE", "WEB_APP", "ONLINE_TOOL", "DIGITAL_PRODUCT"].includes(type)
+  ) {
+    return {
+      success: false,
+      message: "Custom Action Button শুধু Website, Web App, Online Tools এবং Digital Products-এর জন্য ব্যবহার করা যাবে।",
+    };
+  }
+
   if (type === "WEBSITE" && !websiteUrl) {
     return {
       success: false,
@@ -683,9 +699,6 @@ function parseProductInput(
     };
   }
 
-  // APK products are delivered through the separate APK version manager.
-  // Keep the legacy APK URL field readable for existing product records,
-  // but never allow Play Store configuration on an APK product.
   if (
     type === "ANDROID_APK" &&
     (downloadMode === "PLAY_STORE" || Boolean(playStoreUrl))
@@ -696,7 +709,6 @@ function parseProductInput(
     };
   }
 
-  // Play Store products must use a Play Store URL, never an APK upload/link.
   if (type === "PLAY_STORE_APP") {
     if (downloadMode === "APK" || Boolean(apkUrl)) {
       return {
@@ -723,8 +735,6 @@ function parseProductInput(
     }
   }
 
-  // Website, Online Tools and Digital Products use their dedicated URL
-  // fields and do not use APK / Play Store download configuration.
   if (
     ["WEBSITE", "WEB_APP", "ONLINE_TOOL", "DIGITAL_PRODUCT"].includes(type) &&
     (downloadMode === "APK" ||
@@ -777,6 +787,7 @@ function parseProductInput(
       canonicalUrl,
       websiteUrl,
       accessUrl,
+      customActionLabel,
       sellingPrice,
       originalPrice,
       currency,
@@ -799,8 +810,6 @@ async function isAdmin(): Promise<boolean> {
 }
 
 async function validateSelections(data: ProductInput): Promise<string | null> {
-  // Fashion must always use a Fashion-scoped category. For older API clients,
-  // a missing category remains accepted for non-Fashion products as before.
   if (data.type === "FASHION" && !data.categoryId) {
     return "Fashion Product-এর জন্য Fashion Category নির্বাচন করুন।";
   }
@@ -1051,6 +1060,9 @@ export async function POST(request: NextRequest) {
     const product = await prisma.product.create({
       data: {
         ...productData(data),
+        ...(data.customActionLabel
+          ? { configuration: { customActionLabel: data.customActionLabel } }
+          : {}),
         publishedAt:
           data.publishStatus === "published" ? new Date() : null,
         ...(data.mediaIds.length > 0
@@ -1136,7 +1148,7 @@ export async function PATCH(request: NextRequest) {
   try {
     const existing = await prisma.product.findUnique({
       where: { id },
-      select: { id: true, publishedAt: true },
+      select: { id: true, publishedAt: true, configuration: true },
     });
 
     if (!existing) {
@@ -1155,6 +1167,16 @@ export async function PATCH(request: NextRequest) {
         where: { id },
         data: {
           ...productData(data),
+          configuration: {
+            ...(
+              existing.configuration &&
+              typeof existing.configuration === "object" &&
+              !Array.isArray(existing.configuration)
+                ? existing.configuration
+                : {}
+            ),
+            customActionLabel: data.customActionLabel || null,
+          },
           publishedAt:
             data.publishStatus === "published"
               ? existing.publishedAt || new Date()
