@@ -2576,7 +2576,7 @@ export default function ProductManager({
           </div>
         ) : (
           <>
-            {(["published", "draft", "archived"] as const).map((status) => {
+             {(["draft", "published", "archived"] as const).map((status) => {
               const group = filteredProducts.filter(
                 (product) => product.publishStatus === status
               );
@@ -2630,38 +2630,24 @@ export default function ProductManager({
                                   ([value]) => value === product.type
                                 )?.[1] || product.type}
                               </small>
-
-                              <div className="pm-product-price">
-                                {formatPrice(
-                                  product.sellingPrice,
-                                  product.currency
-                                )}
-
-                                {product.originalPrice &&
-                                  Number(product.originalPrice) >
-                                    Number(product.sellingPrice) && (
-                                    <del>
-                                      {formatPrice(
-                                        product.originalPrice,
-                                        product.currency
-                                      )}
-                                    </del>
-                                  )}
-                              </div>
                             </div>
 
                             <div className="pm-product-actions">
                               <button
                                 type="button"
+                                className="pm-action-icon pm-edit-action"
                                 onClick={() => startEditing(product)}
                                 disabled={saving || Boolean(deletingId)}
+                                title="Edit Product"
+                                aria-label={`Edit ${product.name}`}
                               >
-                                Edit
+                                ✎
                               </button>
 
-                                                            {status === "published" ? (
+                              {status === "published" ? (
                                 <button
                                   type="button"
+                                  className="pm-status-action pm-draft-action"
                                   onClick={() =>
                                     void changePublishStatus(product, "draft")
                                   }
@@ -2673,6 +2659,7 @@ export default function ProductManager({
                               ) : (
                                 <button
                                   type="button"
+                                  className="pm-status-action pm-publish-action"
                                   onClick={() =>
                                     void changePublishStatus(
                                       product,
@@ -2685,18 +2672,18 @@ export default function ProductManager({
                                   Publish
                                 </button>
                               )}
-                              
+
                               <button
                                 type="button"
-                                className="pm-delete-button"
+                                className="pm-action-icon pm-delete-button"
                                 onClick={() => void deleteProduct(product)}
                                 disabled={
                                   deletingId === product.id || saving
                                 }
+                                title="Delete Product"
+                                aria-label={`Delete ${product.name}`}
                               >
-                                {deletingId === product.id
-                                  ? "Deleting..."
-                                  : "Delete"}
+                                {deletingId === product.id ? "…" : "🗑"}
                               </button>
                             </div>
                           </article>
@@ -3238,7 +3225,7 @@ export default function ProductManager({
           gap: 8px;
         }
 
-                .pm-root .pm-product-card {
+                  .pm-root .pm-product-card {
           width: 100%;
           max-width: 350px;
           height: 50px;
@@ -3298,10 +3285,6 @@ export default function ProductManager({
           white-space: nowrap;
         }
 
-        .pm-root .pm-product-price {
-          display: none;
-        }
-
         .pm-root .pm-product-actions {
           flex: 0 0 auto;
           display: flex;
@@ -3312,9 +3295,8 @@ export default function ProductManager({
         }
 
         .pm-root .pm-product-actions button {
-          padding: 5px 6px;
-          color: var(--pm-cyan);
-          background: rgba(40, 217, 237, 0.07);
+          min-height: 26px;
+          padding: 4px 6px;
           border: 1px solid var(--pm-border);
           border-radius: 6px;
           font-size: 9px;
@@ -3328,16 +3310,78 @@ export default function ProductManager({
           cursor: not-allowed;
         }
 
-        .pm-root .pm-product-actions .pm-delete-button {
+        .pm-root .pm-action-icon {
+          width: 26px;
+          min-width: 26px;
+          padding: 3px !important;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 14px !important;
+        }
+
+        .pm-root .pm-edit-action {
+          color: var(--pm-cyan);
+          background: rgba(40, 217, 237, 0.07);
+        }
+
+        .pm-root .pm-status-action {
+          min-width: 48px;
+        }
+
+        .pm-root .pm-publish-action {
+          color: #06251c;
+          background: #24d6a0;
+          border-color: #24d6a0;
+        }
+
+        .pm-root .pm-publish-action:hover:not(:disabled) {
+          background: #42e8b5;
+        }
+
+        .pm-root .pm-draft-action {
+          color: var(--pm-cyan);
+          background: rgba(40, 217, 237, 0.08);
+        }
+
+        .pm-root .pm-delete-button {
           color: var(--pm-red);
           background: rgba(255, 100, 124, 0.06);
           border-color: rgba(255, 100, 124, 0.2);
         }
 
-        .pm-root .pm-product-actions .pm-delete-button {
-          color: var(--pm-red);
-          background: rgba(255, 100, 124, 0.06);
-          border-color: rgba(255, 100, 124, 0.2);
+        .pm-root .pm-empty {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          min-height: 110px;
+          padding: 20px;
+          color: var(--pm-muted);
+          background: rgba(5, 17, 30, 0.5);
+          border: 1px dashed var(--pm-border);
+          border-radius: 12px;
+          text-align: center;
+          font-size: 12px;
+        }
+
+        .pm-root .pm-empty strong {
+          color: var(--pm-text);
+        }
+
+        .pm-root .pm-empty p {
+          margin: 0;
+          line-height: 1.6;
+        }
+
+        .pm-root .pm-group-empty {
+          margin: 0;
+          padding: 12px;
+          color: var(--pm-muted);
+          background: rgba(5, 17, 30, 0.4);
+          border-radius: 8px;
+          font-size: 11px;
         }
 
         .pm-root .pm-empty {
