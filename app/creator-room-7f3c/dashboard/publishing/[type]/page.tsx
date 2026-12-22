@@ -1,4 +1,3 @@
-
 import { notFound, redirect } from "next/navigation";
 import { getAdminSession } from "@/lib/admin-auth";
 import { AdminShell } from "../../../admin-shell";
@@ -6,6 +5,7 @@ import PublishingForm from "./publishing-form";
 import ApkPublishingForm from "./apk-publishing-form";
 import PlayStorePublishingForm from "./play-store-publishing-form";
 import OnlineToolsPublishingForm from "./online-tools-publishing-form";
+import DigitalProductsPublishingForm from "./digital-products-publishing-form";
 
 export const dynamic = "force-dynamic";
 
@@ -76,6 +76,8 @@ export default async function PublishingPage({
         <PlayStorePublishingForm />
       ) : type === "online-tools" ? (
         <OnlineToolsPublishingForm />
+      ) : type === "digital-products" ? (
+        <DigitalProductsPublishingForm />
       ) : (
         <PublishingForm
           title={config.title}
