@@ -210,6 +210,7 @@ function getPublicAction(product: {
   type: string;
   websiteUrl: string | null;
   accessUrl: string | null;
+  configuration: unknown;
   downloadConfig: {
     mode: string;
     isEnabled: boolean;
@@ -219,6 +220,18 @@ function getPublicAction(product: {
   } | null;
 }): PublicAction | null {
   const config = product.downloadConfig;
+
+  const configuration =
+    product.configuration &&
+    typeof product.configuration === "object" &&
+    !Array.isArray(product.configuration)
+      ? (product.configuration as Record<string, unknown>)
+      : {};
+
+  const customActionLabel =
+    typeof configuration.customActionLabel === "string"
+      ? configuration.customActionLabel.trim().slice(0, 15)
+      : "";
 
   if (product.type === "ANDROID_APK") {
     return {
@@ -257,7 +270,7 @@ function getPublicAction(product: {
 
   if (product.type === "WEBSITE") {
     return {
-      label: "Visit Website",
+      label: customActionLabel || "Visit Website",
       url: getSafeUrl(product.websiteUrl),
       comingSoon: null,
     };
@@ -379,6 +392,7 @@ export default async function ProductDetailsPage({
       fashionAffiliateUrl: true,
       websiteUrl: true,
       accessUrl: true,
+      configuration: true,
 
       downloadConfig: {
         select: {
@@ -560,6 +574,7 @@ export default async function ProductDetailsPage({
     type: product.type,
     websiteUrl: product.websiteUrl,
     accessUrl: product.accessUrl,
+    configuration: product.configuration,
     downloadConfig: product.downloadConfig,
   });
 
