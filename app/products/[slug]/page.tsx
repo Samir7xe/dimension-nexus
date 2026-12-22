@@ -34,6 +34,12 @@ type GalleryItem = {
   url: string | null;
 };
 
+type PublicAction = {
+  label: string;
+  url: string | null;
+  comingSoon: string | null;
+};
+
 function getProductTypeLabel(type: string) {
   const labels: Record<string, string> = {
     ANDROID_APK: "Android Application",
@@ -130,8 +136,7 @@ function getDescriptionContent(description: string) {
 
 /**
  * Admin-created product content stays isolated in a sandboxed iframe.
- * The custom HTML, CSS and JavaScript are not inserted into the
- * Dimension Nexus parent page.
+ * Custom HTML, CSS and JavaScript are not inserted into the parent page.
  */
 function createSandboxDocument(description: string) {
   const content = getDescriptionContent(description);
@@ -201,6 +206,152 @@ function getDiscountPercent(
   );
 }
 
+function getPublicAction(product: {
+  type: string;
+  websiteUrl: string | null;
+  accessUrl: string | null;
+  downloadConfig: {
+    mode: string;
+    isEnabled: boolean;
+    apkUrl: string | null;
+    playStoreUrl: string | null;
+    comingSoonMessage: string | null;
+  } | null;
+}): PublicAction | null {
+  const config = product.downloadConfig;
+
+  if (product.type === "ANDROID_APK") {
+    return {
+      label: "View APK Versions",
+      url: null,
+      comingSoon: null,
+    };
+  }
+
+  if (product.type === "PLAY_STORE_APP") {
+    if (
+      config?.isEnabled &&
+      config.mode === "PLAY_STORE"
+    ) {
+      return {
+        label: "Get on Google Play",
+        url: getSafeUrl(config.playStoreUrl),
+        comingSoon: null,
+      };
+    }
+
+    if (
+      config?.mode === "COMING_SOON" &&
+      config.isEnabled
+    ) {
+      return {
+        label: "Coming Soon",
+        url: null,
+        comingSoon:
+          config.comingSoonMessage || "This application is coming soon.",
+      };
+    }
+
+    return null;
+  }
+
+  if (product.type === "WEBSITE") {
+    return {
+      label: "Visit Website",
+      url: getSafeUrl(product.websiteUrl),
+      comingSoon: null,
+    };
+  }
+
+  if (product.type === "WEB_APP") {
+    return {
+      label: "Open App",
+      url: getSafeUrl(product.accessUrl),
+      comingSoon: null,
+    };
+  }
+
+  if (product.type === "ONLINE_TOOL") {
+    return {
+      label: "Open Tool",
+      url: getSafeUrl(product.accessUrl),
+      comingSoon: null,
+    };
+  }
+
+  if (product.type === "DIGITAL_PRODUCT") {
+    return {
+      label: "Access Product",
+      url: getSafeUrl(product.accessUrl),
+      comingSoon: null,
+    };
+  }
+
+  return null;
+}
+
+function ProductActionPanel({
+  action,
+  packageName,
+  productType,
+}: {
+  action: PublicAction | null;
+  packageName: string | null;
+  productType: string;
+}) {
+  if (!action && !packageName) return null;
+
+  return (
+    <section
+      className="public-product-action"
+      aria-label="Product access"
+    >
+      {packageName && productType === "ANDROID_APK" && (
+        <div className="public-package-info">
+          <span>PACKAGE NAME</span>
+          <code>{packageName}</code>
+        </div>
+      )}
+
+      {action?.url && (
+        <a
+          className="public-action-button"
+          href={action.url}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {action.label}
+          <span aria-hidden="true">↗</span>
+        </a>
+      )}
+
+      {action?.label === "View APK Versions" && (
+        <a
+          className="public-action-button"
+          href="#product-features"
+        >
+          {action.label}
+          <span aria-hidden="true">↓</span>
+        </a>
+      )}
+
+      {action?.comingSoon && (
+        <div className="public-coming-soon" role="status">
+          <strong>{action.label}</strong>
+          <p>{action.comingSoon}</p>
+        </div>
+      )}
+
+      {action && !action.url && !action.comingSoon &&
+        action.label !== "View APK Versions" && (
+          <p className="public-action-unavailable">
+            Product access is not available at the moment.
+          </p>
+        )}
+    </section>
+  );
+}
+
 export default async function ProductDetailsPage({
   params,
 }: {
@@ -221,10 +372,23 @@ export default async function ProductDetailsPage({
       description: true,
       shortDescription: true,
       type: true,
+      packageName: true,
       sellingPrice: true,
       originalPrice: true,
       currency: true,
       fashionAffiliateUrl: true,
+      websiteUrl: true,
+      accessUrl: true,
+
+      downloadConfig: {
+        select: {
+          mode: true,
+          isEnabled: true,
+          apkUrl: true,
+          playStoreUrl: true,
+          comingSoonMessage: true,
+        },
+      },
 
       category: {
         select: {
@@ -392,6 +556,13 @@ export default async function ProductDetailsPage({
 
   const actionUrl = getSafeUrl(product.fashionAffiliateUrl);
 
+  const publicAction = getPublicAction({
+    type: product.type,
+    websiteUrl: product.websiteUrl,
+    accessUrl: product.accessUrl,
+    downloadConfig: product.downloadConfig,
+  });
+
   return (
     <div className="product-details-page">
       <AnalyticsTracker
@@ -435,9 +606,18 @@ export default async function ProductDetailsPage({
               title={`${product.name} product page`}
               srcDoc={descriptionPreview}
             />
+
+            <ProductActionPanel
+              action={publicAction}
+              packageName={product.packageName}
+              productType={product.type}
+            />
           </main>
 
-          <section className="product-features-area">
+          <section
+            id="product-features"
+            className="product-features-area"
+          >
             <ProductDetailFeatures
               slug={product.slug}
               productName={product.name}
@@ -482,6 +662,107 @@ export default async function ProductDetailsPage({
           background: transparent;
         }
 
+        .public-product-action {
+          box-sizing: border-box;
+          width: 100%;
+          max-width: 760px;
+          margin: 0 auto;
+          padding: 22px 16px;
+          display: flex;
+          flex-direction: column;
+          align-items: stretch;
+          gap: 13px;
+        }
+
+        .public-package-info {
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          padding: 12px 14px;
+          border: 1px solid var(--line);
+          border-radius: 10px;
+          background: var(--panel);
+        }
+
+        .public-package-info span {
+          color: var(--muted);
+          font-size: 9px;
+          font-weight: 800;
+          letter-spacing: 1.5px;
+        }
+
+        .public-package-info code {
+          color: var(--text);
+          font-size: 12px;
+          overflow-wrap: anywhere;
+        }
+
+        .public-action-button {
+          box-sizing: border-box;
+          width: 100%;
+          min-height: 48px;
+          padding: 12px 18px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 10px;
+          border: 1px solid var(--cyan);
+          border-radius: 10px;
+          color: #061522;
+          background: linear-gradient(
+            110deg,
+            var(--cyan),
+            #65e6bd
+          );
+          font-size: 14px;
+          font-weight: 850;
+          text-align: center;
+          text-decoration: none;
+          transition:
+            transform 0.2s ease,
+            box-shadow 0.2s ease,
+            opacity 0.2s ease;
+        }
+
+        .public-action-button:hover {
+          transform: translateY(-2px);
+          box-shadow: 0 8px 24px rgba(40, 217, 237, 0.18);
+        }
+
+        .public-action-button:focus-visible {
+          outline: 2px solid var(--cyan);
+          outline-offset: 3px;
+        }
+
+        .public-coming-soon {
+          padding: 15px;
+          border: 1px solid var(--line);
+          border-radius: 10px;
+          color: var(--text);
+          background: var(--panel);
+          text-align: center;
+        }
+
+        .public-coming-soon strong {
+          color: var(--cyan);
+          font-size: 14px;
+        }
+
+        .public-coming-soon p {
+          margin: 6px 0 0;
+          color: var(--muted);
+          font-size: 12px;
+          line-height: 1.6;
+        }
+
+        .public-action-unavailable {
+          margin: 0;
+          padding: 12px;
+          color: var(--muted);
+          font-size: 12px;
+          text-align: center;
+        }
+
         .product-features-area {
           box-sizing: border-box;
           width: 100%;
@@ -495,6 +776,27 @@ export default async function ProductDetailsPage({
           max-width: 100%;
           margin: 0 auto;
           aspect-ratio: 1 / 1;
+        }
+
+        @media (max-width: 600px) {
+          .public-product-action {
+            padding: 16px 12px;
+          }
+
+          .public-action-button {
+            min-height: 46px;
+            font-size: 13px;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .public-action-button {
+            transition: none;
+          }
+
+          .public-action-button:hover {
+            transform: none;
+          }
         }
       `}</style>
     </div>
