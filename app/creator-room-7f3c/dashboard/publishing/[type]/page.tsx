@@ -4,6 +4,7 @@ import { getAdminSession } from "@/lib/admin-auth";
 import { AdminShell } from "../../../admin-shell";
 import PublishingForm from "./publishing-form";
 import ApkPublishingForm from "./apk-publishing-form";
+import PlayStorePublishingForm from "./play-store-publishing-form";
 
 export const dynamic = "force-dynamic";
 
@@ -70,6 +71,8 @@ export default async function PublishingPage({
     >
       {type === "apk-application" ? (
         <ApkPublishingForm />
+      ) : type === "play-store-app" ? (
+        <PlayStorePublishingForm />
       ) : (
         <PublishingForm
           title={config.title}
