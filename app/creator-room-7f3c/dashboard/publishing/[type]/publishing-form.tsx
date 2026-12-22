@@ -1,6 +1,7 @@
 
 "use client";
 
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import ProductManager from "@/app/creator-room-7f3c/product-manager";
 
@@ -26,6 +27,23 @@ type PublishingFormProps = {
   description: string;
 };
 
+type Category = {
+  id: string;
+  name: string;
+  scope?: "FASHION" | "APPLICATION_PRODUCT";
+};
+
+type UploadedMedia = {
+  id: string;
+  name: string;
+  fileName: string;
+  fileUrl: string;
+  mediaType: string;
+  mimeType: string | null;
+  altText: string | null;
+  createdAt: string;
+};
+
 const DEPARTMENT_BY_TYPE: Record<
   PublishingProductType,
   ProductManagerDepartment
@@ -38,12 +56,924 @@ const DEPARTMENT_BY_TYPE: Record<
   DIGITAL_PRODUCT: "DIGITAL_PRODUCTS",
 };
 
+const MAX_IMAGE_SIZE = 6 * 1024 * 1024;
+
+const INITIAL_FASHION_FORM = {
+  name: "",
+  slug: "",
+  categoryId: "",
+  gender: "MALE",
+  ageGroup: "ADULT",
+  sellingPrice: "",
+  originalPrice: "",
+  affiliateUrl: "",
+  shortDescription: "",
+  description: "",
+  publishStatus: "draft",
+};
+
+function makeSlug(value: string) {
+  return value
+    .trim()
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 140);
+}
+
+function validHttpUrl(value: string) {
+  try {
+    const url = new URL(value.trim());
+
+    return (
+      ["https:", "http:"].includes(url.protocol) &&
+      Boolean(url.hostname) &&
+      !url.username &&
+      !url.password
+    );
+  } catch {
+    return false;
+  }
+}
+
+function getErrorMessage(error: unknown) {
+  return error instanceof Error
+    ? error.message
+    : "একটি অপ্রত্যাশিত সমস্যা হয়েছে।";
+}
+
+function FashionPublishingForm() {
+  const [form, setForm] = useState(INITIAL_FASHION_FORM);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [image, setImage] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState("");
+  const [uploadedMediaId, setUploadedMediaId] = useState("");
+  const [loadingCategories, setLoadingCategories] = useState(true);
+  const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadCategories() {
+      try {
+        const response = await fetch("/api/admin/products", {
+          credentials: "same-origin",
+          cache: "no-store",
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          throw new Error(
+            data.message || "Category লোড করা যায়নি।"
+          );
+        }
+
+        if (active) {
+          const fashionCategories = (
+            Array.isArray(data.categories) ? data.categories : []
+          ).filter(
+            (category: Category) =>
+              !category.scope || category.scope === "FASHION"
+          );
+
+          setCategories(fashionCategories);
+        }
+      } catch (err) {
+        if (active) setError(getErrorMessage(err));
+      } finally {
+        if (active) setLoadingCategories(false);
+      }
+    }
+
+    void loadCategories();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!image) {
+      setImagePreview("");
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(image);
+    setImagePreview(objectUrl);
+
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [image]);
+
+  useEffect(() => {
+    if (!success) return;
+
+    const timeout = window.setTimeout(() => {
+      setSuccess(false);
+    }, 1000);
+
+    return () => window.clearTimeout(timeout);
+  }, [success]);
+
+  function updateField(
+    field: keyof typeof INITIAL_FASHION_FORM,
+    value: string
+  ) {
+    setForm((current) => ({
+      ...current,
+      [field]: value,
+    }));
+  }
+
+  function handleNameChange(value: string) {
+    setForm((current) => ({
+      ...current,
+      name: value,
+      slug: makeSlug(value),
+    }));
+  }
+
+  function handleImageChange(file: File | null) {
+    setError("");
+    setUploadedMediaId("");
+
+    if (!file) {
+      setImage(null);
+      return;
+    }
+
+    if (!file.type.toLowerCase().startsWith("image/")) {
+      setError("শুধু Image ফাইল Upload করা যাবে।");
+      return;
+    }
+
+    if (file.size <= 0 || file.size > MAX_IMAGE_SIZE) {
+      setError("Image-এর সর্বোচ্চ Size 6 MB হতে পারবে।");
+      return;
+    }
+
+    setImage(file);
+  }
+
+  async function uploadImage(): Promise<string> {
+    if (!image) {
+      throw new Error("একটি Product Image Upload করুন।");
+    }
+
+    if (uploadedMediaId) return uploadedMediaId;
+
+    setUploading(true);
+
+    try {
+      const signResponse = await fetch("/api/admin/media", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          action: "sign",
+          fileName: image.name,
+          mimeType: image.type,
+          fileSize: image.size,
+        }),
+      });
+
+      const signData = await signResponse.json();
+
+      if (!signResponse.ok || !signData.success) {
+        throw new Error(
+          signData.message || "Image Upload URL তৈরি করা যায়নি।"
+        );
+      }
+
+      const uploadUrl = new URL(signData.signedUrl);
+
+      if (signData.storageProvider !== "r2" && signData.token) {
+        uploadUrl.searchParams.set("token", signData.token);
+      }
+
+      const uploadHeaders =
+        signData.uploadHeaders &&
+        typeof signData.uploadHeaders === "object"
+          ? signData.uploadHeaders
+          : { "Content-Type": image.type };
+
+      const uploadResponse = await fetch(uploadUrl.toString(), {
+        method: "PUT",
+        headers: uploadHeaders,
+        body: image,
+      });
+
+      if (!uploadResponse.ok) {
+        throw new Error("Storage-এ Image Upload ব্যর্থ হয়েছে।");
+      }
+
+      const completeResponse = await fetch("/api/admin/media", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          action: "complete",
+          storageKey: signData.storageKey,
+          fileName: image.name,
+          mimeType: image.type,
+          fileSize: image.size,
+          altText: form.name.trim(),
+        }),
+      });
+
+      const completeData = await completeResponse.json();
+
+      if (
+        !completeResponse.ok ||
+        !completeData.success ||
+        !completeData.media?.id
+      ) {
+        throw new Error(
+          completeData.message ||
+            "Image Media Library-তে সংরক্ষণ করা যায়নি।"
+        );
+      }
+
+      const media = completeData.media as UploadedMedia;
+
+      if (
+        media.mediaType !== "IMAGE" &&
+        !media.mimeType?.toLowerCase().startsWith("image/")
+      ) {
+        throw new Error("Uploaded ফাইলটি Image হিসেবে নিশ্চিত হয়নি।");
+      }
+
+      setUploadedMediaId(media.id);
+      return media.id;
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (saving || uploading) return;
+
+    setError("");
+
+    if (!form.name.trim()) {
+      setError("Product Name লিখুন।");
+      return;
+    }
+
+    if (!form.slug.trim()) {
+      setError("একটি সঠিক Slug লিখুন।");
+      return;
+    }
+
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(form.slug.trim())) {
+      setError(
+        "Slug-এ ছোট হাতের ইংরেজি অক্ষর, সংখ্যা এবং hyphen ব্যবহার করুন।"
+      );
+      return;
+    }
+
+    if (!form.categoryId) {
+      setError("একটি Category নির্বাচন করুন।");
+      return;
+    }
+
+    if (!form.gender) {
+      setError("Gender নির্বাচন করুন।");
+      return;
+    }
+
+    if (!form.ageGroup) {
+      setError("Audience Age Group নির্বাচন করুন।");
+      return;
+    }
+
+    if (
+      !form.affiliateUrl.trim() ||
+      !validHttpUrl(form.affiliateUrl)
+    ) {
+      setError("সঠিক HTTP অথবা HTTPS Affiliate URL দিন।");
+      return;
+    }
+
+    if (
+      form.sellingPrice.trim() &&
+      (!/^\d{1,10}(?:\.\d{1,2})?$/.test(form.sellingPrice) ||
+        Number(form.sellingPrice) < 0)
+    ) {
+      setError("সঠিক Price লিখুন।");
+      return;
+    }
+
+    if (
+      form.originalPrice.trim() &&
+      (!/^\d{1,10}(?:\.\d{1,2})?$/.test(form.originalPrice) ||
+        Number(form.originalPrice) < 0)
+    ) {
+      setError("সঠিক Old Price লিখুন।");
+      return;
+    }
+
+    if (
+      form.sellingPrice.trim() &&
+      form.originalPrice.trim() &&
+      Number(form.originalPrice) < Number(form.sellingPrice)
+    ) {
+      setError("Old Price, Price-এর চেয়ে কম হতে পারবে না।");
+      return;
+    }
+
+    if (!form.shortDescription.trim()) {
+      setError("Short Description লিখুন।");
+      return;
+    }
+
+    if (!form.description.trim()) {
+      setError("Long Description লিখুন।");
+      return;
+    }
+
+    if (!image && !uploadedMediaId) {
+      setError("একটি Product Image Upload করুন।");
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      const mediaId = await uploadImage();
+
+      const payload = {
+        name: form.name.trim(),
+        slug: form.slug.trim(),
+        type: "FASHION",
+        customType: null,
+        packageName: null,
+        websiteUrl: null,
+        accessUrl: null,
+        fashionGender: form.gender,
+        fashionAgeGroup: form.ageGroup,
+        fashionAffiliateUrl: form.affiliateUrl.trim(),
+        fashionAvailability: null,
+        fashionSeason: null,
+        description: form.description.trim(),
+        shortDescription: form.shortDescription.trim(),
+        categoryId: form.categoryId,
+        subcategoryId: null,
+        publishStatus: form.publishStatus,
+        status: form.publishStatus,
+        displayOrder: 0,
+        priority: 0,
+        isFeatured: false,
+        isVisible: true,
+        sellingPrice: form.sellingPrice.trim()
+          ? Number(form.sellingPrice)
+          : null,
+        originalPrice: form.originalPrice.trim()
+          ? Number(form.originalPrice)
+          : null,
+        currency: "INR",
+        logoMediaId: mediaId,
+        mediaIds: [],
+        downloadMode: null,
+        apkUrl: null,
+        playStoreUrl: null,
+        comingSoonMessage: null,
+      };
+
+      const response = await fetch("/api/admin/products", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(
+          data.message || "Fashion Product Create করা যায়নি।"
+        );
+      }
+
+      setForm(INITIAL_FASHION_FORM);
+      setImage(null);
+      setUploadedMediaId("");
+      setError("");
+      setSuccess(true);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <main className="fashion-publishing">
+      <section className="fashion-hero">
+        <span>DIMENSION NEXUS / FASHION</span>
+        <h1>Fashion Publishing</h1>
+        <p>নতুন Fashion Product তৈরি করুন এবং Publish করুন।</p>
+      </section>
+
+      <form className="fashion-form" onSubmit={handleCreate}>
+        <div className="field">
+          <label htmlFor="fashion-name">Product Name</label>
+          <input
+            id="fashion-name"
+            value={form.name}
+            onChange={(event) => handleNameChange(event.target.value)}
+            maxLength={120}
+            placeholder="Enter product name"
+            required
+          />
+        </div>
+
+        <div className="field">
+          <label htmlFor="fashion-slug">Slug</label>
+          <input
+            id="fashion-slug"
+            value={form.slug}
+            onChange={(event) => updateField("slug", event.target.value)}
+            maxLength={140}
+            placeholder="product-name"
+            required
+          />
+        </div>
+
+        <div className="field">
+          <label htmlFor="fashion-category">Category</label>
+          <select
+            id="fashion-category"
+            value={form.categoryId}
+            onChange={(event) =>
+              updateField("categoryId", event.target.value)
+            }
+            required
+            disabled={loadingCategories}
+          >
+            <option value="">
+              {loadingCategories
+                ? "Loading categories..."
+                : "Select Category"}
+            </option>
+            {categories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="field">
+          <label>Gender</label>
+          <div className="choice-row">
+            {[
+              ["MALE", "Male"],
+              ["FEMALE", "Female"],
+            ].map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                className={form.gender === value ? "choice active" : "choice"}
+                aria-pressed={form.gender === value}
+                onClick={() => updateField("gender", value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="field">
+          <label htmlFor="fashion-age">Audience Age Group</label>
+          <select
+            id="fashion-age"
+            value={form.ageGroup}
+            onChange={(event) =>
+              updateField("ageGroup", event.target.value)
+            }
+            required
+          >
+            <option value="CHILD">Child</option>
+            <option value="TEENAGER">Teen</option>
+            <option value="ADULT">Adult</option>
+            <option value="ELDERLY">Senior</option>
+          </select>
+        </div>
+
+        <div className="price-row">
+          <div className="field">
+            <label htmlFor="fashion-price">Price</label>
+            <input
+              id="fashion-price"
+              type="number"
+              min="0"
+              step="0.01"
+              inputMode="decimal"
+              value={form.sellingPrice}
+              onChange={(event) =>
+                updateField("sellingPrice", event.target.value)
+              }
+              placeholder="0.00"
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="fashion-old-price">Old Price</label>
+            <input
+              id="fashion-old-price"
+              type="number"
+              min="0"
+              step="0.01"
+              inputMode="decimal"
+              value={form.originalPrice}
+              onChange={(event) =>
+                updateField("originalPrice", event.target.value)
+              }
+              placeholder="0.00"
+            />
+          </div>
+        </div>
+
+        <div className="field">
+          <label htmlFor="fashion-affiliate">Affiliate URL</label>
+          <input
+            id="fashion-affiliate"
+            type="url"
+            inputMode="url"
+            value={form.affiliateUrl}
+            onChange={(event) =>
+              updateField("affiliateUrl", event.target.value)
+            }
+            placeholder="https://example.com/product"
+            maxLength={2000}
+            required
+          />
+        </div>
+
+        <div className="field">
+          <label htmlFor="fashion-image">Image Upload</label>
+          <input
+            id="fashion-image"
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+            onChange={(event) =>
+              handleImageChange(event.target.files?.[0] || null)
+            }
+            disabled={saving || uploading}
+          />
+          {imagePreview && (
+            <div className="image-preview">
+              <img src={imagePreview} alt="Fashion product preview" />
+            </div>
+          )}
+        </div>
+
+        <div className="field">
+          <label htmlFor="fashion-short-description">
+            Short Description
+          </label>
+          <textarea
+            id="fashion-short-description"
+            rows={2}
+            maxLength={2000}
+            value={form.shortDescription}
+            onChange={(event) =>
+              updateField("shortDescription", event.target.value)
+            }
+            placeholder="Write a short 2–3 line description"
+            required
+          />
+        </div>
+
+        <div className="field">
+          <label htmlFor="fashion-long-description">
+            Long Description
+          </label>
+          <textarea
+            id="fashion-long-description"
+            rows={6}
+            value={form.description}
+            onChange={(event) =>
+              updateField("description", event.target.value)
+            }
+            placeholder="Write the full product description"
+            required
+          />
+        </div>
+
+        <div className="field">
+          <label>Publish / Draft</label>
+          <div className="choice-row">
+            {[
+              ["published", "Publish"],
+              ["draft", "Draft"],
+            ].map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                className={
+                  form.publishStatus === value
+                    ? "choice active"
+                    : "choice"
+                }
+                aria-pressed={form.publishStatus === value}
+                onClick={() => updateField("publishStatus", value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+
+        <button
+          className="create-button"
+          type="submit"
+          disabled={saving || uploading || loadingCategories}
+        >
+          {uploading
+            ? "Uploading Image..."
+            : saving
+              ? "Creating..."
+              : "Create"}
+        </button>
+      </form>
+
+      {success && (
+        <div className="success-popup" role="status">
+          Product Created Successfully
+        </div>
+      )}
+
+      <style jsx>{`
+        .fashion-publishing {
+          width: 100%;
+          min-width: 0;
+          display: grid;
+          gap: 18px;
+          color: #eaf4ff;
+        }
+
+        .fashion-hero {
+          padding: 23px 20px;
+          border: 1px solid rgba(63, 190, 224, 0.25);
+          border-radius: 15px;
+          background:
+            radial-gradient(
+              ellipse at top right,
+              rgba(24, 173, 201, 0.18),
+              transparent 58%
+            ),
+            linear-gradient(135deg, #102d45, #091a2d);
+        }
+
+        .fashion-hero span {
+          color: #55dce9;
+          font-size: 9px;
+          font-weight: 850;
+          letter-spacing: 1.5px;
+        }
+
+        .fashion-hero h1 {
+          margin: 9px 0 6px;
+          color: #f2f8ff;
+          font-size: clamp(24px, 5vw, 34px);
+          line-height: 1.2;
+          font-weight: 850;
+        }
+
+        .fashion-hero p {
+          margin: 0;
+          color: #a3bad0;
+          font-size: 12px;
+          line-height: 1.7;
+        }
+
+        .fashion-form {
+          display: grid;
+          gap: 16px;
+          width: 100%;
+          padding: 18px;
+          border: 1px solid rgba(87, 176, 220, 0.2);
+          border-radius: 15px;
+          background: rgba(8, 25, 42, 0.86);
+        }
+
+        .field {
+          display: grid;
+          gap: 7px;
+          min-width: 0;
+        }
+
+        .field label {
+          color: #dceeff;
+          font-size: 12px;
+          font-weight: 750;
+        }
+
+        .field input,
+        .field select,
+        .field textarea {
+          box-sizing: border-box;
+          width: 100%;
+          min-width: 0;
+          min-height: 43px;
+          padding: 11px 12px;
+          border: 1px solid #31516b;
+          border-radius: 9px;
+          outline: none;
+          background: #07182a;
+          color: #edf7ff;
+          font: inherit;
+          font-size: 12px;
+        }
+
+        .field textarea {
+          min-height: 76px;
+          resize: vertical;
+          line-height: 1.65;
+        }
+
+        .field input:focus,
+        .field select:focus,
+        .field textarea:focus {
+          border-color: #38d8e8;
+          box-shadow: 0 0 0 2px rgba(56, 216, 232, 0.12);
+        }
+
+        .field input[type="file"] {
+          padding: 9px;
+          color: #a9c0d5;
+        }
+
+        .choice-row {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 9px;
+        }
+
+        .choice {
+          min-width: 105px;
+          min-height: 40px;
+          padding: 9px 15px;
+          border: 1px solid #31516b;
+          border-radius: 9px;
+          background: #0a2035;
+          color: #b5c9dc;
+          font-size: 12px;
+          font-weight: 750;
+          cursor: pointer;
+        }
+
+        .choice.active {
+          border-color: #36cfe1;
+          background: rgba(22, 119, 145, 0.28);
+          color: #8cecff;
+        }
+
+        .price-row {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 12px;
+        }
+
+        .image-preview {
+          width: 100%;
+          max-width: 180px;
+          overflow: hidden;
+          border: 1px solid #31516b;
+          border-radius: 10px;
+          background: #07182a;
+        }
+
+        .image-preview img {
+          display: block;
+          width: 100%;
+          aspect-ratio: 1 / 1;
+          object-fit: cover;
+        }
+
+        .form-error {
+          margin: 0;
+          padding: 10px 12px;
+          border: 1px solid rgba(255, 111, 132, 0.4);
+          border-radius: 8px;
+          background: rgba(112, 35, 52, 0.2);
+          color: #ffb4c0;
+          font-size: 11px;
+          line-height: 1.6;
+        }
+
+        .create-button {
+          min-height: 46px;
+          border: 1px solid #39d2df;
+          border-radius: 10px;
+          background: linear-gradient(100deg, #087e9c, #087c72);
+          color: #ffffff;
+          font-size: 13px;
+          font-weight: 850;
+          cursor: pointer;
+        }
+
+        .create-button:disabled {
+          opacity: 0.55;
+          cursor: not-allowed;
+        }
+
+        .success-popup {
+          position: fixed;
+          z-index: 1000;
+          top: 22px;
+          left: 50%;
+          transform: translateX(-50%);
+          padding: 12px 19px;
+          border: 1px solid rgba(87, 231, 184, 0.55);
+          border-radius: 10px;
+          background: #103b35;
+          color: #a6ffdc;
+          box-shadow: 0 12px 35px rgba(0, 0, 0, 0.35);
+          font-size: 12px;
+          font-weight: 800;
+          white-space: nowrap;
+          animation: popup-in 180ms ease-out, popup-out 250ms ease-in 750ms forwards;
+        }
+
+        @keyframes popup-in {
+          from {
+            opacity: 0;
+            transform: translate(-50%, -8px);
+          }
+          to {
+            opacity: 1;
+            transform: translate(-50%, 0);
+          }
+        }
+
+        @keyframes popup-out {
+          to {
+            opacity: 0;
+            transform: translate(-50%, -8px);
+          }
+        }
+
+        @media (max-width: 480px) {
+          .fashion-form {
+            padding: 14px;
+          }
+
+          .fashion-hero {
+            padding: 19px 15px;
+          }
+
+          .price-row {
+            gap: 9px;
+          }
+
+          .choice {
+            flex: 1 1 0;
+            min-width: 0;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .success-popup {
+            animation: none;
+          }
+        }
+      `}</style>
+    </main>
+  );
+}
+
 export default function PublishingForm({
   title,
   productType,
   description,
 }: PublishingFormProps) {
   const department = DEPARTMENT_BY_TYPE[productType];
+
+  if (productType === "FASHION") {
+    return <FashionPublishingForm />;
+  }
 
   return (
     <main className="publishing-page">
