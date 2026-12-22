@@ -1,6 +1,7 @@
+
 BEGIN;
 
--- 1. Create the new enums.
+-- 1. Create new enums.
 CREATE TYPE "FashionGender" AS ENUM (
   'MALE',
   'FEMALE'
@@ -18,19 +19,16 @@ CREATE TYPE "CategoryScope" AS ENUM (
   'APPLICATION_PRODUCT'
 );
 
--- 2. Add Fashion-specific fields to Product.
+-- 2. Add Fashion-specific product fields.
 ALTER TABLE "Product"
 ADD COLUMN "fashionGender" "FashionGender",
 ADD COLUMN "fashionAgeGroup" "FashionAgeGroup";
 
--- 3. Add Category scope.
--- Existing categories initially remain in Fashion.
+-- 3. Add category scope.
 ALTER TABLE "Category"
 ADD COLUMN "scope" "CategoryScope" NOT NULL DEFAULT 'FASHION';
 
--- 4. Classify categories that are already linked to products.
--- Categories containing Fashion products remain Fashion.
--- Categories containing only non-Fashion products become Application Product.
+-- 4. Classify existing categories.
 UPDATE "Category" AS c
 SET "scope" = CASE
   WHEN EXISTS (
@@ -52,8 +50,7 @@ SET "scope" = CASE
   ELSE 'FASHION'::"CategoryScope"
 END;
 
--- 5. Keep a mapping for categories that contain both
--- Fashion and Application Products.
+-- 5. Prepare mixed-category mapping.
 CREATE TEMP TABLE "_MixedCategoryMap" (
   "oldCategoryId" TEXT PRIMARY KEY,
   "newCategoryId" TEXT NOT NULL
@@ -80,8 +77,13 @@ AND EXISTS (
     AND p."type" <> 'FASHION'
 );
 
--- 6. Duplicate mixed categories for Application Products.
--- The original category remains assigned to Fashion.
+-- 6. Remove old global uniqueness BEFORE inserting duplicates.
+ALTER TABLE "Category"
+DROP CONSTRAINT IF EXISTS "Category_slug_key";
+
+DROP INDEX IF EXISTS "Category_slug_key";
+
+-- 7. Duplicate mixed categories for applications.
 INSERT INTO "Category" (
   "id",
   "name",
@@ -107,7 +109,7 @@ FROM "Category" AS c
 INNER JOIN "_MixedCategoryMap" AS m
   ON m."oldCategoryId" = c."id";
 
--- 7. Keep a mapping for duplicated subcategories.
+-- 8. Prepare subcategory mapping.
 CREATE TEMP TABLE "_MixedSubcategoryMap" (
   "oldSubcategoryId" TEXT PRIMARY KEY,
   "newSubcategoryId" TEXT NOT NULL
@@ -124,7 +126,7 @@ FROM "Subcategory" AS s
 INNER JOIN "_MixedCategoryMap" AS m
   ON m."oldCategoryId" = s."categoryId";
 
--- 8. Duplicate subcategories under the new Application categories.
+-- 9. Duplicate subcategories.
 INSERT INTO "Subcategory" (
   "id",
   "name",
@@ -152,34 +154,30 @@ INNER JOIN "_MixedSubcategoryMap" AS sm
 INNER JOIN "_MixedCategoryMap" AS cm
   ON cm."oldCategoryId" = s."categoryId";
 
--- 9. Move only non-Fashion products to the duplicated categories.
--- Their original Fashion category and subcategory remain intact.
+-- 10. Move only non-Fashion products.
 UPDATE "Product" AS p
 SET
   "categoryId" = cm."newCategoryId",
   "subcategoryId" = COALESCE(
-    sm."newSubcategoryId",
+    (
+      SELECT sm."newSubcategoryId"
+      FROM "_MixedSubcategoryMap" AS sm
+      WHERE sm."oldSubcategoryId" = p."subcategoryId"
+    ),
     p."subcategoryId"
   )
 FROM "_MixedCategoryMap" AS cm
-LEFT JOIN "_MixedSubcategoryMap" AS sm
-  ON sm."oldSubcategoryId" = p."subcategoryId"
 WHERE p."categoryId" = cm."oldCategoryId"
   AND p."type" <> 'FASHION';
 
--- 10. Replace the old globally unique slug constraint
--- with uniqueness within each category scope.
-DROP INDEX IF EXISTS "Category_slug_key";
-
+-- 11. Create scoped category uniqueness.
 CREATE UNIQUE INDEX "Category_scope_slug_key"
 ON "Category" ("scope", "slug");
 
--- 11. Add an index for scope-based category ordering.
 CREATE INDEX "Category_scope_displayOrder_idx"
 ON "Category" ("scope", "displayOrder");
 
--- 12. Remove the temporary default.
--- New categories must explicitly specify their scope.
+-- 12. Remove temporary default.
 ALTER TABLE "Category"
 ALTER COLUMN "scope" DROP DEFAULT;
 
