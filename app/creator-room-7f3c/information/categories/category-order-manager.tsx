@@ -1,6 +1,7 @@
+
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export type CategoryOrderItem = {
   id: string;
@@ -32,16 +33,25 @@ export default function CategoryOrderManager({
   } | null>(null);
   const [changed, setChanged] = useState(false);
 
+  useEffect(() => {
+    setCategories(initialCategories);
+    setChanged(false);
+    setDraggedCategory(null);
+    setDraggedSubcategory(null);
+  }, [initialCategories, scope]);
+
   function moveCategory(targetId: string) {
     if (!draggedCategory || draggedCategory === targetId) return;
 
+    const from = categories.findIndex(
+      (item) => item.id === draggedCategory
+    );
+    const to = categories.findIndex((item) => item.id === targetId);
+
+    if (from < 0 || to < 0) return;
+
     setCategories((current) => {
       const next = [...current];
-      const from = next.findIndex((item) => item.id === draggedCategory);
-      const to = next.findIndex((item) => item.id === targetId);
-
-      if (from < 0 || to < 0) return current;
-
       const [item] = next.splice(from, 1);
       next.splice(to, 0, item);
       return next;
@@ -51,10 +61,7 @@ export default function CategoryOrderManager({
     setChanged(true);
   }
 
-  function moveSubcategory(
-    categoryId: string,
-    targetId: string
-  ) {
+  function moveSubcategory(categoryId: string, targetId: string) {
     if (
       !draggedSubcategory ||
       draggedSubcategory.categoryId !== categoryId ||
@@ -63,22 +70,30 @@ export default function CategoryOrderManager({
       return;
     }
 
+    const category = categories.find(
+      (item) => item.id === categoryId
+    );
+
+    if (!category) return;
+
+    const from = category.subcategories.findIndex(
+      (item) => item.id === draggedSubcategory.subcategoryId
+    );
+    const to = category.subcategories.findIndex(
+      (item) => item.id === targetId
+    );
+
+    if (from < 0 || to < 0) return;
+
     setCategories((current) =>
-      current.map((category) => {
-        if (category.id !== categoryId) return category;
+      current.map((item) => {
+        if (item.id !== categoryId) return item;
 
-        const next = [...category.subcategories];
-        const from = next.findIndex(
-          (item) => item.id === draggedSubcategory.subcategoryId
-        );
-        const to = next.findIndex((item) => item.id === targetId);
+        const next = [...item.subcategories];
+        const [subcategory] = next.splice(from, 1);
+        next.splice(to, 0, subcategory);
 
-        if (from < 0 || to < 0) return category;
-
-        const [item] = next.splice(from, 1);
-        next.splice(to, 0, item);
-
-        return { ...category, subcategories: next };
+        return { ...item, subcategories: next };
       })
     );
 
@@ -88,9 +103,12 @@ export default function CategoryOrderManager({
 
   function moveCategoryByButton(index: number, direction: -1 | 1) {
     const target = index + direction;
+
     if (target < 0 || target >= categories.length) return;
 
     setCategories((current) => {
+      if (!current[index] || !current[target]) return current;
+
       const next = [...current];
       [next[index], next[target]] = [next[target], next[index]];
       return next;
@@ -104,19 +122,33 @@ export default function CategoryOrderManager({
     index: number,
     direction: -1 | 1
   ) {
+    const category = categories.find(
+      (item) => item.id === categoryId
+    );
+
+    if (!category) return;
+
+    const target = index + direction;
+
+    if (
+      index < 0 ||
+      target < 0 ||
+      target >= category.subcategories.length
+    ) {
+      return;
+    }
+
     setCategories((current) =>
-      current.map((category) => {
-        if (category.id !== categoryId) return category;
+      current.map((item) => {
+        if (item.id !== categoryId) return item;
 
-        const target = index + direction;
-        if (target < 0 || target >= category.subcategories.length) {
-          return category;
-        }
+        const next = [...item.subcategories];
 
-        const next = [...category.subcategories];
+        if (!next[index] || !next[target]) return item;
+
         [next[index], next[target]] = [next[target], next[index]];
 
-        return { ...category, subcategories: next };
+        return { ...item, subcategories: next };
       })
     );
 
@@ -142,7 +174,10 @@ export default function CategoryOrderManager({
             মোবাইলে উপরে-নিচের বোতামও ব্যবহার করতে পারবেন।
           </p>
         </div>
-        <span className="order-count">{categories.length} Categories</span>
+
+        <span className="order-count">
+          {categories.length} Categories
+        </span>
       </div>
 
       {categories.length === 0 ? (
@@ -182,6 +217,7 @@ export default function CategoryOrderManager({
                   >
                     ↑
                   </button>
+
                   <button
                     type="button"
                     disabled={index === categories.length - 1}
@@ -222,7 +258,10 @@ export default function CategoryOrderManager({
                       onDragEnd={() => setDraggedSubcategory(null)}
                     >
                       <span className="sub-drag-handle">⠿</span>
-                      <span className="sub-name">{subcategory.name}</span>
+
+                      <span className="sub-name">
+                        {subcategory.name}
+                      </span>
 
                       <div className="order-buttons">
                         <button
@@ -239,6 +278,7 @@ export default function CategoryOrderManager({
                         >
                           ↑
                         </button>
+
                         <button
                           type="button"
                           disabled={
@@ -292,6 +332,7 @@ export default function CategoryOrderManager({
           background: var(--surface-card);
           color: var(--text);
         }
+
         .order-heading {
           display: flex;
           justify-content: space-between;
@@ -299,22 +340,26 @@ export default function CategoryOrderManager({
           gap: 12px;
           margin-bottom: 16px;
         }
+
         .order-eyebrow {
           color: var(--cyan);
           font-size: 9px;
           font-weight: 850;
           letter-spacing: 1.2px;
         }
+
         .order-heading h3 {
           margin: 7px 0;
           font-size: 17px;
         }
+
         .order-heading p {
           margin: 0;
           color: var(--muted);
           font-size: 11px;
           line-height: 1.7;
         }
+
         .order-count {
           flex-shrink: 0;
           padding: 7px 9px;
@@ -323,10 +368,12 @@ export default function CategoryOrderManager({
           color: var(--cyan);
           font-size: 9px;
         }
+
         .order-list {
           display: grid;
           gap: 10px;
         }
+
         .order-category {
           min-width: 0;
           padding: 12px;
@@ -335,11 +382,13 @@ export default function CategoryOrderManager({
           background: var(--surface-strong);
           cursor: grab;
         }
+
         .order-category.is-dragging,
         .order-subcategory.is-dragging {
           opacity: .45;
           border-color: var(--cyan);
         }
+
         .order-category-row,
         .order-subcategory {
           display: flex;
@@ -347,6 +396,7 @@ export default function CategoryOrderManager({
           gap: 10px;
           min-width: 0;
         }
+
         .drag-handle,
         .sub-drag-handle {
           color: var(--cyan);
@@ -355,25 +405,30 @@ export default function CategoryOrderManager({
           cursor: grab;
           user-select: none;
         }
+
         .order-name {
           flex: 1;
           min-width: 0;
           display: grid;
           gap: 4px;
         }
+
         .order-name strong {
           font-size: 12px;
           overflow-wrap: anywhere;
         }
+
         .order-name small {
           color: var(--muted);
           font-size: 9px;
         }
+
         .order-buttons {
           display: flex;
           gap: 5px;
           flex-shrink: 0;
         }
+
         .order-buttons button {
           width: 32px;
           height: 32px;
@@ -384,10 +439,12 @@ export default function CategoryOrderManager({
           font-size: 16px;
           cursor: pointer;
         }
+
         .order-buttons button:disabled {
           opacity: .3;
           cursor: not-allowed;
         }
+
         .order-subcategories {
           display: grid;
           gap: 7px;
@@ -397,6 +454,7 @@ export default function CategoryOrderManager({
           border-radius: 0 9px 9px 0;
           background: var(--surface);
         }
+
         .sub-heading {
           display: flex;
           justify-content: space-between;
@@ -405,9 +463,11 @@ export default function CategoryOrderManager({
           font-weight: 800;
           margin-bottom: 3px;
         }
+
         .sub-heading span {
           color: var(--cyan);
         }
+
         .order-subcategory {
           padding: 7px 8px;
           border: 1px solid var(--border, rgba(128,160,180,.2));
@@ -415,15 +475,18 @@ export default function CategoryOrderManager({
           background: var(--surface-strong);
           cursor: grab;
         }
+
         .sub-drag-handle {
           font-size: 18px;
         }
+
         .sub-name {
           flex: 1;
           min-width: 0;
           font-size: 10px;
           overflow-wrap: anywhere;
         }
+
         .order-save-form {
           display: flex;
           align-items: center;
@@ -431,6 +494,7 @@ export default function CategoryOrderManager({
           gap: 12px;
           margin-top: 17px;
         }
+
         .save-order-button {
           min-height: 42px;
           padding: 10px 15px;
@@ -442,15 +506,18 @@ export default function CategoryOrderManager({
           font-weight: 850;
           cursor: pointer;
         }
+
         .save-order-button:disabled {
           opacity: .55;
           cursor: not-allowed;
         }
+
         .order-hint {
           color: var(--muted);
           font-size: 10px;
           line-height: 1.6;
         }
+
         .order-empty {
           padding: 17px;
           border: 1px dashed var(--border);
@@ -459,10 +526,19 @@ export default function CategoryOrderManager({
           font-size: 11px;
           text-align: center;
         }
+
         @media(max-width:480px) {
-          .order-manager { padding: 13px; }
-          .order-heading { flex-direction: column; }
-          .order-subcategories { margin-left: 12px; }
+          .order-manager {
+            padding: 13px;
+          }
+
+          .order-heading {
+            flex-direction: column;
+          }
+
+          .order-subcategories {
+            margin-left: 12px;
+          }
         }
       `}</style>
     </section>
