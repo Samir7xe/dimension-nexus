@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
@@ -799,6 +800,173 @@ export default function PlayStorePublishingForm() {
           font-size: 12px;
           font-weight: 750;
           cursor: pointer;
+          transition:
+            border-color 0.2s ease,
+            background 0.2s ease,
+            color 0.2s ease;
         }
 
-        
+        .status-option.active {
+          border-color: #36cbdc;
+          color: #e7fbff;
+          background: rgba(27, 151, 173, 0.16);
+        }
+
+        .status-radio {
+          width: 11px;
+          height: 11px;
+          border: 1px solid #63849c;
+          border-radius: 50%;
+          background: transparent;
+        }
+
+        .status-option.active .status-radio {
+          border: 3px solid #07182a;
+          background: #4ce0e8;
+          box-shadow: 0 0 0 1px #4ce0e8;
+        }
+
+        .form-error {
+          margin: 0;
+          padding: 11px 13px;
+          border: 1px solid rgba(255, 104, 104, 0.3);
+          border-radius: 9px;
+          color: #ffaaaa;
+          background: rgba(145, 35, 35, 0.13);
+          font-size: 12px;
+          line-height: 1.6;
+        }
+
+        .create-button {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 100%;
+          min-height: 49px;
+          padding: 12px 18px;
+          border: 1px solid rgba(91, 239, 237, 0.35);
+          border-radius: 11px;
+          color: #041c2b;
+          background: linear-gradient(105deg, #48dce5, #42b9e9);
+          box-shadow: 0 8px 24px rgba(38, 184, 218, 0.14);
+          font-size: 13px;
+          font-weight: 900;
+          cursor: pointer;
+          transition:
+            transform 0.2s ease,
+            filter 0.2s ease,
+            opacity 0.2s ease;
+        }
+
+        .create-button:hover:not(:disabled) {
+          transform: translateY(-1px);
+          filter: brightness(1.08);
+        }
+
+        .create-button:disabled {
+          opacity: 0.58;
+          cursor: not-allowed;
+        }
+
+        .created-notice {
+          display: flex;
+          align-items: center;
+          gap: 14px;
+          padding: 20px;
+          border: 1px solid rgba(70, 221, 164, 0.3);
+          border-radius: 14px;
+          background: rgba(20, 112, 85, 0.12);
+          animation: notice-in 0.25s ease both;
+        }
+
+        .success-mark {
+          display: grid;
+          place-items: center;
+          width: 38px;
+          height: 38px;
+          flex: 0 0 38px;
+          border-radius: 50%;
+          color: #062a20;
+          background: #61e5b2;
+          font-size: 21px;
+          font-weight: 900;
+        }
+
+        .created-notice strong {
+          display: block;
+          color: #b8ffe0;
+          font-size: 13px;
+        }
+
+        .created-notice p {
+          margin: 5px 0 0;
+          color: #9fcbb9;
+          font-size: 11px;
+          line-height: 1.6;
+        }
+
+        @keyframes notice-in {
+          from {
+            opacity: 0;
+            transform: translateY(6px);
+          }
+
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+
+        @media (max-width: 560px) {
+          .play-store-publishing {
+            gap: 13px;
+          }
+
+          .play-hero {
+            padding: 21px 16px;
+          }
+
+          .play-section {
+            padding: 15px;
+          }
+
+          .section-heading h2 {
+            font-size: 15px;
+          }
+
+          .icon-upload-layout {
+            align-items: flex-start;
+            gap: 12px;
+          }
+
+          .icon-picker {
+            width: 92px;
+            height: 92px;
+            flex-basis: 92px;
+            border-radius: 17px;
+          }
+
+          .icon-help strong {
+            font-size: 12px;
+          }
+
+          .status-option {
+            flex: 1;
+            justify-content: center;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .created-notice {
+            animation: none;
+          }
+
+          .status-option,
+          .create-button {
+            transition: none;
+          }
+        }
+      `}</style>
+    </main>
+  );
+}
