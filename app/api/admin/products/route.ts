@@ -987,17 +987,18 @@ export async function GET() {
           { priority: "desc" },
           { createdAt: "desc" },
         ],
-        take: 200,
       }),
       prisma.category.findMany({
-        where: { isVisible: true },
         include: {
           subcategories: {
-            where: { isVisible: true },
             orderBy: { displayOrder: "asc" },
           },
         },
-        orderBy: { displayOrder: "asc" },
+        orderBy: [
+          { scope: "asc" },
+          { displayOrder: "asc" },
+          { name: "asc" },
+        ],
       }),
       prisma.mediaAsset.findMany({
         where: { mediaType: "IMAGE" },
