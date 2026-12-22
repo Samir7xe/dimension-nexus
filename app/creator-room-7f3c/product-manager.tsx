@@ -162,10 +162,17 @@ const PRODUCT_TYPES = [
   ["DIGITAL_PRODUCT", "Digital Product"],
 ] as const;
 
+
 const PUBLISH_STATUSES = [
   ["draft", "Draft"],
   ["published", "Published"],
   ["archived", "Archived"],
+] as const;
+
+const DOWNLOAD_MODES = [
+  ["APK", "Direct APK Download"],
+  ["PLAY_STORE", "Google Play Store"],
+  ["COMING_SOON", "Coming Soon"],
 ] as const;
 
 const FASHION_GENDERS = [
