@@ -2632,7 +2632,7 @@ export default function ProductManager({
                               </small>
                             </div>
 
-                            <div className="pm-product-actions">
+                                                        <div className="pm-product-actions">
                               <button
                                 type="button"
                                 className="pm-action-icon pm-edit-action"
@@ -2642,6 +2642,19 @@ export default function ProductManager({
                                 aria-label={`Edit ${product.name}`}
                               >
                                 ✎
+                              </button>
+
+                              <button
+                                type="button"
+                                className="pm-action-icon pm-delete-button"
+                                onClick={() => void deleteProduct(product)}
+                                disabled={
+                                  deletingId === product.id || saving
+                                }
+                                title="Delete Product"
+                                aria-label={`Delete ${product.name}`}
+                              >
+                                {deletingId === product.id ? "…" : "🗑"}
                               </button>
 
                               {status === "published" ? (
@@ -2672,19 +2685,6 @@ export default function ProductManager({
                                   Publish
                                 </button>
                               )}
-
-                              <button
-                                type="button"
-                                className="pm-action-icon pm-delete-button"
-                                onClick={() => void deleteProduct(product)}
-                                disabled={
-                                  deletingId === product.id || saving
-                                }
-                                title="Delete Product"
-                                aria-label={`Delete ${product.name}`}
-                              >
-                                {deletingId === product.id ? "…" : "🗑"}
-                              </button>
                             </div>
                           </article>
                         );
