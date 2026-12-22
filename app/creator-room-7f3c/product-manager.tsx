@@ -1395,7 +1395,8 @@ export default function ProductManager({
           seoDescription: product.seoDescription || "",
           seoKeywords: product.seoKeywords || "",
           canonicalUrl: product.canonicalUrl || "",
-        }),
+           }),
+        });
 
       const data = await response.json();
 
