@@ -362,12 +362,7 @@ async function saveCategoryOrder(formData: FormData) {
     redirect(pageUrl(scope, "error=order"));
   }
 
-  let payload: {
-    categories?: Array<{
-      id: string;
-      subcategories?: string[];
-    }>;
-  };
+  let payload: unknown;
 
   try {
     payload = JSON.parse(rawPayload);
@@ -375,7 +370,24 @@ async function saveCategoryOrder(formData: FormData) {
     redirect(pageUrl(scope, "error=order"));
   }
 
-  if (!Array.isArray(payload.categories)) {
+  if (
+    !payload ||
+    typeof payload !== "object" ||
+    Array.isArray(payload)
+  ) {
+    redirect(pageUrl(scope, "error=order"));
+  }
+
+  const orderData = payload as {
+    categoryIds?: unknown;
+    subcategories?: unknown;
+  };
+
+  if (
+    !Array.isArray(orderData.categoryIds) ||
+    !orderData.categoryIds.every((id) => typeof id === "string") ||
+    !Array.isArray(orderData.subcategories)
+  ) {
     redirect(pageUrl(scope, "error=order"));
   }
 
@@ -388,7 +400,7 @@ async function saveCategoryOrder(formData: FormData) {
   });
 
   const categoryIds = new Set(currentCategories.map((item) => item.id));
-  const submittedCategoryIds = payload.categories.map((item) => item.id);
+  const submittedCategoryIds = orderData.categoryIds as string[];
 
   if (
     submittedCategoryIds.length !== categoryIds.size ||
@@ -399,40 +411,88 @@ async function saveCategoryOrder(formData: FormData) {
   }
 
   const subcategoryParent = new Map<string, string>();
+
   for (const category of currentCategories) {
     for (const subcategory of category.subcategories) {
       subcategoryParent.set(subcategory.id, category.id);
     }
   }
 
-  for (const category of payload.categories) {
-    const submittedSubcategories = category.subcategories || [];
-    const expectedSubcategories = currentCategories.find(
-      (item) => item.id === category.id
-    )?.subcategories.map((item) => item.id) || [];
+  const submittedSubcategories = orderData.subcategories as unknown[];
+
+  if (submittedSubcategories.length !== currentCategories.length) {
+    redirect(pageUrl(scope, "error=order"));
+  }
+
+  const subcategoryOrders = new Map<string, string[]>();
+
+  for (const entry of submittedSubcategories) {
+    if (
+      !entry ||
+      typeof entry !== "object" ||
+      Array.isArray(entry)
+    ) {
+      redirect(pageUrl(scope, "error=order"));
+    }
+
+    const item = entry as {
+      categoryId?: unknown;
+      ids?: unknown;
+    };
 
     if (
-      submittedSubcategories.length !== expectedSubcategories.length ||
-      new Set(submittedSubcategories).size !== submittedSubcategories.length ||
-      submittedSubcategories.some(
-        (id) => !expectedSubcategories.includes(id) ||
-          subcategoryParent.get(id) !== category.id
+      typeof item.categoryId !== "string" ||
+      !Array.isArray(item.ids) ||
+      !item.ids.every((id) => typeof id === "string") ||
+      subcategoryOrders.has(item.categoryId)
+    ) {
+      redirect(pageUrl(scope, "error=order"));
+    }
+
+    const expectedSubcategoryIds =
+      currentCategories.find(
+        (category) => category.id === item.categoryId
+      )?.subcategories.map((subcategory) => subcategory.id);
+
+    if (!expectedSubcategoryIds) {
+      redirect(pageUrl(scope, "error=order"));
+    }
+
+    const submittedIds = item.ids as string[];
+
+    if (
+      submittedIds.length !== expectedSubcategoryIds.length ||
+      new Set(submittedIds).size !== submittedIds.length ||
+      submittedIds.some(
+        (id) =>
+          !expectedSubcategoryIds.includes(id) ||
+          subcategoryParent.get(id) !== item.categoryId
       )
     ) {
       redirect(pageUrl(scope, "error=order"));
     }
+
+    subcategoryOrders.set(item.categoryId, submittedIds);
+  }
+
+  if (
+    currentCategories.some(
+      (category) => !subcategoryOrders.has(category.id)
+    )
+  ) {
+    redirect(pageUrl(scope, "error=order"));
   }
 
   await prisma.$transaction(async (tx) => {
-    for (const [categoryIndex, category] of payload.categories!.entries()) {
+    for (const [categoryIndex, categoryId] of submittedCategoryIds.entries()) {
       await tx.category.update({
-        where: { id: category.id },
+        where: { id: categoryId },
         data: { displayOrder: categoryIndex },
       });
 
-      for (const [subcategoryIndex, subcategoryId] of (
-        category.subcategories || []
-      ).entries()) {
+      const subcategoryIds = subcategoryOrders.get(categoryId) || [];
+
+      for (const [subcategoryIndex, subcategoryId] of subcategoryIds.entries()) {
         await tx.subcategory.update({
           where: { id: subcategoryId },
           data: { displayOrder: subcategoryIndex },
@@ -461,8 +521,8 @@ const successMessages: Record<string, string> = {
   "subcategory-created": "নতুন Subcategory তৈরি হয়েছে।",
   "subcategory-updated": "Subcategory আপডেট হয়েছে।",
   "subcategory-deleted": "Subcategory মুছে ফেলা হয়েছে।",
-  visibility: "Visibility পরিবর্তন সংরক্ষিত হয়েছে।",
-  "order-saved": "Category এবং Subcategory-এর Display Order সংরক্ষিত হয়েছে।",
+  visibility: "Visibility পরিবর্তন সংরক্ষণ করা হয়েছে।",
+  "order-saved": "Category এবং Subcategory-এর Display Order সংরক্ষণ করা হয়েছে।",
 };
 
 export default async function CategoriesPage({
@@ -478,7 +538,6 @@ export default async function CategoriesPage({
 
   const params = await searchParams;
   const scope = getScope(params.scope);
-  const scopeQuery = getScopeQuery(scope);
 
   const [categories, productTypeCounts] = await Promise.all([
     prisma.category.findMany({
@@ -507,17 +566,8 @@ export default async function CategoriesPage({
     0
   );
 
-  const visibleCategories = categories.filter(
-    (category) => category.isVisible
-  ).length;
-
   const totalProducts = categories.reduce(
     (sum, category) => sum + category._count.products,
-    0
-  );
-
-  const totalTypedProducts = PRODUCT_TYPES.reduce(
-    (sum, type) => sum + (typeCountMap.get(type.value) ?? 0),
     0
   );
 
@@ -573,7 +623,7 @@ export default async function CategoriesPage({
 
         {params.success && (
           <div className="notice success" role="status">
-            {successMessages[params.success] || "পরিবর্তন সংরক্ষিত হয়েছে।"}
+            {successMessages[params.success] || "পরিবর্তন সংরক্ষণ করা হয়েছে।"}
           </div>
         )}
 
