@@ -102,7 +102,7 @@ export default function AdminDashboardPage() {
         </section>
 
         {/* 01. Publishing */}
-        <section className="dashboard-section">
+        <section className="dashboard-section publishing-section">
           <SectionHeading
             number="01"
             eyebrow="CONTENT MANAGEMENT"
@@ -412,6 +412,17 @@ export default function AdminDashboardPage() {
           font-weight: 850;
         }
 
+        /* Publishing heading alignment */
+        .publishing-section .section-number {
+          display: none;
+        }
+
+        .publishing-section .section-heading {
+          justify-content: flex-start;
+          gap: 0;
+          text-align: left;
+        }
+
         /* Publishing */
         .publishing-layout {
           width: 100%;
@@ -427,32 +438,23 @@ export default function AdminDashboardPage() {
         .fashion-card {
           width: 100%;
           height: 230px;
+          display: flex;
           flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          gap: 15px;
-          text-align: center;
-        }
-
-        .fashion-card .card-icon {
-          width: 65px;
-          height: 65px;
-          border-radius: 20px;
-          font-size: 34px;
+          align-items: flex-start;
+          justify-content: flex-start;
+          gap: 0;
+          padding: 20px;
+          text-align: left;
         }
 
         .fashion-card .card-copy {
-          align-items: center;
-          padding-right: 0;
+          align-items: flex-start;
+          padding: 0;
+          gap: 6px;
         }
 
         .fashion-card .card-copy strong {
           font-size: 20px;
-        }
-
-        .fashion-card .card-arrow {
-          top: 16px;
-          right: 18px;
         }
 
         .publishing-grid {
@@ -468,34 +470,28 @@ export default function AdminDashboardPage() {
           max-width: none;
           height: 100px;
           min-height: 100px;
-          padding: 10px;
-          gap: 9px;
-        }
-
-        .publishing-grid .card-icon {
-          width: 35px;
-          height: 35px;
-          border-radius: 10px;
-          font-size: 18px;
+          padding: 14px;
+          gap: 0;
+          align-items: flex-start;
+          justify-content: flex-start;
         }
 
         .publishing-grid .card-copy {
-          padding-right: 12px;
+          padding: 0;
           gap: 5px;
         }
 
         .publishing-grid .card-copy strong {
-          font-size: 10px;
+          font-size: 12px;
         }
 
         .publishing-grid .card-copy small {
-          font-size: 8px;
+          font-size: 9px;
         }
 
-        .publishing-grid .card-arrow {
-          top: 10px;
-          right: 9px;
-          font-size: 13px;
+        .publishing-layout .card-icon,
+        .publishing-layout .card-arrow {
+          display: none !important;
         }
 
         .publishing-empty {
@@ -800,15 +796,6 @@ export default function AdminDashboardPage() {
             gap: 9px;
           }
 
-          .publishing-grid .dashboard-card {
-            padding: 9px;
-            gap: 7px;
-          }
-
-          .publishing-grid .card-copy {
-            padding-right: 10px;
-          }
-
           .single-card-column .dashboard-card {
             padding: 10px;
             gap: 9px;
@@ -874,12 +861,6 @@ export default function AdminDashboardPage() {
           .publishing-grid .dashboard-card {
             padding: 7px;
             gap: 6px;
-          }
-
-          .publishing-grid .card-icon {
-            width: 29px;
-            height: 29px;
-            font-size: 16px;
           }
 
           .publishing-grid .card-copy strong {
