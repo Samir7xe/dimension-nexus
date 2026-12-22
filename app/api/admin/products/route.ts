@@ -45,6 +45,7 @@ type ProductInput = {
   shortDescription: string;
   type: ProductType;
   customType: string | null;
+  packageName: string;
   publishStatus: PublishStatus;
   categoryId: string;
   subcategoryId: string;
@@ -357,6 +358,7 @@ function parseProductInput(
   const type = text(value.type) || "DIGITAL_PRODUCT";
   const customTypeValue = text(value.customType);
   const customType = customTypeValue || null;
+  const packageName = text(value.packageName);
   const publishStatus = text(value.publishStatus) || "draft";
 
   const categoryId = text(value.categoryId);
@@ -550,6 +552,17 @@ function parseProductInput(
     return {
       success: false,
       message: "Fashion information অনুমোদিত character limit অতিক্রম করেছে।",
+    };
+  }
+
+  if (
+    packageName &&
+    (!validLength(packageName, 255) ||
+      !/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/.test(packageName))
+  ) {
+    return {
+      success: false,
+      message: "APK Package Name সঠিক format-এ লিখুন। উদাহরণ: com.example.app",
     };
   }
 
@@ -748,6 +761,7 @@ function parseProductInput(
       shortDescription,
       type: type as ProductType,
       customType,
+      packageName,
       publishStatus: publishStatus as PublishStatus,
       categoryId,
       subcategoryId,
@@ -889,6 +903,7 @@ function productData(data: ProductInput) {
     shortDescription: data.shortDescription || null,
     type: data.type,
     customType: data.customType,
+    packageName: data.packageName || null,
     status: data.publishStatus,
     publishStatus: data.publishStatus,
     isFeatured: data.isFeatured,
