@@ -32,10 +32,6 @@ function DashboardCard({
         <strong>{title}</strong>
         <small>{subtitle}</small>
       </span>
-
-      <span className="card-arrow" aria-hidden="true">
-        ↗
-      </span>
     </Link>
   );
 }
@@ -73,7 +69,7 @@ export default function AdminDashboardPage() {
       description="Dimension Nexus Admin Control Center."
     >
       <main className="dashboard">
-        {/* Existing Home welcome section - preserved */}
+        {/* Welcome Section - Preserved */}
         <section className="welcome">
           <div className="welcome-copy">
             <span className="eyebrow">
@@ -101,7 +97,7 @@ export default function AdminDashboardPage() {
           </div>
         </section>
 
-        {/* 01. Publishing */}
+        {/* 01. Publishing - Preserved */}
         <section className="dashboard-section publishing-section">
           <SectionHeading
             number="01"
@@ -237,7 +233,7 @@ export default function AdminDashboardPage() {
           </div>
         </section>
 
-        {/* 05. Footer */}
+        {/* 05. Footer - Preserved */}
         <footer className="dashboard-footer">
           <div className="section-divider" />
 
@@ -270,7 +266,7 @@ export default function AdminDashboardPage() {
           color: #edf5ff;
         }
 
-        /* Welcome section - existing content preserved */
+        /* Welcome section */
         .welcome {
           width: 100%;
           min-width: 0;
@@ -282,16 +278,8 @@ export default function AdminDashboardPage() {
           border: 1px solid #24516a;
           border-radius: 19px;
           background:
-            radial-gradient(
-              circle at 90% 20%,
-              #d8b85c20,
-              transparent 30%
-            ),
-            radial-gradient(
-              circle at 85% 75%,
-              #16c8d329,
-              transparent 35%
-            ),
+            radial-gradient(circle at 90% 20%, #d8b85c20, transparent 30%),
+            radial-gradient(circle at 85% 75%, #16c8d329, transparent 35%),
             linear-gradient(125deg, #102b45, #09192c);
         }
 
@@ -412,7 +400,7 @@ export default function AdminDashboardPage() {
           font-weight: 850;
         }
 
-        /* Publishing heading alignment */
+        /* Publishing */
         .publishing-section .section-number {
           display: none;
         }
@@ -423,7 +411,6 @@ export default function AdminDashboardPage() {
           text-align: left;
         }
 
-        /* Publishing */
         .publishing-layout {
           width: 100%;
           max-width: 350px;
@@ -489,8 +476,7 @@ export default function AdminDashboardPage() {
           font-size: 9px;
         }
 
-        .publishing-layout .card-icon,
-        .publishing-layout .card-arrow {
+        .publishing-layout .card-icon {
           display: none !important;
         }
 
@@ -517,6 +503,7 @@ export default function AdminDashboardPage() {
           max-width: none;
           height: 100px;
           min-height: 100px;
+          text-align: left;
         }
 
         /* Standard cards */
@@ -534,14 +521,11 @@ export default function AdminDashboardPage() {
           border: 1px solid #294b63;
           border-radius: 15px;
           background:
-            radial-gradient(
-              circle at 100% 0%,
-              #17aeb31a,
-              transparent 42%
-            ),
+            radial-gradient(circle at 100% 0%, #17aeb31a, transparent 42%),
             linear-gradient(135deg, #10283d, #0b1b2e);
           color: inherit;
           text-decoration: none;
+          text-align: left;
           transition:
             border-color .2s ease,
             background .2s ease,
@@ -567,8 +551,10 @@ export default function AdminDashboardPage() {
           min-width: 0;
           display: flex;
           flex-direction: column;
+          align-items: flex-start;
           gap: 6px;
-          padding-right: 18px;
+          padding-right: 0;
+          text-align: left;
         }
 
         .card-copy strong {
@@ -586,23 +572,11 @@ export default function AdminDashboardPage() {
           overflow-wrap: anywhere;
         }
 
-        .card-arrow {
-          position: absolute;
-          top: 13px;
-          right: 14px;
-          color: #65d9d9;
-          font-size: 16px;
-        }
-
         .dashboard-card:hover {
           transform: translateY(-2px);
           border-color: #52cbd1;
           background:
-            radial-gradient(
-              circle at 100% 0%,
-              #17aeb32b,
-              transparent 42%
-            ),
+            radial-gradient(circle at 100% 0%, #17aeb32b, transparent 42%),
             linear-gradient(135deg, #14334b, #0d2439);
           box-shadow: 0 8px 25px #00000020;
         }
@@ -685,16 +659,8 @@ export default function AdminDashboardPage() {
         html[data-theme="light"] .welcome {
           border-color: #b9d4dc;
           background:
-            radial-gradient(
-              circle at 90% 20%,
-              #e8c86b35,
-              transparent 30%
-            ),
-            radial-gradient(
-              circle at 85% 75%,
-              #16aebd20,
-              transparent 35%
-            ),
+            radial-gradient(circle at 90% 20%, #e8c86b35, transparent 30%),
+            radial-gradient(circle at 85% 75%, #16aebd20, transparent 35%),
             linear-gradient(125deg, #e5f1f3, #f3f7f8);
         }
 
@@ -730,11 +696,7 @@ export default function AdminDashboardPage() {
         html[data-theme="light"] .dashboard-card {
           border-color: #c8dce1;
           background:
-            radial-gradient(
-              circle at 100% 0%,
-              #17aeb315,
-              transparent 42%
-            ),
+            radial-gradient(circle at 100% 0%, #17aeb315, transparent 42%),
             linear-gradient(135deg, #ffffff, #f0f7f8);
         }
 
@@ -750,10 +712,6 @@ export default function AdminDashboardPage() {
 
         html[data-theme="light"] .card-copy small {
           color: #617b87;
-        }
-
-        html[data-theme="light"] .card-arrow {
-          color: #078c9c;
         }
 
         html[data-theme="light"] .dashboard-card:hover {
