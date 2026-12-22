@@ -1,7 +1,9 @@
+
 import { notFound, redirect } from "next/navigation";
 import { getAdminSession } from "@/lib/admin-auth";
 import { AdminShell } from "../../../admin-shell";
 import PublishingForm from "./publishing-form";
+import ApkPublishingForm from "./apk-publishing-form";
 
 export const dynamic = "force-dynamic";
 
@@ -66,12 +68,15 @@ export default async function PublishingPage({
       title="Publishing"
       description="Dimension Nexus Admin Control Center."
     >
-      <PublishingForm
-        title={config.title}
-        productType={config.type}
-        description={config.description}
-      />
+      {type === "apk-application" ? (
+        <ApkPublishingForm />
+      ) : (
+        <PublishingForm
+          title={config.title}
+          productType={config.type}
+          description={config.description}
+        />
+      )}
     </AdminShell>
   );
 }
-
