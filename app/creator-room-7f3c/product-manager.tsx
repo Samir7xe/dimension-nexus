@@ -2484,9 +2484,7 @@ export default function ProductManager({
               const group = filteredProducts.filter(
                 (product) => product.publishStatus === status
               );
-
-              return (
-
+            
               return (
                 <div className="pm-product-group" key={status}>
                   <div className="pm-product-group-heading">
