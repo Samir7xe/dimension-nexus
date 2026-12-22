@@ -437,7 +437,6 @@ export default async function ContentManagement({
                                 .join(", ") || "Not assigned"
                             }`}
                       </span>
-                      </span>
                     </div>
 
                     <div className="cm-announcement-meta">
