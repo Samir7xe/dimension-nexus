@@ -1349,12 +1349,53 @@ export default function ProductManager({
         method: "PATCH",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+                body: JSON.stringify({
           id: product.id,
+          name: product.name,
+          slug: product.slug,
+          description: product.description || "",
+          shortDescription: product.shortDescription || "",
+          type: product.type,
+          customType: product.customType || "",
+          packageName: product.packageName || "",
+          websiteUrl: product.websiteUrl || "",
+          accessUrl: product.accessUrl || "",
+          customActionLabel:
+            product.configuration &&
+            typeof product.configuration === "object" &&
+            !Array.isArray(product.configuration) &&
+            typeof product.configuration.customActionLabel === "string"
+              ? product.configuration.customActionLabel
+              : "",
+          fashionGender: product.fashionGender || "",
+          fashionAgeGroup: product.fashionAgeGroup || "",
+          fashionAffiliateUrl: product.fashionAffiliateUrl || "",
+          fashionAvailability: product.fashionAvailability || "",
+          fashionSeason: product.fashionSeason || "",
+          categoryId: product.categoryId || product.category?.id || "",
+          subcategoryId:
+            product.subcategoryId || product.subcategory?.id || "",
           publishStatus: nextStatus,
           status: nextStatus,
+          displayOrder: product.displayOrder ?? 0,
+          priority: product.priority ?? 0,
+          isFeatured: product.isFeatured,
+          isVisible: product.isVisible !== false,
+          sellingPrice: product.sellingPrice ?? null,
+          originalPrice: product.originalPrice ?? null,
+          currency: product.currency || "INR",
+          logoMediaId: product.logoMediaId || product.logo?.id || "",
+          mediaIds: (product.mediaItems || []).map((item) => item.mediaId),
+          downloadMode: product.downloadConfig?.mode || "",
+          apkUrl: product.downloadConfig?.apkUrl || "",
+          playStoreUrl: product.downloadConfig?.playStoreUrl || "",
+          comingSoonMessage:
+            product.downloadConfig?.comingSoonMessage || "",
+          seoTitle: product.seoTitle || "",
+          seoDescription: product.seoDescription || "",
+          seoKeywords: product.seoKeywords || "",
+          canonicalUrl: product.canonicalUrl || "",
         }),
-      });
 
       const data = await response.json();
 
@@ -2617,15 +2658,16 @@ export default function ProductManager({
                                 Edit
                               </button>
 
-                              {status === "published" ? (
+                                                            {status === "published" ? (
                                 <button
                                   type="button"
                                   onClick={() =>
                                     void changePublishStatus(product, "draft")
                                   }
                                   disabled={saving || Boolean(deletingId)}
+                                  aria-label={`Move ${product.name} to Draft`}
                                 >
-                                  Move to Draft
+                                  Draft
                                 </button>
                               ) : (
                                 <button
@@ -2637,11 +2679,12 @@ export default function ProductManager({
                                     )
                                   }
                                   disabled={saving || Boolean(deletingId)}
+                                  aria-label={`Publish ${product.name}`}
                                 >
                                   Publish
                                 </button>
                               )}
-
+                              
                               <button
                                 type="button"
                                 className="pm-delete-button"
@@ -3194,43 +3237,54 @@ export default function ProductManager({
           gap: 8px;
         }
 
-        .pm-root .pm-product-card {
-          min-height: 68px;
+                .pm-root .pm-product-card {
+          width: 100%;
+          max-width: 350px;
+          height: 50px;
+          min-height: 50px;
+          box-sizing: border-box;
           display: flex;
           align-items: center;
-          gap: 12px;
-          padding: 9px;
+          gap: 7px;
+          padding: 5px 7px;
+          overflow: hidden;
           background: rgba(5, 17, 30, 0.65);
           border: 1px solid var(--pm-border);
-          border-radius: 11px;
+          border-radius: 9px;
         }
 
         .pm-root .pm-product-thumb {
-          width: 48px;
-          height: 48px;
-          flex: 0 0 48px;
+          width: 34px;
+          height: 34px;
+          flex: 0 0 34px;
           display: grid;
           place-items: center;
           overflow: hidden;
           color: var(--pm-cyan);
           background: var(--pm-panel-soft);
-          border-radius: 8px;
-          font-size: 18px;
+          border-radius: 7px;
+          font-size: 15px;
           font-weight: 900;
         }
 
+        .pm-root .pm-product-thumb img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+        }
+
         .pm-root .pm-product-info {
-          flex: 1;
+          flex: 1 1 auto;
           min-width: 0;
           display: flex;
           flex-direction: column;
-          gap: 4px;
+          gap: 2px;
         }
 
         .pm-root .pm-product-info strong {
           overflow: hidden;
           color: var(--pm-text);
-          font-size: 12px;
+          font-size: 11px;
           text-overflow: ellipsis;
           white-space: nowrap;
         }
@@ -3238,36 +3292,45 @@ export default function ProductManager({
         .pm-root .pm-product-info small {
           overflow: hidden;
           color: var(--pm-muted);
-          font-size: 10px;
+          font-size: 8px;
           text-overflow: ellipsis;
           white-space: nowrap;
         }
 
         .pm-root .pm-product-price {
-          display: flex;
-          align-items: center;
-          flex-wrap: wrap;
-          gap: 7px;
-          color: var(--pm-green);
-          font-size: 11px;
-          font-weight: 750;
+          display: none;
         }
 
         .pm-root .pm-product-actions {
+          flex: 0 0 auto;
           display: flex;
-          flex-wrap: wrap;
+          flex-wrap: nowrap;
+          align-items: center;
           justify-content: flex-end;
-          gap: 6px;
+          gap: 4px;
         }
 
         .pm-root .pm-product-actions button {
-          padding: 7px 9px;
+          padding: 5px 6px;
           color: var(--pm-cyan);
           background: rgba(40, 217, 237, 0.07);
           border: 1px solid var(--pm-border);
-          border-radius: 7px;
-          font-size: 10px;
+          border-radius: 6px;
+          font-size: 9px;
           font-weight: 750;
+          white-space: nowrap;
+          cursor: pointer;
+        }
+
+        .pm-root .pm-product-actions button:disabled {
+          opacity: 0.55;
+          cursor: not-allowed;
+        }
+
+        .pm-root .pm-product-actions .pm-delete-button {
+          color: var(--pm-red);
+          background: rgba(255, 100, 124, 0.06);
+          border-color: rgba(255, 100, 124, 0.2);
         }
 
         .pm-root .pm-product-actions .pm-delete-button {
@@ -3338,24 +3401,27 @@ export default function ProductManager({
             grid-template-columns: 1fr;
           }
 
-          .pm-root .pm-product-card {
-            flex-wrap: wrap;
+                    .pm-root .pm-product-card {
+            flex-wrap: nowrap;
           }
 
           .pm-root .pm-product-info {
-            flex: 1 1 calc(100% - 65px);
+            flex: 1 1 auto;
+            min-width: 0;
           }
 
           .pm-root .pm-product-actions {
-            width: 100%;
-            justify-content: flex-start;
-            padding-top: 7px;
-            border-top: 1px solid var(--pm-border);
+            width: auto;
+            flex: 0 0 auto;
+            justify-content: flex-end;
+            padding-top: 0;
+            border-top: 0;
           }
 
           .pm-root .pm-product-actions button {
-            flex: 1;
-          }
+            flex: 0 0 auto;
+            padding: 5px;
+            font-size: 8px;
         }
 
         @media (max-width: 390px) {
