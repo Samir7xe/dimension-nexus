@@ -29,6 +29,10 @@ type Props = {
   apkUrl?: string;
   playStoreUrl?: string;
   comingSoonMessage?: string;
+
+  // Parent form must provide both values to enable this field.
+  customActionLabel?: string;
+  onCustomActionLabelChange?: (value: string) => void;
 };
 
 type UrlFieldConfig = {
@@ -111,6 +115,47 @@ function FieldError({ children }: { children: string }) {
   );
 }
 
+function CustomActionField({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  disabled: boolean;
+}) {
+  const remaining = 15 - value.length;
+
+  return (
+    <div className="ptf-custom-action">
+      <label className="ptf-label" htmlFor="ptf-custom-action">
+        Custom Action Button Label
+      </label>
+
+      <input
+        id="ptf-custom-action"
+        className="ptf-input"
+        type="text"
+        value={value}
+        onChange={(event) =>
+          onChange(event.target.value.slice(0, 15))
+        }
+        maxLength={15}
+        placeholder="যেমন: Visit Website"
+        disabled={disabled}
+        aria-describedby="ptf-custom-action-help"
+      />
+
+      <p
+        id="ptf-custom-action-help"
+        className="ptf-help"
+      >
+        সর্বোচ্চ ১৫টি অক্ষর ব্যবহার করা যাবে। বাকি আছে {remaining}।
+      </p>
+    </div>
+  );
+}
+
 export default function ProductTypeFields({
   type,
   websiteUrl,
@@ -121,6 +166,8 @@ export default function ProductTypeFields({
   apkUrl = "",
   playStoreUrl = "",
   comingSoonMessage = "",
+  customActionLabel,
+  onCustomActionLabelChange,
 }: Props) {
   const config = FIELD_CONFIG[type];
 
@@ -129,12 +176,18 @@ export default function ProductTypeFields({
 
   const urlValid = !config || validateHttpUrl(value);
   const apkMode = downloadMode === "APK";
-  const playStoreMode = downloadMode === "PLAY_STORE";
   const comingSoonMode = downloadMode === "COMING_SOON";
 
   const apkUrlValid = !apkMode || validateHttpUrl(apkUrl);
   const playStoreUrlValid =
-    !playStoreMode || validatePlayStoreUrl(playStoreUrl);
+    !validatePlayStoreUrl(playStoreUrl);
+
+  const showCustomAction =
+    ["WEBSITE", "WEB_APP", "ONLINE_TOOL", "DIGITAL_PRODUCT"].includes(
+      type
+    ) &&
+    customActionLabel !== undefined &&
+    Boolean(onCustomActionLabelChange);
 
   if (type === "ANDROID_APK") {
     return (
@@ -370,6 +423,16 @@ export default function ProductTypeFields({
         </p>
       )}
 
+      {showCustomAction &&
+        customActionLabel !== undefined &&
+        onCustomActionLabelChange && (
+          <CustomActionField
+            value={customActionLabel}
+            onChange={onCustomActionLabelChange}
+            disabled={disabled}
+          />
+        )}
+
       <style jsx>{styles}</style>
     </section>
   );
@@ -468,6 +531,14 @@ const styles = `
   .ptf-textarea {
     min-height: 80px;
     resize: vertical;
+  }
+
+  .ptf-custom-action {
+    display: grid;
+    gap: 8px;
+    margin-top: 8px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(128, 160, 180, 0.2);
   }
 
   .ptf-help,
