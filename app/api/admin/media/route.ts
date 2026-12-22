@@ -155,7 +155,6 @@ async function supabaseRequest(
 ) {
   const headers: Record<string, string> = {
     apikey: key,
-    Authorization: `Bearer ${key}`,
     ...extraHeaders,
   };
 
