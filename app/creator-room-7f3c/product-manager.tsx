@@ -115,9 +115,10 @@ type ProductDepartment =
 type ProductManagerProps = {
   department?: ProductDepartment;
   showForm?: boolean;
+  showProductList?: boolean;
+  showOrganization?: boolean;
   productId?: string;
 };
-
 type FormState = {
   name: string;
   slug: string;
@@ -344,6 +345,8 @@ function getErrorMessage(error: unknown) {
 export default function ProductManager({
   department = "ALL",
   showForm = true,
+  showProductList = true,
+  showOrganization = true,
   productId,
 }: ProductManagerProps) {
   const [products, setProducts] = useState<Product[]>([]);
@@ -1661,6 +1664,7 @@ export default function ProductManager({
                   }
                   websiteUrl={form.websiteUrl}
                   accessUrl={form.accessUrl}
+                  playStoreUrl={form.playStoreUrl}
                   onChange={(field, value) =>
                     updateField(field, value)
                   }
@@ -1900,6 +1904,7 @@ export default function ProductManager({
             </div>
           </div>
         </section>
+      {showOrganization && (
         <section className="pm-section">
           <div className="pm-section-heading">
             <span className="pm-section-number">02</span>
@@ -2078,7 +2083,8 @@ export default function ProductManager({
               </label>
             </div>
           </div>
-        </section>
+         </section>
+        )}
 
         <section className="pm-section" id="pm-media-section">
           <div className="pm-section-heading">
@@ -2281,21 +2287,6 @@ export default function ProductManager({
                     />
                   </label>
                 )}
-
-                {form.type === "PLAY_STORE_APP" && (
-                  <label>
-                    Google Play Store URL
-                    <input
-                      value={form.playStoreUrl}
-                      onChange={(event) =>
-                        updateField("playStoreUrl", event.target.value)
-                      }
-                      placeholder="https://play.google.com/store/apps/..."
-                      disabled={saving}
-                    />
-                  </label>
-                )}
-
                 {form.downloadMode === "COMING_SOON" && (
                   <label className="pm-full">
                     Coming Soon Message
@@ -2464,6 +2455,7 @@ export default function ProductManager({
         </section>
               </form>
       )}
+            {showProductList && (
       <section className="pm-section pm-products-section">
         <div className="pm-section-heading">
           <span className="pm-section-number">07</span>
@@ -2635,7 +2627,8 @@ export default function ProductManager({
             })}
           </>
         )}
-      </section>
+     </section>
+      )}
       <style jsx>{`
         .pm-root {
           --pm-bg: #071321;
