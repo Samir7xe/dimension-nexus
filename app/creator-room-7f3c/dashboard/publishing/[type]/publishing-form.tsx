@@ -1240,7 +1240,10 @@ export default function PublishingForm({
           </p>
         </div>
 
-        <ProductManager department={department} />
+                <ProductManager
+          department={department}
+          productId={productId}
+        />
       </section>
 
       <style jsx>{`
