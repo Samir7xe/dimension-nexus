@@ -2424,6 +2424,29 @@ export default function ProductManager({
             </label>
           </div>
 
+          
+          {saving && (
+            <div
+              className="pm-save-progress"
+              role="status"
+              aria-live="polite"
+            >
+              <span className="pm-loader" aria-hidden="true" />
+              <div>
+                <strong>
+                  {editingId
+                    ? "Updating Product..."
+                    : form.publishStatus === "published"
+                      ? "Publishing Product..."
+                      : "Saving Draft..."}
+                </strong>
+                <span>
+                  Product-এর তথ্য সংরক্ষণ হচ্ছে। অনুগ্রহ করে অপেক্ষা করুন।
+                </span>
+              </div>
+            </div>
+          )}
+
           <div className="pm-form-actions">
             <button
               type="button"
@@ -2442,17 +2465,31 @@ export default function ProductManager({
                 uploading ||
                 descriptionErrors.length > 0
               }
+              aria-busy={saving}
             >
-              {saving
-                ? "Saving Product..."
-                : editingId
-                  ? "Save Product Changes"
-                  : form.publishStatus === "published"
-                    ? "Create & Publish"
-                    : "Create Product"}
+              {saving ? (
+                <>
+                  <span
+                    className="pm-save-spinner"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {editingId
+                      ? "Updating Product..."
+                      : form.publishStatus === "published"
+                        ? "Publishing Product..."
+                        : "Saving Draft..."}
+                  </span>
+                </>
+              ) : editingId ? (
+                "Save Product Changes"
+              ) : form.publishStatus === "published" ? (
+                "Create & Publish"
+              ) : (
+                "Create Product"
+              )}
             </button>
           </div>
-        </section>
               </form>
       )}
             {showProductList && (
@@ -3090,6 +3127,7 @@ export default function ProductManager({
           margin-top: 15px;
         }
 
+        
         .pm-root .pm-form-actions {
           display: flex;
           justify-content: flex-end;
@@ -3099,8 +3137,42 @@ export default function ProductManager({
           border-top: 1px solid var(--pm-border);
         }
 
+        .pm-root .pm-save-progress {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          width: 100%;
+          padding: 14px;
+          border: 1px solid rgba(40, 217, 237, 0.3);
+          border-radius: 10px;
+          background: rgba(40, 217, 237, 0.08);
+        }
+
+        .pm-root .pm-save-progress > div {
+          display: flex;
+          flex-direction: column;
+          gap: 3px;
+        }
+
+        .pm-root .pm-save-progress strong {
+          color: var(--pm-cyan);
+          font-size: 12px;
+          font-weight: 850;
+        }
+
+        .pm-root .pm-save-progress div span {
+          color: var(--pm-muted);
+          font-size: 11px;
+          line-height: 1.5;
+        }
+
         .pm-root .pm-save-button {
+          min-height: 44px;
           padding: 12px 22px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 9px;
           color: #03151c;
           background: linear-gradient(110deg, var(--pm-cyan), #65e6bd);
           border: 0;
@@ -3108,7 +3180,25 @@ export default function ProductManager({
           font-size: 12px;
           font-weight: 850;
           box-shadow: 0 5px 22px rgba(40, 217, 237, 0.12);
+          transition: opacity 0.2s ease;
         }
+
+        .pm-root .pm-save-button:disabled {
+          opacity: 0.75;
+          cursor: wait;
+        }
+
+        .pm-root .pm-save-spinner {
+          display: inline-block;
+          width: 15px;
+          height: 15px;
+          flex: 0 0 15px;
+          border: 2px solid rgba(3, 21, 28, 0.25);
+          border-top-color: #03151c;
+          border-radius: 50%;
+          animation: pm-spin 0.8s linear infinite;
+        }
+
 
         .pm-root .pm-products-section {
           gap: 16px;
