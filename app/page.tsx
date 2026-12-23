@@ -257,10 +257,10 @@ export default function Home() {
   const products = cachedProducts as unknown as Product[];
   const productsLoading = !productsReady;
 
-  // Read the state prepared by app/layout.tsx before the first paint.
+  // Show the intro on every homepage load and refresh.
+  // The layout script has already prepared the initial state.
   useEffect(() => {
     const root = document.documentElement;
-    const sessionKey = "dimension-nexus-intro-seen";
 
     if (root.dataset.introState !== "pending") {
       return;
@@ -268,15 +268,12 @@ export default function Home() {
 
     try {
       if (
-        window.sessionStorage.getItem(sessionKey) === "1" ||
         window.matchMedia("(prefers-reduced-motion: reduce)").matches
       ) {
         root.dataset.introState = "skip";
         return;
       }
 
-      // Mark the intro as seen before starting it to prevent duplicates.
-      window.sessionStorage.setItem(sessionKey, "1");
       setIntroVisible(true);
     } catch {
       root.dataset.introState = "skip";
