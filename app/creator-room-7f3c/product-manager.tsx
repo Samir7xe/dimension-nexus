@@ -621,9 +621,23 @@ export default function ProductManager({
     }
   }, []);
 
-  useEffect(() => {
+    useEffect(() => {
     void loadProducts();
   }, [loadProducts]);
+
+  useEffect(() => {
+    if (!productId || loading) return;
+
+    const product = products.find((item) => item.id === productId);
+
+    if (!product) {
+      setMessage("নির্বাচিত Product পাওয়া যায়নি।");
+      setMessageType("error");
+      return;
+    }
+
+    startEditing(product);
+  }, [productId, loading, products]);
 
   useEffect(() => {
     if (editingId) {
@@ -2542,16 +2556,26 @@ export default function ProductManager({
                               <button
                                 type="button"
                                 className="pm-action-icon pm-edit-action"
-                                onClick={() => {
-  if (isFashionDepartment) {
-    window.location.assign(
-      `/creator-room-7f3c/dashboard/publishing/fashion?productId=${encodeURIComponent(product.id)}`
-    );
-    return;
-  }
+                                                                onClick={() => {
+                                  const publishingType =
+                                    product.type === "FASHION"
+                                      ? "fashion"
+                                      : product.type === "ANDROID_APK"
+                                        ? "apk-application"
+                                        : product.type === "WEBSITE"
+                                          ? "website"
+                                          : product.type === "PLAY_STORE_APP"
+                                            ? "play-store-app"
+                                            : ["WEB_APP", "ONLINE_TOOL"].includes(
+                                                  product.type
+                                                )
+                                              ? "online-tools"
+                                              : "digital-products";
 
-  startEditing(product);
-}}
+                                  window.location.assign(
+                                    `/creator-room-7f3c/dashboard/publishing/${publishingType}?productId=${encodeURIComponent(product.id)}`
+                                  );
+                                }}
                                 disabled={saving || Boolean(deletingId)}
                                 title="Edit Product"
                                 aria-label={`Edit ${product.name}`}
