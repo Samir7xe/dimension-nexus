@@ -146,6 +146,110 @@ async function updateCategory(formData: FormData) {
   redirect(pageUrl(scope, "success=category-updated"));
 }
 
+async function createSubcategory(formData: FormData) {
+  "use server";
+
+  await requireAdmin();
+
+  const scope = getScope(readText(formData, "scope"));
+  const categoryId = readText(formData, "categoryId");
+  const name = readText(formData, "name");
+  const description = readText(formData, "description");
+  const slug = makeSlug(readText(formData, "slug") || name);
+
+  if (
+    !categoryId ||
+    !name ||
+    name.length > 100 ||
+    description.length > 2000 ||
+    !slug
+  ) {
+    redirect(pageUrl(scope, "error=subcategory-invalid"));
+  }
+
+  const category = await prisma.category.findFirst({
+    where: { id: categoryId, scope },
+    select: { id: true },
+  });
+
+  if (!category) {
+    redirect(pageUrl(scope, "error=subcategory-notfound"));
+  }
+
+  try {
+    const lastSubcategory = await prisma.subcategory.findFirst({
+      where: { categoryId },
+      orderBy: { displayOrder: "desc" },
+      select: { displayOrder: true },
+    });
+
+    await prisma.subcategory.create({
+      data: {
+        categoryId,
+        name,
+        slug,
+        description: description || null,
+        displayOrder: (lastSubcategory?.displayOrder ?? -1) + 1,
+      },
+    });
+  } catch {
+    redirect(pageUrl(scope, "error=subcategory-duplicate"));
+  }
+
+  refreshPages();
+  redirect(pageUrl(scope, "success=subcategory-created"));
+}
+
+async function updateSubcategory(formData: FormData) {
+  "use server";
+
+  await requireAdmin();
+
+  const scope = getScope(readText(formData, "scope"));
+  const id = readText(formData, "id");
+  const name = readText(formData, "name");
+  const description = readText(formData, "description");
+  const slug = makeSlug(readText(formData, "slug") || name);
+
+  if (
+    !id ||
+    !name ||
+    name.length > 100 ||
+    description.length > 2000 ||
+    !slug
+  ) {
+    redirect(pageUrl(scope, "error=subcategory-invalid"));
+  }
+
+  const existing = await prisma.subcategory.findFirst({
+    where: {
+      id,
+      category: { scope },
+    },
+    select: { id: true },
+  });
+
+  if (!existing) {
+    redirect(pageUrl(scope, "error=subcategory-notfound"));
+  }
+
+  try {
+    await prisma.subcategory.update({
+      where: { id },
+      data: {
+        name,
+        slug,
+        description: description || null,
+      },
+    });
+  } catch {
+    redirect(pageUrl(scope, "error=subcategory-duplicate"));
+  }
+
+  refreshPages();
+  redirect(pageUrl(scope, "success=subcategory-updated"));
+}
+
 async function saveCategoryOrder(formData: FormData) {
   "use server";
 
@@ -228,12 +332,17 @@ const errorMessages: Record<string, string> = {
   duplicate: "এই Category Slug আগে থেকেই রয়েছে। অন্য নাম বা Slug ব্যবহার করুন।",
   notfound: "নির্বাচিত Category পাওয়া যায়নি।",
   order: "Category-এর সাজানোর ক্রম সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।",
+  "subcategory-invalid": "Subcategory-এর তথ্য সঠিকভাবে পূরণ করুন।",
+  "subcategory-notfound": "নির্বাচিত Category বা Subcategory পাওয়া যায়নি।",
+  "subcategory-duplicate": "এই Category-তে একই Subcategory Slug আগে থেকেই রয়েছে।",
 };
 
 const successMessages: Record<string, string> = {
   "category-created": "নতুন Category তৈরি হয়েছে।",
   "category-updated": "Category-এর তথ্য আপডেট হয়েছে।",
   "order-saved": "Category-এর Display Order সংরক্ষণ হয়েছে।",
+  "subcategory-created": "নতুন Subcategory তৈরি হয়েছে।",
+  "subcategory-updated": "Subcategory-এর তথ্য আপডেট হয়েছে।",
 };
 
 export default async function CategoriesPage({
@@ -260,6 +369,17 @@ export default async function CategoriesPage({
       _count: {
         select: { products: true },
       },
+      subcategories: {
+        orderBy: [
+          { displayOrder: "asc" },
+          { createdAt: "desc" },
+        ],
+        include: {
+          _count: {
+            select: { products: true },
+          },
+        },
+      },
     },
   });
 
@@ -278,7 +398,6 @@ export default async function CategoriesPage({
       id: category.id,
       name: category.name,
       displayOrder: category.displayOrder,
-      subcategories: [],
     })
   );
 
@@ -325,9 +444,7 @@ export default async function CategoriesPage({
                   : ""
               }
               aria-current={
-                scope === "APPLICATION_PRODUCT"
-                  ? "page"
-                  : undefined
+                scope === "APPLICATION_PRODUCT" ? "page" : undefined
               }
             >
               Application Product
@@ -412,11 +529,75 @@ export default async function CategoriesPage({
               />
             </label>
 
-            <button
-              type="submit"
-              className="primary-button"
-            >
+            <button type="submit" className="primary-button">
               Add Category
+            </button>
+          </form>
+        </section>
+
+        <section className="panel">
+          <div className="section-heading">
+            <div>
+              <span className="eyebrow">CREATE SUBCATEGORY</span>
+              <h2>Add New Subcategory</h2>
+              <p>
+                Subcategory তৈরি করার সময় সেটি কোন Category-এর অধীনে থাকবে তা নির্বাচন করুন।
+              </p>
+            </div>
+          </div>
+
+          <form action={createSubcategory} className="category-form">
+            <input
+              type="hidden"
+              name="scope"
+              value={scope}
+            />
+
+            <label className="full">
+              Parent Category
+              <select name="categoryId" required defaultValue="">
+                <option value="" disabled>
+                  Select Category
+                </option>
+                {categories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              Subcategory Name
+              <input
+                name="name"
+                required
+                maxLength={100}
+                placeholder="Enter subcategory name"
+              />
+            </label>
+
+            <label>
+              URL Slug
+              <input
+                name="slug"
+                maxLength={100}
+                placeholder="Leave empty to generate from name"
+              />
+            </label>
+
+            <label className="full">
+              Description
+              <textarea
+                name="description"
+                rows={3}
+                maxLength={2000}
+                placeholder="Optional subcategory description"
+              />
+            </label>
+
+            <button type="submit" className="primary-button">
+              Add Subcategory
             </button>
           </form>
         </section>
@@ -427,8 +608,7 @@ export default async function CategoriesPage({
               <span className="eyebrow">CATEGORY LIST</span>
               <h2>{sectionTitle}</h2>
               <p>
-                প্রতিটি Category-এর নাম ও প্রয়োজনীয় তথ্য এখান থেকে
-                পরিবর্তন করতে পারবেন।
+                প্রতিটি Category এবং তার অধীনে থাকা Subcategory এখান থেকে পরিচালনা করুন।
               </p>
             </div>
 
@@ -468,6 +648,101 @@ export default async function CategoriesPage({
                       {category.description}
                     </p>
                   )}
+
+                  <div className="subcategory-section">
+                    <div className="subcategory-heading">
+                      <strong>Subcategories</strong>
+                      <span>{category.subcategories.length}</span>
+                    </div>
+
+                    {category.subcategories.length === 0 ? (
+                      <div className="empty">
+                        এই Category-তে এখনো কোনো Subcategory নেই।
+                      </div>
+                    ) : (
+                      <div className="subcategory-list">
+                        {category.subcategories.map(
+                          (subcategory, subIndex) => (
+                            <article
+                              className="subcategory-card"
+                              key={subcategory.id}
+                            >
+                              <div className="subcategory-info">
+                                <strong>
+                                  {String(subIndex + 1).padStart(2, "0")} ·{" "}
+                                  {subcategory.name}
+                                </strong>
+                                <small>/{subcategory.slug}</small>
+                                <small>
+                                  {subcategory._count.products} Products
+                                </small>
+                              </div>
+
+                              <details className="edit-details">
+                                <summary>Edit Subcategory</summary>
+
+                                <form
+                                  action={updateSubcategory}
+                                  className="edit-form"
+                                >
+                                  <input
+                                    type="hidden"
+                                    name="scope"
+                                    value={scope}
+                                  />
+
+                                  <input
+                                    type="hidden"
+                                    name="id"
+                                    value={subcategory.id}
+                                  />
+
+                                  <label>
+                                    Subcategory Name
+                                    <input
+                                      name="name"
+                                      required
+                                      maxLength={100}
+                                      defaultValue={subcategory.name}
+                                    />
+                                  </label>
+
+                                  <label>
+                                    URL Slug
+                                    <input
+                                      name="slug"
+                                      required
+                                      maxLength={100}
+                                      defaultValue={subcategory.slug}
+                                    />
+                                  </label>
+
+                                  <label className="full">
+                                    Description
+                                    <textarea
+                                      name="description"
+                                      rows={3}
+                                      maxLength={2000}
+                                      defaultValue={
+                                        subcategory.description || ""
+                                      }
+                                    />
+                                  </label>
+
+                                  <button
+                                    type="submit"
+                                    className="primary-button"
+                                  >
+                                    Save Subcategory
+                                  </button>
+                                </form>
+                              </details>
+                            </article>
+                          )
+                        )}
+                      </div>
+                    )}
+                  </div>
 
                   <details className="edit-details">
                     <summary>Edit Category</summary>
@@ -514,9 +789,7 @@ export default async function CategoriesPage({
                           name="description"
                           rows={3}
                           maxLength={2000}
-                          defaultValue={
-                            category.description || ""
-                          }
+                          defaultValue={category.description || ""}
                         />
                       </label>
 
@@ -722,7 +995,8 @@ export default async function CategoriesPage({
         }
 
         .categories-page input,
-        .categories-page textarea {
+        .categories-page textarea,
+        .categories-page select {
           box-sizing: border-box;
           width: 100%;
           min-width: 0;
@@ -738,7 +1012,8 @@ export default async function CategoriesPage({
         }
 
         .categories-page input:focus,
-        .categories-page textarea:focus {
+        .categories-page textarea:focus,
+        .categories-page select:focus {
           border-color: var(--cyan);
           box-shadow: 0 0 0 2px rgba(56,223,245,.12);
         }
@@ -873,6 +1148,53 @@ export default async function CategoriesPage({
           font-size: 10px;
           line-height: 1.8;
           overflow-wrap: anywhere;
+        }
+
+        .subcategory-section {
+          margin-top: 16px;
+          padding: 13px;
+          border: 1px solid rgba(56,223,245,.2);
+          border-radius: 11px;
+          background: var(--surface);
+        }
+
+        .subcategory-heading {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          margin-bottom: 11px;
+          color: var(--cyan);
+          font-size: 12px;
+        }
+
+        .subcategory-heading span {
+          padding: 4px 9px;
+          border-radius: 20px;
+          background: var(--surface-strong);
+          font-size: 10px;
+        }
+
+        .subcategory-list {
+          display: grid;
+          gap: 9px;
+        }
+
+        .subcategory-card {
+          padding: 11px;
+          border: 1px solid rgba(128,160,180,.25);
+          border-radius: 9px;
+          background: var(--surface-strong);
+        }
+
+        .subcategory-info {
+          display: grid;
+          gap: 5px;
+          font-size: 11px;
+        }
+
+        .subcategory-info small {
+          color: var(--muted);
+          font-size: 9px;
         }
 
         .edit-details {
