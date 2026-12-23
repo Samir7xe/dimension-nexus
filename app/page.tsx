@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -7,7 +8,11 @@ import BrandLogo from "@/components/BrandLogo";
 import BrandWordmark from "@/components/BrandWordmark";
 import FashionEntryCard from "@/components/FashionEntryCard";
 import SiteHeader from "@/components/SiteHeader";
-import { useLanguage, type SiteLanguage } from "@/components/LanguageProvider";
+import {
+  useLanguage,
+  type SiteLanguage,
+} from "@/components/LanguageProvider";
+import { useProductData } from "@/components/ProductDataProvider";
 
 type Language = SiteLanguage;
 
@@ -243,9 +248,14 @@ export default function Home() {
   const { language } = useLanguage();
   const [introVisible, setIntroVisible] = useState(false);
 
-  const [products, setProducts] = useState<Product[]>([]);
-  const [productsLoading, setProductsLoading] = useState(true);
-  const [productsError, setProductsError] = useState(false);
+  const {
+    products: cachedProducts,
+    productsReady,
+    productsError,
+  } = useProductData();
+
+  const products = cachedProducts as unknown as Product[];
+  const productsLoading = !productsReady;
 
   // Read the state prepared by app/layout.tsx before the first paint.
   useEffect(() => {
@@ -276,69 +286,6 @@ export default function Home() {
 
   const t = translations[language];
   const isRTL = language === "AR";
-
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-
-    async function loadProducts() {
-      try {
-        setProductsLoading(true);
-        setProductsError(false);
-
-        const response = await fetch("/api/products?facets=false", {
-          method: "GET",
-          cache: "no-store",
-          signal: controller.signal,
-        });
-
-        if (!response.ok) {
-          throw new Error("Could not load products");
-        }
-
-        const data = await response.json();
-
-        if (!active) return;
-
-        if (data.success && Array.isArray(data.products)) {
-          setProducts(
-            data.products.filter((product: Product) =>
-              [
-                "ANDROID_APK",
-                "PLAY_STORE_APP",
-                "WEBSITE",
-                "WEB_APP",
-                "ONLINE_TOOL",
-                "DIGITAL_PRODUCT",
-              ].includes(product.type),
-            ),
-          );
-        } else {
-          setProducts([]);
-          setProductsError(true);
-        }
-      } catch (error) {
-        if (
-          active &&
-          !(error instanceof Error && error.name === "AbortError")
-        ) {
-          setProducts([]);
-          setProductsError(true);
-        }
-      } finally {
-        if (active) {
-          setProductsLoading(false);
-        }
-      }
-    }
-
-    loadProducts();
-
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, []);
 
   function handleIntroComplete() {
     document.documentElement.dataset.introState = "complete";
