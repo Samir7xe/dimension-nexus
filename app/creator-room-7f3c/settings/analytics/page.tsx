@@ -381,7 +381,7 @@ export default async function AnalyticsPage() {
 
   return (
     <AdminShell
-      activeGroup="settings"
+      activeGroup="information"
       title="Analytics"
       description="Website visitors, views, affiliate clicks and product performance."
     >
