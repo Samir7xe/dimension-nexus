@@ -17,6 +17,9 @@ const MAX_JSON_BODY_SIZE = 32 * 1024;
 const SIGNED_URL_EXPIRES_IN = 60 * 60;
 const MAX_PREVIEW_IDS = 100;
 
+// External Storage requests must not wait indefinitely.
+const EXTERNAL_REQUEST_TIMEOUT_MS = 15_000;
+
 const ALLOWED_TYPES: Record<
   string,
   { mediaType: "IMAGE"; extension: string }
@@ -162,13 +165,29 @@ async function supabaseRequest(
     headers["Content-Type"] = "application/json";
   }
 
-  return fetch(path, {
-    method,
-    headers,
-    ...(body ? { body: JSON.stringify(body) } : {}),
-    cache: "no-store",
-    redirect: "error",
-  });
+  try {
+    return await fetch(path, {
+      method,
+      headers,
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(EXTERNAL_REQUEST_TIMEOUT_MS),
+    });
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.name === "TimeoutError" || error.name === "AbortError")
+    ) {
+      throw new Error(
+        `Supabase ${method} request timed out after ${
+          EXTERNAL_REQUEST_TIMEOUT_MS / 1000
+        } seconds.`
+      );
+    }
+
+    throw error;
+  }
 }
 
 function getErrorMessage(data: unknown) {
@@ -353,6 +372,8 @@ async function createUploadUrl(data: JsonRecord) {
   const endpoint =
     `${url}/storage/v1/object/upload/sign/${BUCKET}/${encodeStoragePath(storageKey)}`;
 
+  console.info("[Admin Media] Creating Supabase upload URL.");
+
   const response = await supabaseRequest(
     endpoint,
     "POST",
@@ -412,6 +433,8 @@ async function createUploadUrl(data: JsonRecord) {
       502
     );
   }
+
+  console.info("[Admin Media] Supabase upload URL created.");
 
   return jsonSuccess({
     success: true,
@@ -475,6 +498,7 @@ async function verifyR2Image(
     },
     cache: "no-store",
     redirect: "error",
+    signal: AbortSignal.timeout(EXTERNAL_REQUEST_TIMEOUT_MS),
   });
 
   if (!response.ok && response.status !== 206) {
@@ -535,12 +559,15 @@ async function completeUpload(data: JsonRecord) {
   }
 
   if (isR2) {
+    console.info("[Admin Media] Verifying existing R2 image.");
     await verifyR2Image(storageKey, mimeType, fileSize);
   } else {
     const { url, key } = getSupabaseConfig();
 
     const objectEndpoint =
       `${url}/storage/v1/object/${BUCKET}/${encodeStoragePath(storageKey)}`;
+
+    console.info("[Admin Media] Checking Supabase uploaded object.");
 
     const objectResponse = await supabaseRequest(
       objectEndpoint,
@@ -593,6 +620,8 @@ async function completeUpload(data: JsonRecord) {
       );
     }
 
+    console.info("[Admin Media] Verifying image file signature.");
+
     const verificationResponse = await supabaseRequest(
       objectEndpoint,
       "GET",
@@ -637,6 +666,8 @@ async function completeUpload(data: JsonRecord) {
     }
   }
 
+  console.info("[Admin Media] Checking existing media record.");
+
   const existing = await prisma.mediaAsset.findFirst({
     where: { storageKey },
     select: { id: true },
@@ -650,6 +681,8 @@ async function completeUpload(data: JsonRecord) {
   }
 
   try {
+    console.info("[Admin Media] Saving media record to database.");
+
     const media = await prisma.mediaAsset.create({
       data: {
         name: fileName,
@@ -674,6 +707,8 @@ async function completeUpload(data: JsonRecord) {
         createdAt: true,
       },
     });
+
+    console.info("[Admin Media] Media record saved successfully.");
 
     return jsonSuccess({
       success: true,
@@ -911,22 +946,66 @@ export async function POST(request: NextRequest) {
       ? data.action
       : "";
 
+  const requestId = randomUUID();
+  const startedAt = Date.now();
+
+  console.info("[Admin Media] Request started.", {
+    requestId,
+    action,
+  });
+
   try {
+    let response: NextResponse;
+
     switch (action) {
       case "sign":
-        return await createUploadUrl(data);
+        response = await createUploadUrl(data);
+        break;
 
       case "complete":
-        return await completeUpload(data);
+        response = await completeUpload(data);
+        break;
 
       case "preview":
-        return await createPreviewUrls(data);
+        response = await createPreviewUrls(data);
+        break;
 
       default:
-        return jsonError("Unknown media action.");
+        response = jsonError("Unknown media action.");
+        break;
     }
+
+    console.info("[Admin Media] Request completed.", {
+      requestId,
+      action,
+      durationMs: Date.now() - startedAt,
+      status: response.status,
+    });
+
+    return response;
   } catch (error) {
-    console.error("Admin media API failed:", error);
+    const isTimeout =
+      error instanceof Error &&
+      (error.name === "TimeoutError" ||
+        error.name === "AbortError" ||
+        error.message.toLowerCase().includes("timed out"));
+
+    console.error("[Admin Media] Request failed.", {
+      requestId,
+      action,
+      durationMs: Date.now() - startedAt,
+      error:
+        error instanceof Error
+          ? error.message
+          : String(error),
+    });
+
+    if (isTimeout) {
+      return jsonError(
+        "Storage সার্ভার নির্ধারিত সময়ের মধ্যে উত্তর দেয়নি। কিছুক্ষণ পরে আবার চেষ্টা করুন।",
+        504
+      );
+    }
 
     return jsonError(
       "Media প্রক্রিয়া সম্পন্ন করা যায়নি। Supabase/R2 configuration ও server logs পরীক্ষা করুন।",
