@@ -8,6 +8,7 @@ import {
   useLanguage,
   type SiteLanguage,
 } from "@/components/LanguageProvider";
+import { useProductData } from "@/components/ProductDataProvider";
 
 type FashionProduct = {
   id: string;
@@ -34,13 +35,6 @@ type FashionSection = {
   description: string | null;
   displayOrder: number;
   products: FashionProduct[];
-};
-
-type FashionApiResponse = {
-  success: boolean;
-  collections?: FashionSection[];
-  categories?: FashionSection[];
-  products?: FashionProduct[];
 };
 
 const FASHION_TRANSLATIONS: Record<
@@ -395,6 +389,7 @@ function FashionCarousel({
                         src={product.image}
                         alt={product.imageAlt || product.name}
                         loading="lazy"
+                        decoding="async"
                       />
                     ) : (
                       <span className="fashion-image-placeholder">
@@ -486,56 +481,33 @@ export default function FashionPage() {
   const { language } = useLanguage();
   const t = FASHION_TRANSLATIONS[language];
 
-  const [collections, setCollections] = useState<
-    FashionSection[]
-  >([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const {
+    fashionData,
+    fashionReady,
+    fashionError,
+    refreshAll,
+  } = useProductData();
 
-  const loadCollections = useCallback(async () => {
-    setLoading(true);
-    setError(false);
+  const collections = (
+    Array.isArray(fashionData?.categories)
+      ? fashionData.categories
+      : []
+  ) as unknown as FashionSection[];
 
-    try {
-      const response = await fetch("/api/fashion/collections", {
-        cache: "no-store",
-      });
+  const loading = !fashionReady && !fashionError;
+  const error = fashionError && !fashionReady;
 
-      if (!response.ok) {
-        throw new Error("Fashion collections could not be loaded.");
-      }
+  const visibleCollections = collections
+    .filter(
+      (section) =>
+        Array.isArray(section.products) &&
+        section.products.length > 0
+    )
+    .sort((a, b) => a.displayOrder - b.displayOrder);
 
-      const data: FashionApiResponse = await response.json();
-
-      if (!data.success) {
-        throw new Error("Invalid collections response.");
-      }
-
-      const sections = Array.isArray(data.categories)
-        ? data.categories
-        : [];
-
-      setCollections(
-        sections
-          .filter(
-            (section) =>
-              Array.isArray(section.products) &&
-              section.products.length > 0
-          )
-          .sort(
-            (a, b) => a.displayOrder - b.displayOrder
-          )
-      );
-    } catch {
-      setError(true);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadCollections();
-  }, [loadCollections]);
+  const retryLoading = useCallback(() => {
+    void refreshAll();
+  }, [refreshAll]);
 
   return (
     <main className="fashion-page">
@@ -563,19 +535,19 @@ export default function FashionPage() {
 
             <button
               type="button"
-              onClick={() => void loadCollections()}
+              onClick={retryLoading}
             >
               {t.retry}
             </button>
           </div>
-        ) : collections.length === 0 ? (
+        ) : visibleCollections.length === 0 ? (
           <div className="fashion-empty">
             <span>✦</span>
             <h2>{t.emptyTitle}</h2>
             <p>{t.emptyMessage}</p>
           </div>
         ) : (
-          collections.map((collection) => (
+          visibleCollections.map((collection) => (
             <FashionCarousel
               key={collection.id}
               collection={collection}
@@ -653,7 +625,6 @@ export default function FashionPage() {
           scroll-margin-top: 85px;
         }
 
-        /* Entire category heading row is one clickable link. */
         .fashion-collection-heading {
           width: 100%;
           box-sizing: border-box;
@@ -782,7 +753,6 @@ export default function FashionPage() {
           font-size: 48px;
         }
 
-        /* No colored panel or oversized empty area below the image. */
         .fashion-product-info {
           box-sizing: border-box;
           width: 100%;
