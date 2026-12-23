@@ -78,22 +78,12 @@ export default async function PublishingPage({
       title="Publishing"
       description="Dimension Nexus Admin Control Center."
     >
-      {type === "apk-application" ? (
-        <ApkPublishingForm />
-      ) : type === "play-store-app" ? (
-        <PlayStorePublishingForm />
-      ) : type === "online-tools" ? (
-        <OnlineToolsPublishingForm />
-      ) : type === "digital-products" ? (
-        <DigitalProductsPublishingForm />
-      ) : (
-        <PublishingForm
-          title={config.title}
-          productType={config.type}
-          description={config.description}
-          productId={type === "fashion" ? productId : undefined}
-        />
-      )}
+            <PublishingForm
+        title={config.title}
+        productType={config.type}
+        description={config.description}
+        productId={productId}
+      />
     </AdminShell>
   );
 }
