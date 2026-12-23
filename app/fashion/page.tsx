@@ -350,22 +350,28 @@ function FashionCarousel({
 
   if (!products.length) return null;
 
+  const allGridHref = "/products";
+
   return (
     <section
       className="fashion-collection"
       id={`fashion-category-${collection.slug}`}
     >
       <div className="fashion-collection-heading">
-        <h2>{collection.name}</h2>
+        <Link
+          href={allGridHref}
+          className="fashion-category-title"
+          aria-label={`${t.viewAll} ${collection.name}`}
+        >
+          <h2>{collection.name}</h2>
+        </Link>
 
         <Link
-          href={`/fashion/collections/${encodeURIComponent(
-            collection.slug
-          )}`}
+          href={allGridHref}
           className="fashion-category-arrow"
           aria-label={`${t.viewAll} ${collection.name}`}
         >
-          <span aria-hidden="true">›</span>
+          <span aria-hidden="true">‹</span>
         </Link>
       </div>
 
@@ -423,43 +429,45 @@ function FashionCarousel({
                     {product.name}
                   </Link>
 
-                  {product.shopUrl ? (
-                    <a
-                      href={product.shopUrl}
-                      target="_blank"
-                      rel="noopener noreferrer sponsored"
-                      className="fashion-shop-button"
-                      onClick={() =>
-                        trackFashionShopClick(product.slug)
-                      }
-                      aria-label={`${t.shop}: ${product.name}`}
-                    >
-                      {t.shop}
-                      <span aria-hidden="true">↗</span>
-                    </a>
-                  ) : (
-                    <span
-                      className="fashion-shop-button disabled"
-                      aria-disabled="true"
-                    >
-                      {t.shopUnavailable}
-                    </span>
-                  )}
+                  <div className="fashion-product-action-row">
+                    <div className="fashion-price-row">
+                      {sellingPrice ? (
+                        <span className="fashion-selling-price">
+                          {sellingPrice}
+                        </span>
+                      ) : (
+                        <span className="fashion-price-unavailable">
+                          {t.priceUnavailable}
+                        </span>
+                      )}
 
-                  <div className="fashion-price-row">
-                    {sellingPrice ? (
-                      <span className="fashion-selling-price">
-                        {sellingPrice}
-                      </span>
+                      {originalPrice && (
+                        <span className="fashion-original-price">
+                          {originalPrice}
+                        </span>
+                      )}
+                    </div>
+
+                    {product.shopUrl ? (
+                      <a
+                        href={product.shopUrl}
+                        target="_blank"
+                        rel="noopener noreferrer sponsored"
+                        className="fashion-shop-button"
+                        onClick={() =>
+                          trackFashionShopClick(product.slug)
+                        }
+                        aria-label={`${t.shop}: ${product.name}`}
+                      >
+                        {t.shop}
+                        <span aria-hidden="true">↗</span>
+                      </a>
                     ) : (
-                      <span className="fashion-price-unavailable">
-                        {t.priceUnavailable}
-                      </span>
-                    )}
-
-                    {originalPrice && (
-                      <span className="fashion-original-price">
-                        {originalPrice}
+                      <span
+                        className="fashion-shop-button disabled"
+                        aria-disabled="true"
+                      >
+                        {t.shopUnavailable}
                       </span>
                     )}
                   </div>
@@ -472,21 +480,6 @@ function FashionCarousel({
 
       {products.length > 1 && (
         <div className="fashion-carousel-controls">
-          <button
-            type="button"
-            className="fashion-carousel-arrow"
-            onClick={() =>
-              scrollToProduct(
-                activeIndex <= 0
-                  ? products.length - 1
-                  : activeIndex - 1
-              )
-            }
-            aria-label="Previous product"
-          >
-            ‹
-          </button>
-
           <div className="fashion-carousel-dots">
             {products.map((product, index) => (
               <button
@@ -500,15 +493,6 @@ function FashionCarousel({
               />
             ))}
           </div>
-
-          <button
-            type="button"
-            className="fashion-carousel-arrow"
-            onClick={moveNext}
-            aria-label="Next product"
-          >
-            ›
-          </button>
         </div>
       )}
     </section>
@@ -638,7 +622,6 @@ export default function FashionPage() {
           z-index: 1000;
         }
 
-        /* Instagram-like circular back control */
         .fashion-sticky-header :global(.site-header-back) {
           width: 40px !important;
           height: 40px !important;
@@ -699,11 +682,22 @@ export default function FashionPage() {
           border-bottom: 2px solid var(--line);
         }
 
+        .fashion-category-title {
+          min-width: 0;
+          color: inherit;
+          text-decoration: none;
+        }
+
         .fashion-collection-heading h2 {
           margin: 0;
           color: var(--text);
           font-size: 17px;
           font-weight: 850;
+          transition: color .2s ease;
+        }
+
+        .fashion-category-title:hover h2 {
+          color: var(--cyan);
         }
 
         .fashion-category-arrow {
@@ -716,9 +710,20 @@ export default function FashionPage() {
           border-radius: 50%;
           background: var(--panel);
           color: var(--cyan);
-          font-size: 28px;
+          font-size: 27px;
+          font-weight: 400;
           line-height: 1;
           text-decoration: none;
+          transition:
+            background .2s ease,
+            border-color .2s ease,
+            transform .2s ease;
+        }
+
+        .fashion-category-arrow:hover {
+          background: rgba(56, 223, 245, .1);
+          border-color: var(--cyan);
+          transform: translateX(-2px);
         }
 
         .fashion-carousel-shell {
@@ -798,7 +803,7 @@ export default function FashionPage() {
           height: 135px;
           display: flex;
           flex-direction: column;
-          align-items: flex-start;
+          align-items: stretch;
           padding: 9px 13px 10px;
           overflow: hidden;
         }
@@ -806,6 +811,7 @@ export default function FashionPage() {
         .fashion-product-name {
           display: block;
           width: 100%;
+          flex-shrink: 0;
           overflow: hidden;
           color: var(--text);
           font-size: 13px;
@@ -816,48 +822,36 @@ export default function FashionPage() {
           white-space: nowrap;
         }
 
-        .fashion-shop-button {
-          min-height: 29px;
-          margin-top: 5px;
-          padding: 5px 12px;
-          display: inline-flex;
+        .fashion-product-action-row {
+          width: 100%;
+          min-width: 0;
+          display: flex;
           align-items: center;
-          justify-content: center;
-          gap: 7px;
-          border: 1px solid rgba(76, 227, 160, .45);
-          border-radius: 7px;
-          background: rgba(76, 227, 160, .1);
-          color: #35c98a;
-          font-size: 10px;
-          font-weight: 850;
-          text-decoration: none;
-          cursor: pointer;
-        }
-
-        .fashion-shop-button.disabled {
-          opacity: .6;
-          cursor: not-allowed;
+          justify-content: space-between;
+          gap: 8px;
+          margin-top: 7px;
         }
 
         .fashion-price-row {
-          width: 100%;
+          min-width: 0;
           display: flex;
-          align-items: center;
+          align-items: baseline;
           flex-wrap: wrap;
-          gap: 8px;
-          margin-top: 5px;
+          gap: 5px;
         }
 
         .fashion-selling-price {
           color: var(--cyan);
           font-size: 13px;
           font-weight: 900;
+          white-space: nowrap;
         }
 
         .fashion-original-price {
           color: var(--muted);
           font-size: 10px;
           text-decoration: line-through;
+          white-space: nowrap;
         }
 
         .fashion-price-unavailable {
@@ -865,27 +859,45 @@ export default function FashionPage() {
           font-size: 10px;
         }
 
+        .fashion-shop-button {
+          min-height: 29px;
+          flex-shrink: 0;
+          padding: 5px 10px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          border: 1px solid var(--line);
+          border-radius: 7px;
+          background: var(--bg-soft);
+          color: var(--text);
+          font-size: 10px;
+          font-weight: 850;
+          text-decoration: none;
+          white-space: nowrap;
+          cursor: pointer;
+          transition:
+            border-color .2s ease,
+            color .2s ease,
+            background .2s ease;
+        }
+
+        .fashion-shop-button:hover {
+          border-color: var(--cyan);
+          background: rgba(56, 223, 245, .08);
+          color: var(--cyan);
+        }
+
+        .fashion-shop-button.disabled {
+          opacity: .6;
+          cursor: not-allowed;
+        }
+
         .fashion-carousel-controls {
           display: flex;
           align-items: center;
           justify-content: center;
-          gap: 15px;
           margin-top: 10px;
-        }
-
-        .fashion-carousel-arrow {
-          width: 27px;
-          height: 27px;
-          padding: 0;
-          display: grid;
-          place-items: center;
-          border: 1px solid var(--line);
-          border-radius: 50%;
-          background: var(--panel);
-          color: var(--cyan);
-          font-size: 20px;
-          line-height: 1;
-          cursor: pointer;
         }
 
         .fashion-carousel-dots {
@@ -903,6 +915,9 @@ export default function FashionPage() {
           border-radius: 10px;
           background: var(--line);
           cursor: pointer;
+          transition:
+            width .2s ease,
+            background .2s ease;
         }
 
         .fashion-carousel-dots button.active {
@@ -955,7 +970,9 @@ export default function FashionPage() {
         }
 
         @keyframes fashion-spin {
-          to { transform: rotate(360deg); }
+          to {
+            transform: rotate(360deg);
+          }
         }
 
         .fashion-footer {
@@ -995,6 +1012,16 @@ export default function FashionPage() {
           .fashion-product-card {
             flex-basis: min(350px, calc(100vw - 30px));
             width: min(350px, calc(100vw - 30px));
+          }
+
+          .fashion-product-action-row {
+            gap: 6px;
+          }
+
+          .fashion-shop-button {
+            padding-right: 8px;
+            padding-left: 8px;
+            font-size: 9px;
           }
 
           .fashion-footer {
