@@ -1,3 +1,4 @@
+
 import { notFound, redirect } from "next/navigation";
 import { getAdminSession } from "@/lib/admin-auth";
 import { AdminShell } from "../../../admin-shell";
@@ -46,8 +47,10 @@ type PublishingSlug = keyof typeof PUBLISHING_TYPES;
 
 export default async function PublishingPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ type: string }>;
+  searchParams?: Promise<{ productId?: string }>;
 }) {
   const session = await getAdminSession();
 
@@ -56,6 +59,11 @@ export default async function PublishingPage({
   }
 
   const { type } = await params;
+  const query = searchParams ? await searchParams : {};
+  const productId =
+    typeof query.productId === "string"
+      ? query.productId.trim()
+      : undefined;
 
   if (!(type in PUBLISHING_TYPES)) {
     notFound();
@@ -83,6 +91,7 @@ export default async function PublishingPage({
           title={config.title}
           productType={config.type}
           description={config.description}
+          productId={type === "fashion" ? productId : undefined}
         />
       )}
     </AdminShell>
