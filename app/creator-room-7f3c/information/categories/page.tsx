@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { AdminShell } from "../../admin-shell";
 import CategoryOrderManager from "./category-order-manager";
 import type { CategoryOrderItem } from "./category-order-manager";
+import SubmitButton from "./submit-button";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
 
@@ -529,9 +530,9 @@ export default async function CategoriesPage({
               />
             </label>
 
-            <button type="submit" className="primary-button">
+            <SubmitButton pendingText="Adding Category...">
               Add Category
-            </button>
+            </SubmitButton>
           </form>
         </section>
 
@@ -596,9 +597,9 @@ export default async function CategoriesPage({
               />
             </label>
 
-            <button type="submit" className="primary-button">
+            <SubmitButton pendingText="Adding Subcategory...">
               Add Subcategory
-            </button>
+            </SubmitButton>
           </form>
         </section>
 
@@ -729,12 +730,9 @@ export default async function CategoriesPage({
                                     />
                                   </label>
 
-                                  <button
-                                    type="submit"
-                                    className="primary-button"
-                                  >
+                                  <SubmitButton pendingText="Saving Subcategory...">
                                     Save Subcategory
-                                  </button>
+                                  </SubmitButton>
                                 </form>
                               </details>
                             </article>
@@ -793,12 +791,9 @@ export default async function CategoriesPage({
                         />
                       </label>
 
-                      <button
-                        type="submit"
-                        className="primary-button"
-                      >
+                      <SubmitButton pendingText="Saving Category...">
                         Save Category
-                      </button>
+                      </SubmitButton>
                     </form>
                   </details>
                 </article>
