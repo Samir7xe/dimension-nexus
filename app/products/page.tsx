@@ -1,13 +1,14 @@
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback } from "react";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import {
   useLanguage,
   type SiteLanguage,
 } from "@/components/LanguageProvider";
+import { useProductData } from "@/components/ProductDataProvider";
 
 type ProductImage = {
   id: string;
@@ -30,13 +31,6 @@ type Product = {
     displayOrder: number;
     media: ProductImage;
   }[];
-};
-
-type ProductsResponse = {
-  success: boolean;
-  products: Product[];
-  total: number;
-  totalPages: number;
 };
 
 const TRANSLATIONS: Partial<
@@ -166,136 +160,25 @@ function getTypeLabel(type: string): string {
 
 export default function ProductsPage() {
   const { language } = useLanguage();
+  const {
+    products: cachedProducts,
+    productsReady,
+    productsError,
+    refreshAll,
+  } = useProductData();
 
   const t =
     TRANSLATIONS[language] ||
     TRANSLATIONS.EN!;
 
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const products = cachedProducts as unknown as Product[];
 
-  const loadProducts = useCallback(
-    async (signal?: AbortSignal) => {
-      setLoading(true);
-      setError(false);
+  const loading = !productsReady && !productsError;
+  const error = productsError && !productsReady;
 
-      try {
-        const query = new URLSearchParams();
-
-        query.set("page", "1");
-        query.set("limit", "100");
-        query.set("facets", "false");
-
-        const firstResponse = await fetch(
-          `/api/products?${query.toString()}`,
-          {
-            method: "GET",
-            cache: "no-store",
-            signal,
-          }
-        );
-
-        if (!firstResponse.ok) {
-          throw new Error("Products request failed.");
-        }
-
-        const firstData =
-          (await firstResponse.json()) as ProductsResponse;
-
-        if (
-          !firstData.success ||
-          !Array.isArray(firstData.products)
-        ) {
-          throw new Error("Invalid products response.");
-        }
-
-        let allProducts = [...firstData.products];
-
-        const totalPages = Math.min(
-          Math.max(firstData.totalPages || 1, 1),
-          100
-        );
-
-        if (totalPages > 1) {
-          const remainingRequests = Array.from(
-            { length: totalPages - 1 },
-            (_, index) => index + 2
-          );
-
-          const remainingResults = await Promise.all(
-            remainingRequests.map(async (page) => {
-              const pageQuery = new URLSearchParams(query);
-              pageQuery.set("page", String(page));
-
-              const response = await fetch(
-                `/api/products?${pageQuery.toString()}`,
-                {
-                  method: "GET",
-                  cache: "no-store",
-                  signal,
-                }
-              );
-
-              if (!response.ok) {
-                throw new Error(
-                  "A product page could not be loaded."
-                );
-              }
-
-              const data =
-                (await response.json()) as ProductsResponse;
-
-              if (
-                !data.success ||
-                !Array.isArray(data.products)
-              ) {
-                throw new Error("Invalid products page.");
-              }
-
-              return data.products;
-            })
-          );
-
-          allProducts = [
-            ...allProducts,
-            ...remainingResults.flat(),
-          ];
-        }
-
-        if (signal?.aborted) return;
-
-        // Show every published and visible product.
-        // Do not exclude Fashion or any other product type.
-        setProducts(allProducts);
-      } catch (err) {
-        if (
-          err instanceof Error &&
-          err.name === "AbortError"
-        ) {
-          return;
-        }
-
-        setProducts([]);
-        setError(true);
-      } finally {
-        if (!signal?.aborted) {
-          setLoading(false);
-        }
-      }
-    },
-    []
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    void loadProducts(controller.signal);
-
-    return () => {
-      controller.abort();
-    };
-  }, [loadProducts]);
+  const retryLoading = useCallback(() => {
+    void refreshAll();
+  }, [refreshAll]);
 
   return (
     <main className="all-products-page">
@@ -322,7 +205,7 @@ export default function ProductsPage() {
 
             <button
               type="button"
-              onClick={() => void loadProducts()}
+              onClick={retryLoading}
             >
               {t.retry}
             </button>
