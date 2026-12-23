@@ -54,12 +54,17 @@ function getImageUrl(image: PublicImage | null) {
   return null;
 }
 
+/**
+ * Fashion products can belong to any visible category
+ * whose scope is FASHION.
+ *
+ * Do not hardcode a single category slug such as "fashion".
+ */
 const PUBLIC_PRODUCT_FILTER: Prisma.ProductWhereInput = {
   publishStatus: "published",
   isVisible: true,
   category: {
     is: {
-      slug: "fashion",
       scope: "FASHION",
       isVisible: true,
     },
@@ -206,9 +211,9 @@ export async function GET() {
     const [
       collections,
       allProducts,
-      fashionCategory,
+      fashionCategories,
     ] = await Promise.all([
-      // Existing Fashion Collection system remains unchanged.
+      // Keep the existing Fashion Collection system unchanged.
       prisma.fashionCollection.findMany({
         where: {
           isActive: true,
@@ -251,7 +256,7 @@ export async function GET() {
         ],
       }),
 
-      // Existing all-products response remains available.
+      // Return all published and visible Fashion products.
       prisma.product.findMany({
         where: PUBLIC_PRODUCT_FILTER,
         select: PUBLIC_PRODUCT_SELECT,
@@ -261,10 +266,10 @@ export async function GET() {
         ],
       }),
 
-      // Fashion categories and subcategories use the saved admin order.
-      prisma.category.findFirst({
+      // Fetch every visible Fashion category, not just one
+      // category with the slug "fashion".
+      prisma.category.findMany({
         where: {
-          slug: "fashion",
           scope: "FASHION",
           isVisible: true,
         },
@@ -295,7 +300,6 @@ export async function GET() {
                   publishStatus: "published",
                   category: {
                     is: {
-                      slug: "fashion",
                       scope: "FASHION",
                       isVisible: true,
                     },
@@ -325,6 +329,10 @@ export async function GET() {
             ],
           },
         },
+        orderBy: [
+          { displayOrder: "asc" },
+          { createdAt: "asc" },
+        ],
       }),
     ]);
 
@@ -360,32 +368,35 @@ export async function GET() {
       )
     );
 
-    // Convert the Fashion category and its subcategories into
-    // the category sections consumed by the Fashion page.
-    const categorySections = fashionCategory
-      ? await Promise.all([
-          ...(fashionCategory.products.length > 0
-            ? [
-                {
-                  id: fashionCategory.id,
-                  name: fashionCategory.name,
-                  slug: fashionCategory.slug,
-                  description: null,
-                  displayOrder: fashionCategory.displayOrder,
-                  products: await Promise.all(
-                    fashionCategory.products.map((product) =>
-                      serializeProduct(
-                        product,
-                        product.displayOrder
-                      )
-                    )
-                  ),
-                },
-              ]
-            : []),
+    // Build sections for every Fashion category
+    // and its corresponding subcategories.
+    const categorySections = (
+      await Promise.all(
+        fashionCategories.map(async (category) => {
+          const sections = [];
 
-          ...await Promise.all(
-            fashionCategory.subcategories.map(async (subcategory) => ({
+          // Products directly assigned to the main category.
+          if (category.products.length > 0) {
+            sections.push({
+              id: category.id,
+              name: category.name,
+              slug: category.slug,
+              description: null,
+              displayOrder: category.displayOrder,
+              products: await Promise.all(
+                category.products.map((product) =>
+                  serializeProduct(
+                    product,
+                    product.displayOrder
+                  )
+                )
+              ),
+            });
+          }
+
+          // Products assigned to each subcategory.
+          const subcategorySections = await Promise.all(
+            category.subcategories.map(async (subcategory) => ({
               id: subcategory.id,
               name: subcategory.name,
               slug: subcategory.slug,
@@ -400,9 +411,14 @@ export async function GET() {
                 )
               ),
             }))
-          ),
-        ])
-      : [];
+          );
+
+          sections.push(...subcategorySections);
+
+          return sections;
+        })
+      )
+    ).flat();
 
     return NextResponse.json(
       {
