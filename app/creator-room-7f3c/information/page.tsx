@@ -29,15 +29,6 @@ const modules = [
     icon: "▧",
     href: "/creator-room-7f3c/information/media",
   },
-  {
-    number: "04",
-    title: "Categories",
-    description: "Organize product types, categories and subcategories.",
-    category: "ORGANIZATION",
-    icon: "▤",
-    href: "/creator-room-7f3c/information/categories",
-  },
-  {
     number: "05",
     title: "Website Content",
     description: "Manage existing website content and content modules.",
@@ -92,7 +83,6 @@ const categories = [
   "PRODUCTS",
   "FASHION",
   "MEDIA",
-  "ORGANIZATION",
   "CONTENT",
   "USERS",
   "SUPPORT",
