@@ -115,7 +115,10 @@ export default async function ProductDepartmentPage({
             </span>
           </div>
 
-          <ProductManager department={config.managerDepartment} />
+                    <ProductManager
+            department={config.managerDepartment}
+            showForm={false}
+          />
         </section>
       </main>
 
