@@ -1,4 +1,3 @@
-
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -92,11 +91,12 @@ async function findPublicFashionProduct(slug: string) {
   return prisma.product.findFirst({
     where: {
       slug,
+      type: "FASHION",
       publishStatus: "published",
       isVisible: true,
       category: {
         is: {
-          slug: "fashion",
+          scope: "FASHION",
           isVisible: true,
         },
       },
