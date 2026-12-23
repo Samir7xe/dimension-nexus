@@ -7,12 +7,14 @@ type Props = {
   children: React.ReactNode;
   pendingText: string;
   className?: string;
+  disabled?: boolean;
 };
 
 export default function SubmitButton({
   children,
   pendingText,
   className = "primary-button",
+  disabled = false,
 }: Props) {
   const { pending } = useFormStatus();
 
@@ -20,7 +22,7 @@ export default function SubmitButton({
     <button
       type="submit"
       className={className}
-      disabled={pending}
+      disabled={pending || disabled}
       aria-live="polite"
       aria-busy={pending}
     >
@@ -43,6 +45,10 @@ export default function SubmitButton({
 
         button:disabled {
           opacity: .7;
+          cursor: not-allowed;
+        }
+
+        button[aria-busy="true"] {
           cursor: wait;
         }
 
