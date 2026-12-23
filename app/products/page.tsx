@@ -12,6 +12,9 @@ type FashionProduct = {
   slug: string;
   image: string | null;
   imageAlt: string | null;
+  sellingPrice: number | null;
+  originalPrice: number | null;
+  currency: string;
   gallery?: {
     fileUrl: string;
     altText: string | null;
@@ -73,6 +76,21 @@ function getProductImage(product: FashionProduct): string | null {
   );
 
   return colorImage?.fileUrl || null;
+}
+
+function formatPrice(
+  amount: number,
+  currency: string
+): string {
+  try {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: currency || "INR",
+      maximumFractionDigits: 0,
+    }).format(amount);
+  } catch {
+    return `${currency || "INR"} ${amount.toLocaleString("en-IN")}`;
+  }
 }
 
 export default function ProductsPage() {
@@ -181,6 +199,14 @@ export default function ProductsPage() {
             {products.map((product) => {
               const image = getProductImage(product);
 
+              const hasSellingPrice =
+                product.sellingPrice !== null &&
+                Number.isFinite(product.sellingPrice);
+
+              const hasOriginalPrice =
+                product.originalPrice !== null &&
+                Number.isFinite(product.originalPrice);
+
               return (
                 <Link
                   key={product.id}
@@ -199,6 +225,34 @@ export default function ProductsPage() {
                   ) : (
                     <span className="explore-fashion-placeholder">
                       ✦
+                    </span>
+                  )}
+
+                  {(hasSellingPrice || hasOriginalPrice) && (
+                    <span className="explore-fashion-prices">
+                      {hasSellingPrice && (
+                        <span className="explore-fashion-selling-price">
+                          {formatPrice(
+                            product.sellingPrice!,
+                            product.currency
+                          )}
+                        </span>
+                      )}
+
+                      {hasOriginalPrice && (
+                        <span
+                          className={
+                            hasSellingPrice
+                              ? "explore-fashion-original-price"
+                              : "explore-fashion-original-price explore-fashion-original-only"
+                          }
+                        >
+                          {formatPrice(
+                            product.originalPrice!,
+                            product.currency
+                          )}
+                        </span>
+                      )}
                     </span>
                   )}
                 </Link>
@@ -271,6 +325,44 @@ export default function ProductsPage() {
           margin: 0;
           padding: 0;
           border: 0;
+        }
+
+        .explore-fashion-prices {
+          position: absolute;
+          left: 5px;
+          bottom: 5px;
+          z-index: 2;
+          display: flex;
+          align-items: baseline;
+          flex-wrap: wrap;
+          gap: 4px;
+          max-width: calc(100% - 10px);
+          padding: 3px 5px;
+          border: 1px solid rgba(255,255,255,.12);
+          border-radius: 4px;
+          background: rgba(0,0,0,.66);
+          color: #fff;
+          line-height: 1.25;
+          backdrop-filter: blur(5px);
+          -webkit-backdrop-filter: blur(5px);
+        }
+
+        .explore-fashion-selling-price {
+          font-size: 10px;
+          font-weight: 850;
+          white-space: nowrap;
+        }
+
+        .explore-fashion-original-price {
+          color: rgba(255,255,255,.65);
+          font-size: 8px;
+          font-weight: 550;
+          text-decoration: line-through;
+          white-space: nowrap;
+        }
+
+        .explore-fashion-original-only {
+          font-size: 9px;
         }
 
         .explore-fashion-placeholder {
