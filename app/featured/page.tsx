@@ -1,7 +1,9 @@
+
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
+import { useProductData } from "@/components/ProductDataProvider";
 
 type Product = {
   id: string;
@@ -19,65 +21,59 @@ type Product = {
     average: number;
     count: number;
   };
-};
-
-type ApiResponse = {
-  success?: boolean;
-  message?: string;
-  products?: Product[];
-  total?: number;
+  _count?: {
+    views: number;
+    downloadEvents: number;
+    wishlists: number;
+  };
 };
 
 export default function FeaturedPage() {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const {
+    products: cachedProducts,
+    productsReady,
+    productsError,
+    refreshAll,
+  } = useProductData();
 
-  useEffect(() => {
-    let active = true;
+  const products = useMemo(() => {
+    return (cachedProducts as Product[])
+      .filter((product) => product.isFeatured === true)
+      .sort((a, b) => {
+        const downloadsDifference =
+          (b._count?.downloadEvents ?? 0) -
+          (a._count?.downloadEvents ?? 0);
 
-    async function loadFeatured() {
-      try {
-        const response = await fetch(
-          "/api/products?featured=true&sort=popular&page=1&limit=48",
-          { cache: "no-store" }
+        if (downloadsDifference !== 0) {
+          return downloadsDifference;
+        }
+
+        return (
+          (b._count?.views ?? 0) -
+          (a._count?.views ?? 0)
         );
+      })
+      .slice(0, 48);
+  }, [cachedProducts]);
 
-        const data = (await response.json()) as ApiResponse;
+  const loading = !productsReady && !productsError;
 
-        if (!response.ok || !data.success) {
-          throw new Error(data.message || "Could not load featured products.");
-        }
-
-        if (active) {
-          setProducts(data.products ?? []);
-        }
-      } catch (err) {
-        if (active) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Something went wrong."
-          );
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-
-    void loadFeatured();
-
-    return () => {
-      active = false;
-    };
-  }, []);
+  const error = productsError
+    ? "Could not load featured products."
+    : "";
 
   return (
     <main className="featured-page">
       <div className="featured-container">
         <header className="featured-header">
-          <span className="eyebrow">HANDPICKED BY DIMENSION NEXUS</span>
-          <h1>Featured Products <span>✦</span></h1>
+          <span className="eyebrow">
+            HANDPICKED BY DIMENSION NEXUS
+          </span>
+
+          <h1>
+            Featured Products <span>✦</span>
+          </h1>
+
           <p>
             Explore products specially selected by our administration.
           </p>
@@ -97,9 +93,10 @@ export default function FeaturedPage() {
           <div className="state-box error" role="alert">
             <h2>Unable to load featured products</h2>
             <p>{error}</p>
+
             <button
               type="button"
-              onClick={() => window.location.reload()}
+              onClick={() => void refreshAll()}
             >
               Try Again
             </button>
@@ -107,29 +104,43 @@ export default function FeaturedPage() {
         ) : products.length === 0 ? (
           <div className="state-box">
             <div className="empty-icon">✦</div>
+
             <h2>No featured products yet</h2>
+
             <p>
               Products selected by the admin will appear here.
             </p>
+
             <Link href="/discover" className="action-link">
               Explore All Products
             </Link>
           </div>
         ) : (
-          <section className="featured-grid" aria-label="Featured products">
+          <section
+            className="featured-grid"
+            aria-label="Featured products"
+          >
             {products.map((product, index) => (
               <article className="featured-card" key={product.id}>
                 <div className="card-top">
-                  <span className="featured-label">✦ FEATURED</span>
+                  <span className="featured-label">
+                    ✦ FEATURED
+                  </span>
+
                   {product.isVerified && (
-                    <span className="verified">✓ Verified</span>
+                    <span className="verified">
+                      ✓ Verified
+                    </span>
                   )}
                 </div>
 
                 <h2>{product.name}</h2>
 
                 <div className="product-meta">
-                  <span>{product.type.replaceAll("_", " ")}</span>
+                  <span>
+                    {product.type.replaceAll("_", " ")}
+                  </span>
+
                   {product.category && (
                     <span>{product.category.name}</span>
                   )}
@@ -143,7 +154,9 @@ export default function FeaturedPage() {
                 {product.rating && product.rating.count > 0 && (
                   <div className="rating">
                     ★ {product.rating.average.toFixed(1)}
-                    <span>({product.rating.count} reviews)</span>
+                    <span>
+                      ({product.rating.count} reviews)
+                    </span>
                   </div>
                 )}
 
@@ -165,7 +178,9 @@ export default function FeaturedPage() {
         )}
 
         <div className="browse-more">
-          <Link href="/discover">Browse All Products →</Link>
+          <Link href="/discover">
+            Browse All Products →
+          </Link>
         </div>
       </div>
 
@@ -389,7 +404,9 @@ export default function FeaturedPage() {
         }
 
         @keyframes spin {
-          to { transform: rotate(360deg); }
+          to {
+            transform: rotate(360deg);
+          }
         }
 
         .browse-more {
@@ -425,4 +442,4 @@ export default function FeaturedPage() {
       `}</style>
     </main>
   );
-                    }
+}
