@@ -1,7 +1,9 @@
+
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
+import { useProductData } from "@/components/ProductDataProvider";
 
 type Product = {
   id: string;
@@ -12,69 +14,54 @@ type Product = {
   isVerified?: boolean;
   isFeatured?: boolean;
   publishedAt?: string | null;
+  createdAt?: string | null;
   category?: {
     name: string;
     slug: string;
   } | null;
 };
 
-type ApiResponse = {
-  success?: boolean;
-  message?: string;
-  products?: Product[];
-  total?: number;
-};
-
 export default function NewReleasesPage() {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const {
+    products: cachedProducts,
+    productsReady,
+    productsError,
+    refreshAll,
+  } = useProductData();
 
-  useEffect(() => {
-    let active = true;
+  const products = useMemo(() => {
+    return [...(cachedProducts as Product[])]
+      .sort((a, b) => {
+        const publishedDifference =
+          new Date(b.publishedAt ?? 0).getTime() -
+          new Date(a.publishedAt ?? 0).getTime();
 
-    async function loadProducts() {
-      try {
-        const response = await fetch(
-          "/api/products?sort=newest&page=1&limit=48",
-          { cache: "no-store" }
+        if (publishedDifference !== 0) {
+          return publishedDifference;
+        }
+
+        return (
+          new Date(b.createdAt ?? 0).getTime() -
+          new Date(a.createdAt ?? 0).getTime()
         );
+      })
+      .slice(0, 48);
+  }, [cachedProducts]);
 
-        const data = (await response.json()) as ApiResponse;
+  const loading = !productsReady && !productsError;
 
-        if (!response.ok || !data.success) {
-          throw new Error(data.message || "Could not load new releases.");
-        }
-
-        if (active) {
-          setProducts(data.products ?? []);
-        }
-      } catch (err) {
-        if (active) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Something went wrong."
-          );
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-
-    void loadProducts();
-
-    return () => {
-      active = false;
-    };
-  }, []);
+  const error = productsError
+    ? "Could not load new releases."
+    : "";
 
   function formatDate(value?: string | null) {
     if (!value) return "Recently published";
 
     const date = new Date(value);
 
-    if (Number.isNaN(date.getTime())) return "Recently published";
+    if (Number.isNaN(date.getTime())) {
+      return "Recently published";
+    }
 
     return date.toLocaleDateString(undefined, {
       year: "numeric",
@@ -87,8 +74,14 @@ export default function NewReleasesPage() {
     <main className="releases-page">
       <div className="releases-container">
         <header className="releases-header">
-          <span className="eyebrow">FRESH FROM DIMENSION NEXUS</span>
-          <h1>New Releases <span>✦</span></h1>
+          <span className="eyebrow">
+            FRESH FROM DIMENSION NEXUS
+          </span>
+
+          <h1>
+            New Releases <span>✦</span>
+          </h1>
+
           <p>
             Discover the latest apps, websites, tools and digital products.
           </p>
@@ -108,9 +101,10 @@ export default function NewReleasesPage() {
           <div className="state-box error" role="alert">
             <h2>Unable to load releases</h2>
             <p>{error}</p>
+
             <button
               type="button"
-              onClick={() => window.location.reload()}
+              onClick={() => void refreshAll()}
             >
               Try Again
             </button>
@@ -118,14 +112,22 @@ export default function NewReleasesPage() {
         ) : products.length === 0 ? (
           <div className="state-box">
             <div className="empty-icon">✦</div>
+
             <h2>No new releases yet</h2>
-            <p>Newly published products will appear here.</p>
+
+            <p>
+              Newly published products will appear here.
+            </p>
+
             <Link href="/discover" className="action-link">
               Explore All Products
             </Link>
           </div>
         ) : (
-          <section className="release-grid" aria-label="New releases">
+          <section
+            className="release-grid"
+            aria-label="New releases"
+          >
             {products.map((product) => (
               <article className="release-card" key={product.id}>
                 <div className="card-top">
@@ -134,7 +136,9 @@ export default function NewReleasesPage() {
                   </span>
 
                   {product.isVerified && (
-                    <span className="verified">✓ Verified</span>
+                    <span className="verified">
+                      ✓ Verified
+                    </span>
                   )}
                 </div>
 
@@ -169,7 +173,9 @@ export default function NewReleasesPage() {
         )}
 
         <div className="browse-more">
-          <Link href="/discover">Browse All Products →</Link>
+          <Link href="/discover">
+            Browse All Products →
+          </Link>
         </div>
       </div>
 
@@ -370,7 +376,9 @@ export default function NewReleasesPage() {
         }
 
         @keyframes spin {
-          to { transform: rotate(360deg); }
+          to {
+            transform: rotate(360deg);
+          }
         }
 
         .browse-more {
