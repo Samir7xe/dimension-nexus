@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -7,14 +8,6 @@ import {
   useLanguage,
   type SiteLanguage,
 } from "@/components/LanguageProvider";
-
-type ProductType =
-  | "ANDROID_APK"
-  | "PLAY_STORE_APP"
-  | "WEBSITE"
-  | "WEB_APP"
-  | "ONLINE_TOOL"
-  | "DIGITAL_PRODUCT";
 
 type ProductImage = {
   id: string;
@@ -27,7 +20,7 @@ type Product = {
   id: string;
   name: string;
   slug: string;
-  type: ProductType;
+  type: string;
   sellingPrice: string | number | null;
   originalPrice: string | number | null;
   currency?: string | null;
@@ -45,15 +38,6 @@ type ProductsResponse = {
   total: number;
   totalPages: number;
 };
-
-const PRODUCT_TYPES: ProductType[] = [
-  "ANDROID_APK",
-  "PLAY_STORE_APP",
-  "WEBSITE",
-  "WEB_APP",
-  "ONLINE_TOOL",
-  "DIGITAL_PRODUCT",
-];
 
 const TRANSLATIONS: Partial<
   Record<SiteLanguage, Record<string, string>>
@@ -157,17 +141,27 @@ function getProductImage(product: Product): ProductImage | null {
   return firstImage?.media || null;
 }
 
-function getTypeLabel(type: ProductType): string {
-  const labels: Record<ProductType, string> = {
+function getTypeLabel(type: string): string {
+  const labels: Record<string, string> = {
     ANDROID_APK: "Android APK",
     PLAY_STORE_APP: "Play Store Apps",
     WEBSITE: "Websites",
     WEB_APP: "Web Apps",
     ONLINE_TOOL: "Online Tools",
     DIGITAL_PRODUCT: "Digital Products",
+    FASHION: "Fashion",
   };
 
-  return labels[type];
+  return (
+    labels[type] ||
+    type
+      .toLowerCase()
+      .split("_")
+      .map((part) =>
+        part.charAt(0).toUpperCase() + part.slice(1)
+      )
+      .join(" ")
+  );
 }
 
 export default function ProductsPage() {
@@ -191,6 +185,7 @@ export default function ProductsPage() {
 
         query.set("page", "1");
         query.set("limit", "100");
+        query.set("facets", "false");
 
         const firstResponse = await fetch(
           `/api/products?${query.toString()}`,
@@ -270,12 +265,9 @@ export default function ProductsPage() {
 
         if (signal?.aborted) return;
 
-        const applicationProducts = allProducts.filter(
-          (product) =>
-            PRODUCT_TYPES.includes(product.type)
-        );
-
-        setProducts(applicationProducts);
+        // Show every published and visible product.
+        // Do not exclude Fashion or any other product type.
+        setProducts(allProducts);
       } catch (err) {
         if (
           err instanceof Error &&
