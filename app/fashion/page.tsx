@@ -244,17 +244,6 @@ function FashionCarousel({
     []
   );
 
-  const moveNext = useCallback(() => {
-    if (products.length <= 1) return;
-
-    const nextIndex =
-      activeIndex >= products.length - 1
-        ? 0
-        : activeIndex + 1;
-
-    scrollToProduct(nextIndex);
-  }, [activeIndex, products.length, scrollToProduct]);
-
   useEffect(() => {
     if (products.length <= 1) return;
 
@@ -273,7 +262,6 @@ function FashionCarousel({
         const cards = track?.querySelectorAll<HTMLElement>(
           ".fashion-product-card"
         );
-
         const card = cards?.[next];
 
         if (track && card) {
@@ -350,30 +338,25 @@ function FashionCarousel({
 
   if (!products.length) return null;
 
-  const allGridHref = "/products";
-
   return (
     <section
       className="fashion-collection"
       id={`fashion-category-${collection.slug}`}
     >
-      <div className="fashion-collection-heading">
-        <Link
-          href={allGridHref}
-          className="fashion-category-title"
-          aria-label={`${t.viewAll} ${collection.name}`}
-        >
-          <h2>{collection.name}</h2>
-        </Link>
+      <Link
+        href="/products"
+        className="fashion-collection-heading"
+        aria-label={`${t.viewAll} ${collection.name}`}
+      >
+        <h2>{collection.name}</h2>
 
-        <Link
-          href={allGridHref}
+        <span
           className="fashion-category-arrow"
-          aria-label={`${t.viewAll} ${collection.name}`}
+          aria-hidden="true"
         >
-          <span aria-hidden="true">‹</span>
-        </Link>
-      </div>
+          ‹
+        </span>
+      </Link>
 
       <div className="fashion-carousel-shell">
         <div
@@ -528,8 +511,6 @@ export default function FashionPage() {
         throw new Error("Invalid collections response.");
       }
 
-      // Use main Category sections from the Fashion API.
-      // Do not fall back to Subcategory-based collections.
       const sections = Array.isArray(data.categories)
         ? data.categories
         : [];
@@ -672,23 +653,26 @@ export default function FashionPage() {
           scroll-margin-top: 85px;
         }
 
+        /* Entire category heading row is one clickable link. */
         .fashion-collection-heading {
+          width: 100%;
+          box-sizing: border-box;
           display: flex;
           align-items: center;
           justify-content: space-between;
           gap: 15px;
           margin-bottom: 12px;
-          padding-bottom: 10px;
+          padding: 0 0 10px;
+          border: 0;
           border-bottom: 2px solid var(--line);
-        }
-
-        .fashion-category-title {
-          min-width: 0;
+          background: transparent;
           color: inherit;
           text-decoration: none;
+          cursor: pointer;
         }
 
         .fashion-collection-heading h2 {
+          min-width: 0;
           margin: 0;
           color: var(--text);
           font-size: 17px;
@@ -696,7 +680,7 @@ export default function FashionPage() {
           transition: color .2s ease;
         }
 
-        .fashion-category-title:hover h2 {
+        .fashion-collection-heading:hover h2 {
           color: var(--cyan);
         }
 
@@ -713,14 +697,14 @@ export default function FashionPage() {
           font-size: 27px;
           font-weight: 400;
           line-height: 1;
-          text-decoration: none;
           transition:
             background .2s ease,
             border-color .2s ease,
             transform .2s ease;
         }
 
-        .fashion-category-arrow:hover {
+        .fashion-collection-heading:hover
+        .fashion-category-arrow {
           background: rgba(56, 223, 245, .1);
           border-color: var(--cyan);
           transform: translateX(-2px);
@@ -752,12 +736,12 @@ export default function FashionPage() {
           position: relative;
           flex: 0 0 350px;
           width: 350px;
-          height: 400px;
+          height: auto;
           min-width: 0;
           overflow: hidden;
           border: 1px solid var(--line);
           border-radius: 13px;
-          background: var(--panel);
+          background: transparent;
           scroll-snap-align: center;
         }
 
@@ -798,14 +782,19 @@ export default function FashionPage() {
           font-size: 48px;
         }
 
+        /* No colored panel or oversized empty area below the image. */
         .fashion-product-info {
           box-sizing: border-box;
-          height: 135px;
+          width: 100%;
+          min-height: 0;
+          height: auto;
           display: flex;
           flex-direction: column;
           align-items: stretch;
-          padding: 9px 13px 10px;
-          overflow: hidden;
+          gap: 7px;
+          padding: 9px 13px 11px;
+          overflow: visible;
+          background: transparent;
         }
 
         .fashion-product-name {
@@ -829,7 +818,6 @@ export default function FashionPage() {
           align-items: center;
           justify-content: space-between;
           gap: 8px;
-          margin-top: 7px;
         }
 
         .fashion-price-row {
@@ -860,18 +848,20 @@ export default function FashionPage() {
         }
 
         .fashion-shop-button {
-          min-height: 29px;
+          min-height: 38px;
+          min-width: 148px;
+          box-sizing: border-box;
           flex-shrink: 0;
-          padding: 5px 10px;
+          padding: 8px 15px;
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          gap: 6px;
+          gap: 8px;
           border: 1px solid var(--line);
-          border-radius: 7px;
+          border-radius: 8px;
           background: var(--bg-soft);
           color: var(--text);
-          font-size: 10px;
+          font-size: 11px;
           font-weight: 850;
           text-decoration: none;
           white-space: nowrap;
@@ -1014,19 +1004,45 @@ export default function FashionPage() {
             width: min(350px, calc(100vw - 30px));
           }
 
+          .fashion-product-info {
+            padding: 9px 11px 10px;
+          }
+
           .fashion-product-action-row {
             gap: 6px;
           }
 
           .fashion-shop-button {
-            padding-right: 8px;
-            padding-left: 8px;
-            font-size: 9px;
+            min-width: 148px;
+            min-height: 38px;
+            padding-right: 13px;
+            padding-left: 13px;
           }
 
           .fashion-footer {
             flex-direction: column;
             padding: 20px 16px;
+          }
+        }
+
+        @media (max-width: 350px) {
+          .fashion-product-action-row {
+            gap: 5px;
+          }
+
+          .fashion-shop-button {
+            min-width: 128px;
+            padding-right: 9px;
+            padding-left: 9px;
+            font-size: 10px;
+          }
+
+          .fashion-selling-price {
+            font-size: 12px;
+          }
+
+          .fashion-original-price {
+            font-size: 9px;
           }
         }
 
