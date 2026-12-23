@@ -1130,6 +1130,34 @@ export default function ProductManager({
       return;
     }
 
+        if (
+      form.type === "ANDROID_APK" &&
+      form.downloadMode === "APK" &&
+      (!form.apkUrl.trim() || !isValidHttpUrl(form.apkUrl))
+    ) {
+      invalid("ptf-apk-url", "সঠিক Affiliate APK URL দিন।");
+      return;
+    }
+
+    if (form.type === "PLAY_STORE_APP") {
+      let validPlayStoreUrl = false;
+
+      try {
+        const url = new URL(form.playStoreUrl.trim());
+        validPlayStoreUrl =
+          url.protocol === "https:" &&
+          url.hostname.toLowerCase() === "play.google.com" &&
+          url.pathname.startsWith("/store/apps");
+      } catch {
+        validPlayStoreUrl = false;
+      }
+
+      if (!validPlayStoreUrl) {
+        invalid("ptf-play-store-url", "সঠিক Google Play Store URL দিন।");
+        return;
+      }
+    }
+    
     if (form.accessUrl.trim() && !isValidHttpUrl(form.accessUrl)) {
       invalid("pm-access-url", "সঠিক Access URL দিন।");
       return;
@@ -1534,8 +1562,9 @@ export default function ProductManager({
       )}
 
       {showForm && !isFashionDepartment && (
-      <form
+            <form
         id="pm-product-form"
+        noValidate
         onSubmit={saveProduct}
         className="pm-form"
       >
@@ -2460,11 +2489,7 @@ export default function ProductManager({
             <button
               type="submit"
               className="pm-save-button"
-              disabled={
-                saving ||
-                uploading ||
-                descriptionErrors.length > 0
-              }
+                            disabled={saving || uploading}
               aria-busy={saving}
             >
               {saving ? (
