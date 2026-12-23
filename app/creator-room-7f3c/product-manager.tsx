@@ -2489,9 +2489,9 @@ export default function ProductManager({
                 "Create Product"
               )}
             </button>
-           </div>
-        </section>
-      </form>
+          </div>
+         </section>
+       </form>
       )}
             {showProductList && (
       <section className="pm-section pm-products-section">
