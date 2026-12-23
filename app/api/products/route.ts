@@ -7,6 +7,8 @@ import {
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 const PRODUCT_TYPES = [
   "ANDROID_APK",
@@ -26,7 +28,7 @@ const FREE_VALUES = [
 ];
 
 const PUBLIC_CACHE_CONTROL =
-  "public, max-age=0, s-maxage=30, stale-while-revalidate=120";
+  "no-store, no-cache, must-revalidate, max-age=0";
 
 const ERROR_CACHE_CONTROL = "no-store, max-age=0";
 
@@ -735,6 +737,8 @@ export async function GET(request: NextRequest) {
         status: 200,
         headers: {
           "Cache-Control": PUBLIC_CACHE_CONTROL,
+          "Pragma": "no-cache",
+          "Expires": "0",
         },
       }
     );
@@ -754,6 +758,8 @@ export async function GET(request: NextRequest) {
         status: 500,
         headers: {
           "Cache-Control": ERROR_CACHE_CONTROL,
+          "Pragma": "no-cache",
+          "Expires": "0",
         },
       }
     );
