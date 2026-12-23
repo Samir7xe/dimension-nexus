@@ -55,11 +55,12 @@ async function findPublicFashionProduct(slug: string) {
   return prisma.product.findFirst({
     where: {
       slug,
+      type: "FASHION",
       publishStatus: "published",
       isVisible: true,
       category: {
         is: {
-          slug: "fashion",
+          scope: "FASHION",
           isVisible: true,
         },
       },
