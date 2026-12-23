@@ -177,7 +177,7 @@ export default function AdminDashboardPage() {
             <DashboardCard
               title="Application Product"
               subtitle="Manage all application products"
-              href="/creator-room-7f3c/dashboard/products/application"
+              href="/creator-room-7f3c/dashboard/products/application_product"
               icon="▣"
             />
           </div>
