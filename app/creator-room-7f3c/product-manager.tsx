@@ -1488,8 +1488,8 @@ export default function ProductManager({
           </h2>
           <p>
             {isFashionDepartment
-              ? "Fashion Product তৈরি, সম্পাদনা এবং পরিচালনা করুন।"
-              : "আপনার Application ও Digital Product এক জায়গা থেকে পরিচালনা করুন।"}
+  ? "আপনার Fashion Product তালিকা এবং প্রকাশনার অবস্থা পরিচালনা করুন।"
+  : "আপনার Application ও Digital Product এক জায়গা থেকে পরিচালনা করুন।"}
           </p>
         </div>
 
@@ -1512,6 +1512,7 @@ export default function ProductManager({
         </div>
       )}
 
+      {!isFashionDepartment && (
       <form
         id="pm-product-form"
         onSubmit={saveProduct}
@@ -2443,7 +2444,8 @@ export default function ProductManager({
             </button>
           </div>
         </section>
-      </form>
+              </form>
+      )}
       <section className="pm-section pm-products-section">
         <div className="pm-section-heading">
           <span className="pm-section-number">07</span>
@@ -2536,7 +2538,16 @@ export default function ProductManager({
                               <button
                                 type="button"
                                 className="pm-action-icon pm-edit-action"
-                                onClick={() => startEditing(product)}
+                                onClick={() => {
+  if (isFashionDepartment) {
+    window.location.assign(
+      `/creator-room-7f3c/dashboard/publishing/fashion?productId=${encodeURIComponent(product.id)}`
+    );
+    return;
+  }
+
+  startEditing(product);
+}}
                                 disabled={saving || Boolean(deletingId)}
                                 title="Edit Product"
                                 aria-label={`Edit ${product.name}`}
