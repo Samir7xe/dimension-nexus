@@ -45,6 +45,15 @@ type Product = {
   } | null;
 };
 
+const APPLICATION_PRODUCT_TYPES = new Set([
+  "ANDROID_APK",
+  "PLAY_STORE_APP",
+  "WEBSITE",
+  "WEB_APP",
+  "ONLINE_TOOL",
+  "DIGITAL_PRODUCT",
+]);
+
 const translations: Record<Language, Record<string, string>> = {
   EN: {
     tagline: "Innovating Beyond Dimensions.",
@@ -254,7 +263,10 @@ export default function Home() {
     productsError,
   } = useProductData();
 
-  const products = cachedProducts as unknown as Product[];
+  const products = (cachedProducts as unknown as Product[]).filter(
+    (product) => APPLICATION_PRODUCT_TYPES.has(product.type)
+  );
+
   const productsLoading = !productsReady;
 
   // Show the intro on every homepage load and refresh.
