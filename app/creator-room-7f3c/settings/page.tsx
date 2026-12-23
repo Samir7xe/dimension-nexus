@@ -4,23 +4,90 @@ import { AdminShell } from "../admin-shell";
 
 const settingsGroups = [
   {
-    title: "WEBSITE",
-    description: "প্ল্যাটফর্মের সাধারণ তথ্য ও মূল কনফিগারেশন।",
+    title: "PRODUCT & COLLECTION MANAGEMENT",
+    description: "Product catalogue, fashion collections এবং product সম্পর্কিত ব্যবস্থাপনা।",
     items: [
       {
-        title: "Website Settings",
-        description:
-          "Platform name, support email, timezone, language, regional preferences ও maintenance notice পরিচালনা করুন।",
-        href: "/creator-room-7f3c/settings/global",
-        icon: "◎",
-        label: "GENERAL",
+        title: "Product Management",
+        description: "Website-এর product catalogue এবং product management পরিচালনা করুন।",
+        href: "/creator-room-7f3c/information/products",
+        icon: "▦",
+        label: "PRODUCTS",
+      },
+      {
+        title: "Fashion Collections",
+        description: "Fashion collections এবং collection-এর content পরিচালনা করুন।",
+        href: "/creator-room-7f3c/information/fashion",
+        icon: "◇",
+        label: "FASHION",
+      },
+      {
+        title: "Product Relations",
+        description: "Related products এবং product-এর পারস্পরিক সম্পর্ক পরিচালনা করুন।",
+        href: "/creator-room-7f3c/information/product-relations",
+        icon: "⇄",
+        label: "RELATIONS",
       },
     ],
   },
   {
-    title: "APPEARANCE & EXPERIENCE",
-    description: "ওয়েবসাইটের চেহারা এবং ব্যবহারকারীর অভিজ্ঞতা নিয়ন্ত্রণ করুন।",
+    title: "CONTENT & MEDIA MANAGEMENT",
+    description: "Website content, images এবং page layout পরিচালনা করুন।",
     items: [
+      {
+        title: "Image Library",
+        description: "Website-এর সংরক্ষিত image এবং media assets পরিচালনা করুন।",
+        href: "/creator-room-7f3c/information/media",
+        icon: "▧",
+        label: "MEDIA",
+      },
+      {
+        title: "Website Content",
+        description: "Website-এর বিভিন্ন content এবং information পরিচালনা করুন।",
+        href: "/creator-room-7f3c/information/content",
+        icon: "▤",
+        label: "CONTENT",
+      },
+      {
+        title: "Page Builder",
+        description: "Website pages এবং page layouts পরিচালনা করুন।",
+        href: "/creator-room-7f3c/information/page-builder",
+        icon: "▱",
+        label: "PAGES",
+      },
+    ],
+  },
+  {
+    title: "USER & SUPPORT MANAGEMENT",
+    description: "Website users এবং support কার্যক্রম পরিচালনা করুন।",
+    items: [
+      {
+        title: "User Management",
+        description: "Website users এবং তাদের account-related management পরিচালনা করুন।",
+        href: "/creator-room-7f3c/information/users",
+        icon: "♙",
+        label: "USERS",
+      },
+      {
+        title: "Support",
+        description: "User support requests এবং support-related কার্যক্রম পরিচালনা করুন।",
+        href: "/creator-room-7f3c/information/support",
+        icon: "✉",
+        label: "SUPPORT",
+      },
+    ],
+  },
+  {
+    title: "WEBSITE CONFIGURATION",
+    description: "Website-এর general settings, design এবং navigation পরিচালনা করুন।",
+    items: [
+      {
+        title: "Website Settings",
+        description: "Platform name, support email, timezone, language এবং regional preferences পরিচালনা করুন।",
+        href: "/creator-room-7f3c/settings/global",
+        icon: "◎",
+        label: "GENERAL",
+      },
       {
         title: "Appearance & Theme",
         description: "Website appearance এবং উপলব্ধ theme settings পরিচালনা করুন।",
@@ -35,12 +102,6 @@ const settingsGroups = [
         icon: "☷",
         label: "MENU",
       },
-    ],
-  },
-  {
-    title: "DISCOVERY & SECURITY",
-    description: "সার্চ ইঞ্জিন এবং Admin নিরাপত্তা সংক্রান্ত সেটিংস।",
-    items: [
       {
         title: "SEO Settings",
         description: "Search appearance এবং website SEO configuration পরিচালনা করুন।",
@@ -48,19 +109,19 @@ const settingsGroups = [
         icon: "⌕",
         label: "SEO",
       },
+    ],
+  },
+  {
+    title: "SECURITY & SYSTEM MANAGEMENT",
+    description: "Admin security, notifications এবং system data management।",
+    items: [
       {
         title: "Security",
-        description: "Admin security এবং account protection settings দেখুন।",
+        description: "Admin security এবং account protection settings পরিচালনা করুন।",
         href: "/creator-room-7f3c/settings/security",
         icon: "◇",
         label: "PROTECTION",
       },
-    ],
-  },
-  {
-    title: "SYSTEM MANAGEMENT",
-    description: "Website-এর operational settings এবং data management।",
-    items: [
       {
         title: "Notifications",
         description: "Admin notifications এবং notification preferences পরিচালনা করুন।",
@@ -75,23 +136,21 @@ const settingsGroups = [
         icon: "⟳",
         label: "DATA",
       },
-      {
-        title: "Analytics",
-        description: "Website performance এবং activity statistics দেখুন।",
-        href: "/creator-room-7f3c/settings/analytics",
-        icon: "▥",
-        label: "INSIGHTS",
-      },
     ],
   },
 ];
+
+const totalModules = settingsGroups.reduce(
+  (total, group) => total + group.items.length,
+  0
+);
 
 export default function SettingsPage() {
   return (
     <AdminShell
       activeGroup="settings"
       title="Settings"
-      description="Manage your website configuration, appearance and system preferences."
+      description="Manage website operations, content, users and configuration."
     >
       <main className="settings-home">
         <section className="settings-intro">
@@ -99,8 +158,8 @@ export default function SettingsPage() {
             <span className="intro-eyebrow">CONTROL CENTER / SETTINGS</span>
             <h2>Settings</h2>
             <p>
-              Dimension Nexus-এর Website Configuration, Appearance,
-              Security এবং System Preferences একটি জায়গা থেকে পরিচালনা করুন।
+              Dimension Nexus-এর Website Management, Content, Users,
+              Security এবং System Configuration একটি জায়গা থেকে পরিচালনা করুন।
             </p>
           </div>
 
@@ -111,15 +170,9 @@ export default function SettingsPage() {
           <div className="intro-bottom">
             <span>
               <i />
-              CENTRAL CONFIGURATION
+              CENTRAL MANAGEMENT
             </span>
-            <span>
-              {settingsGroups.reduce(
-                (total, group) => total + group.items.length,
-                0
-              )}{" "}
-              MODULES
-            </span>
+            <span>{totalModules} MODULES</span>
           </div>
         </section>
 
@@ -156,7 +209,7 @@ export default function SettingsPage() {
                     </div>
 
                     <div className="card-footer">
-                      <span>Open settings</span>
+                      <span>Open module</span>
                       <span className="card-arrow" aria-hidden="true">
                         →
                       </span>
@@ -173,10 +226,12 @@ export default function SettingsPage() {
             ⓘ
           </span>
           <div>
-            <strong>Configuration information</strong>
+            <strong>Settings & Management Center</strong>
             <p>
-              প্রতিটি Settings module তার নিজস্ব বিদ্যমান পেজে পরিচালিত হয়।
-              এখানে কোনো configuration পরিবর্তন করা হয় না।
+              এই বিভাগে Website Management এবং Configuration-এর মডিউলগুলো
+              সাজানো হয়েছে। Home-এর Categories, Announcements, Product List
+              এবং Publishing মডিউল এখানে পুনরায় রাখা হয়নি। Information বিভাগে
+              Analytics এবং Activity Logs থাকবে।
             </p>
           </div>
         </section>
@@ -184,13 +239,11 @@ export default function SettingsPage() {
 
       <style>{`
         .settings-home {
-          --settings-bg: var(--bg, #04131b);
           --settings-panel: var(--panel, #0a2631);
           --settings-text: var(--text, #f0fbfa);
           --settings-muted: var(--muted, #9bb4b9);
           --settings-line: var(--line, rgba(169,220,220,.14));
           --settings-cyan: var(--cyan, #38dff5);
-          --settings-gradient: var(--gradient, linear-gradient(110deg,#38dff5,#168fbd,#4ce3a0));
           width: 100%;
           max-width: 1120px;
           margin: 0 auto;
@@ -250,7 +303,7 @@ export default function SettingsPage() {
           height: 57px;
           border: 1px solid var(--settings-line);
           border-radius: 16px;
-          background: var(--settings-bg);
+          background: var(--bg, #04131b);
           color: var(--settings-cyan);
           font-size: 28px;
         }
@@ -345,6 +398,7 @@ export default function SettingsPage() {
           border: 1px solid var(--settings-line);
           border-radius: 14px;
           background: var(--surface-card, var(--settings-panel));
+          text-decoration: none;
           transition: border-color .2s ease, transform .2s ease, box-shadow .2s ease;
         }
 
@@ -373,7 +427,7 @@ export default function SettingsPage() {
           height: 38px;
           border: 1px solid var(--settings-line);
           border-radius: 11px;
-          background: var(--settings-bg);
+          background: var(--bg, #04131b);
           color: var(--settings-cyan);
           font-size: 19px;
         }
