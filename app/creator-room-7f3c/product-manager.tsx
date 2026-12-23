@@ -115,6 +115,7 @@ type ProductDepartment =
 type ProductManagerProps = {
   department?: ProductDepartment;
   showForm?: boolean;
+  productId?: string;
 };
 
 type FormState = {
@@ -343,6 +344,7 @@ function getErrorMessage(error: unknown) {
 export default function ProductManager({
   department = "ALL",
   showForm = true,
+  productId,
 }: ProductManagerProps) {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
