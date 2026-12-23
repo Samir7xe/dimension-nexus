@@ -541,7 +541,7 @@ export default async function AnnouncementsPage({
 
   return (
     <AdminShell
-      activeGroup="settings"
+      activeGroup="home"
       title="Announcements"
       description="Create, schedule and manage platform announcements."
     >
