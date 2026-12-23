@@ -37,33 +37,33 @@ const TRANSLATIONS: Partial<
   Record<SiteLanguage, Record<string, string>>
 > = {
   EN: {
-    eyebrow: "DIMENSION NEXUS / EXPLORE",
-    loading: "Loading products...",
-    errorTitle: "Unable to load products",
+    eyebrow: "DIMENSION NEXUS / FASHION",
+    loading: "Loading fashion products...",
+    errorTitle: "Unable to load fashion products",
     errorMessage: "Please check your connection and try again.",
     retry: "Try Again",
-    emptyTitle: "No Products Found",
-    emptyMessage: "Published products will appear here.",
+    emptyTitle: "No Fashion Products Found",
+    emptyMessage: "Published fashion products will appear here.",
     footer: "Innovating Beyond Dimensions.",
   },
   "বাংলা": {
-    eyebrow: "ডাইমেনশন নেক্সাস / এক্সপ্লোর",
-    loading: "প্রোডাক্ট লোড হচ্ছে...",
-    errorTitle: "প্রোডাক্ট লোড করা যায়নি",
+    eyebrow: "ডাইমেনশন নেক্সাস / ফ্যাশন",
+    loading: "ফ্যাশন প্রোডাক্ট লোড হচ্ছে...",
+    errorTitle: "ফ্যাশন প্রোডাক্ট লোড করা যায়নি",
     errorMessage: "ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।",
     retry: "আবার চেষ্টা করুন",
-    emptyTitle: "কোনো প্রোডাক্ট পাওয়া যায়নি",
-    emptyMessage: "প্রকাশিত প্রোডাক্ট এখানে দেখা যাবে।",
+    emptyTitle: "কোনো ফ্যাশন প্রোডাক্ট পাওয়া যায়নি",
+    emptyMessage: "প্রকাশিত ফ্যাশন প্রোডাক্ট এখানে দেখা যাবে।",
     footer: "মাত্রার সীমানা পেরিয়ে উদ্ভাবন।",
   },
   "हिन्दी": {
-    eyebrow: "DIMENSION NEXUS / EXPLORE",
-    loading: "उत्पाद लोड हो रहे हैं...",
-    errorTitle: "उत्पाद लोड नहीं हो सके",
+    eyebrow: "DIMENSION NEXUS / FASHION",
+    loading: "फैशन उत्पाद लोड हो रहे हैं...",
+    errorTitle: "फैशन उत्पाद लोड नहीं हो सके",
     errorMessage: "कनेक्शन जांचें और फिर कोशिश करें।",
     retry: "फिर कोशिश करें",
-    emptyTitle: "कोई उत्पाद नहीं मिला",
-    emptyMessage: "प्रकाशित उत्पाद यहां दिखाई देंगे।",
+    emptyTitle: "कोई फैशन उत्पाद नहीं मिला",
+    emptyMessage: "प्रकाशित फैशन उत्पाद यहां दिखाई देंगे।",
     footer: "आयामों से आगे नवाचार।",
   },
 };
@@ -135,31 +135,9 @@ function getProductImage(product: Product): ProductImage | null {
   return firstImage?.media || null;
 }
 
-function getTypeLabel(type: string): string {
-  const labels: Record<string, string> = {
-    ANDROID_APK: "Android APK",
-    PLAY_STORE_APP: "Play Store Apps",
-    WEBSITE: "Websites",
-    WEB_APP: "Web Apps",
-    ONLINE_TOOL: "Online Tools",
-    DIGITAL_PRODUCT: "Digital Products",
-    FASHION: "Fashion",
-  };
-
-  return (
-    labels[type] ||
-    type
-      .toLowerCase()
-      .split("_")
-      .map((part) =>
-        part.charAt(0).toUpperCase() + part.slice(1)
-      )
-      .join(" ")
-  );
-}
-
 export default function ProductsPage() {
   const { language } = useLanguage();
+
   const {
     products: cachedProducts,
     productsReady,
@@ -167,11 +145,14 @@ export default function ProductsPage() {
     refreshAll,
   } = useProductData();
 
+  // All Grid must contain Fashion products only.
+  const products = (cachedProducts as unknown as Product[]).filter(
+    (product) => product.type === "FASHION"
+  );
+
   const t =
     TRANSLATIONS[language] ||
     TRANSLATIONS.EN!;
-
-  const products = cachedProducts as unknown as Product[];
 
   const loading = !productsReady && !productsError;
   const error = productsError && !productsReady;
@@ -266,7 +247,7 @@ export default function ProductsPage() {
                     )}
 
                     <span className="all-products-type">
-                      {getTypeLabel(product.type)}
+                      FASHION
                     </span>
 
                     {(sellingPrice || originalPrice) && (
