@@ -194,6 +194,7 @@ export default function CategoryOrderManager({
         <SubmitButton
           className="save-order-button"
           pendingText="Saving Order..."
+          disabled={!changed}
         >
           Save Display Order
         </SubmitButton>
