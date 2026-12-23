@@ -1,6 +1,8 @@
+
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useProductData } from "@/components/ProductDataProvider";
 
 type Product = {
   id: string;
@@ -24,6 +26,11 @@ type Product = {
   rating?: { average: number; count: number };
   isVerified?: boolean;
   isFeatured?: boolean;
+  _count?: {
+    views: number;
+    downloadEvents: number;
+    wishlists: number;
+  };
 };
 
 const MAX_COMPARE = 4;
@@ -51,6 +58,7 @@ function safeExternalUrl(value?: string | null) {
 
   try {
     const url = new URL(value);
+
     return url.protocol === "https:" || url.protocol === "http:"
       ? url.toString()
       : null;
@@ -60,58 +68,44 @@ function safeExternalUrl(value?: string | null) {
 }
 
 export default function ProductComparison() {
-  const [products, setProducts] = useState<Product[]>([]);
+  const {
+    products: cachedProducts,
+    productsReady,
+    productsError,
+    refreshAll,
+  } = useProductData();
+
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
 
-  useEffect(() => {
-    let active = true;
+  const products = useMemo(() => {
+    return [...(cachedProducts as Product[])].sort((a, b) => {
+      const downloadsDifference =
+        (b._count?.downloadEvents ?? 0) -
+        (a._count?.downloadEvents ?? 0);
 
-    async function load() {
-      try {
-        setLoading(true);
-        setError("");
-
-        const response = await fetch(
-          "/api/products?limit=100&sort=popular",
-          { cache: "no-store" }
-        );
-
-        const data = await response.json();
-
-        if (!response.ok || !data.success) {
-          throw new Error(data.message || "Products could not be loaded.");
-        }
-
-        if (active) {
-          setProducts(data.products || []);
-        }
-      } catch (err) {
-        if (active) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Unable to load products."
-          );
-        }
-      } finally {
-        if (active) setLoading(false);
+      if (downloadsDifference !== 0) {
+        return downloadsDifference;
       }
-    }
 
-    load();
+      return (
+        (b._count?.views ?? 0) -
+        (a._count?.views ?? 0)
+      );
+    });
+  }, [cachedProducts]);
 
-    return () => {
-      active = false;
-    };
-  }, []);
+  const loading = !productsReady && !productsError;
+
+  const error = productsError
+    ? "Products could not be loaded."
+    : "";
 
   const selectedProducts = useMemo(
-    () => selectedIds
-      .map((id) => products.find((product) => product.id === id))
-      .filter((product): product is Product => Boolean(product)),
+    () =>
+      selectedIds
+        .map((id) => products.find((product) => product.id === id))
+        .filter((product): product is Product => Boolean(product)),
     [products, selectedIds]
   );
 
@@ -139,7 +133,9 @@ export default function ProductComparison() {
   }
 
   function removeProduct(id: string) {
-    setSelectedIds((current) => current.filter((item) => item !== id));
+    setSelectedIds((current) =>
+      current.filter((item) => item !== id)
+    );
   }
 
   function clearComparison() {
@@ -258,7 +254,8 @@ export default function ProductComparison() {
 
         .pc-add,
         .pc-remove,
-        .pc-clear {
+        .pc-clear,
+        .pc-retry {
           flex-shrink: 0;
           border: 0;
           border-radius: 8px;
@@ -287,6 +284,12 @@ export default function ProductComparison() {
           border: 1px solid #42556b;
           background: transparent;
           color: #c4d4e5;
+        }
+
+        .pc-retry {
+          margin-top: 10px;
+          background: #0e7490;
+          color: white;
         }
 
         .pc-selected {
@@ -380,6 +383,7 @@ export default function ProductComparison() {
 
       <div className="pc-picker">
         <h2>Select Products to Compare</h2>
+
         <p className="pc-muted">
           Choose between 2 and 4 published products.
           You can remove a product at any time.
@@ -394,11 +398,28 @@ export default function ProductComparison() {
           aria-label="Search products to compare"
         />
 
-        {loading && <p className="pc-muted">Loading products...</p>}
-        {error && <p className="pc-error">{error}</p>}
+        {loading && (
+          <p className="pc-muted">Loading products...</p>
+        )}
+
+        {error && (
+          <div className="pc-error" role="alert">
+            <p>{error}</p>
+
+            <button
+              className="pc-retry"
+              type="button"
+              onClick={() => void refreshAll()}
+            >
+              Try Again
+            </button>
+          </div>
+        )}
 
         {!loading && !error && availableProducts.length === 0 && (
-          <p className="pc-muted">No more matching products available.</p>
+          <p className="pc-muted">
+            No more matching products available.
+          </p>
         )}
 
         <div className="pc-options">
@@ -447,6 +468,7 @@ export default function ProductComparison() {
             <thead>
               <tr>
                 <th>Specifications</th>
+
                 {selectedProducts.map((product) => (
                   <th key={product.id}>
                     <a
@@ -471,6 +493,7 @@ export default function ProductComparison() {
             <tbody>
               <tr>
                 <td>Description</td>
+
                 {selectedProducts.map((product) => (
                   <td key={product.id}>
                     {product.shortDescription || "Not specified"}
@@ -481,8 +504,11 @@ export default function ProductComparison() {
               {rows.map((row) => (
                 <tr key={row.label}>
                   <td>{row.label}</td>
+
                   {selectedProducts.map((product) => (
-                    <td key={product.id}>{row.value(product)}</td>
+                    <td key={product.id}>
+                      {row.value(product)}
+                    </td>
                   ))}
                 </tr>
               ))}
@@ -495,6 +521,7 @@ export default function ProductComparison() {
               ].map((item) => (
                 <tr key={item.field}>
                   <td>{item.label}</td>
+
                   {selectedProducts.map((product) => {
                     const url = safeExternalUrl(product[item.field]);
 
@@ -523,5 +550,4 @@ export default function ProductComparison() {
       )}
     </section>
   );
-                      }
-                
+}
