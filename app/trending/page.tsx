@@ -1,8 +1,9 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
+import { useProductData } from "@/components/ProductDataProvider";
 
 type Product = {
   id: string;
@@ -12,6 +13,7 @@ type Product = {
   type: string;
   isVerified?: boolean;
   isFeatured?: boolean;
+  publishedAt?: string | null;
   sellingPrice?: string | number | null;
   originalPrice?: string | number | null;
   currency?: string | null;
@@ -29,13 +31,6 @@ type Product = {
     downloadEvents: number;
     wishlists: number;
   };
-};
-
-type ApiResponse = {
-  success?: boolean;
-  message?: string;
-  products?: Product[];
-  total?: number;
 };
 
 function formatPrice(
@@ -111,52 +106,40 @@ function ProductPrice({ product }: { product: Product }) {
 }
 
 export default function TrendingPage() {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const {
+    products: cachedProducts,
+    productsReady,
+    productsError,
+    refreshAll,
+  } = useProductData();
 
-  useEffect(() => {
-    let active = true;
+  const products = useMemo(() => {
+    return [...(cachedProducts as Product[])]
+      .sort((a, b) => {
+        const viewsDifference =
+          (b._count?.views ?? 0) - (a._count?.views ?? 0);
 
-    async function loadTrending() {
-      try {
-        const response = await fetch(
-          "/api/products?sort=trending&page=1&limit=48",
-          { cache: "no-store" }
-        );
-
-        const data = (await response.json()) as ApiResponse;
-
-        if (!response.ok || !data.success) {
-          throw new Error(
-            data.message || "Could not load trending products."
-          );
+        if (viewsDifference !== 0) {
+          return viewsDifference;
         }
 
-        if (active) {
-          setProducts(data.products ?? []);
-        }
-      } catch (err) {
-        if (active) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Something went wrong."
-          );
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    }
+        const dateA = a.publishedAt
+          ? new Date(a.publishedAt).getTime()
+          : 0;
 
-    void loadTrending();
+        const dateB = b.publishedAt
+          ? new Date(b.publishedAt).getTime()
+          : 0;
 
-    return () => {
-      active = false;
-    };
-  }, []);
+        return dateB - dateA;
+      })
+      .slice(0, 48);
+  }, [cachedProducts]);
+
+  const loading = !productsReady && !productsError;
+  const error = productsError
+    ? "Could not load trending products."
+    : "";
 
   return (
     <main className="trending-page">
@@ -192,7 +175,7 @@ export default function TrendingPage() {
 
             <button
               type="button"
-              onClick={() => window.location.reload()}
+              onClick={() => void refreshAll()}
             >
               Try Again
             </button>
