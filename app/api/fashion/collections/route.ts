@@ -55,10 +55,8 @@ function getImageUrl(image: PublicImage | null) {
 }
 
 /**
- * Fashion products can belong to any visible category
- * whose scope is FASHION.
- *
- * Do not hardcode a single category slug such as "fashion".
+ * Only published and visible Fashion products
+ * belonging to visible Fashion categories are public.
  */
 const PUBLIC_PRODUCT_FILTER: Prisma.ProductWhereInput = {
   publishStatus: "published",
@@ -266,8 +264,9 @@ export async function GET() {
         ],
       }),
 
-      // Fetch every visible Fashion category, not just one
-      // category with the slug "fashion".
+      // Fetch every visible Fashion main category.
+      // Include ALL its products, including products
+      // assigned to any subcategory.
       prisma.category.findMany({
         where: {
           scope: "FASHION",
@@ -280,49 +279,8 @@ export async function GET() {
           displayOrder: true,
 
           products: {
-            where: {
-              ...PUBLIC_PRODUCT_FILTER,
-              subcategoryId: null,
-            },
+            where: PUBLIC_PRODUCT_FILTER,
             select: PUBLIC_PRODUCT_SELECT,
-            orderBy: [
-              { displayOrder: "asc" },
-              { createdAt: "asc" },
-            ],
-          },
-
-          subcategories: {
-            where: {
-              isVisible: true,
-              products: {
-                some: {
-                  isVisible: true,
-                  publishStatus: "published",
-                  category: {
-                    is: {
-                      scope: "FASHION",
-                      isVisible: true,
-                    },
-                  },
-                },
-              },
-            },
-            select: {
-              id: true,
-              name: true,
-              slug: true,
-              description: true,
-              displayOrder: true,
-
-              products: {
-                where: PUBLIC_PRODUCT_FILTER,
-                select: PUBLIC_PRODUCT_SELECT,
-                orderBy: [
-                  { displayOrder: "asc" },
-                  { createdAt: "asc" },
-                ],
-              },
-            },
             orderBy: [
               { displayOrder: "asc" },
               { createdAt: "asc" },
@@ -368,57 +326,26 @@ export async function GET() {
       )
     );
 
-    // Build sections for every Fashion category
-    // and its corresponding subcategories.
-    const categorySections = (
-      await Promise.all(
-        fashionCategories.map(async (category) => {
-          const sections = [];
-
-          // Products directly assigned to the main category.
-          if (category.products.length > 0) {
-            sections.push({
-              id: category.id,
-              name: category.name,
-              slug: category.slug,
-              description: null,
-              displayOrder: category.displayOrder,
-              products: await Promise.all(
-                category.products.map((product) =>
-                  serializeProduct(
-                    product,
-                    product.displayOrder
-                  )
-                )
-              ),
-            });
-          }
-
-          // Products assigned to each subcategory.
-          const subcategorySections = await Promise.all(
-            category.subcategories.map(async (subcategory) => ({
-              id: subcategory.id,
-              name: subcategory.name,
-              slug: subcategory.slug,
-              description: subcategory.description,
-              displayOrder: subcategory.displayOrder,
-              products: await Promise.all(
-                subcategory.products.map((product) =>
-                  serializeProduct(
-                    product,
-                    product.displayOrder
-                  )
-                )
-              ),
-            }))
-          );
-
-          sections.push(...subcategorySections);
-
-          return sections;
-        })
-      )
-    ).flat();
+    // Create exactly one section for each main Fashion category.
+    // Every published and visible product in that category
+    // appears in the same section, regardless of subcategory.
+    const categorySections = await Promise.all(
+      fashionCategories.map(async (category) => ({
+        id: category.id,
+        name: category.name,
+        slug: category.slug,
+        description: null,
+        displayOrder: category.displayOrder,
+        products: await Promise.all(
+          category.products.map((product) =>
+            serializeProduct(
+              product,
+              product.displayOrder
+            )
+          )
+        ),
+      }))
+    );
 
     return NextResponse.json(
       {
