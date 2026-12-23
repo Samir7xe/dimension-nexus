@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -451,25 +450,21 @@ export default function FashionProductDetails({
 
               <div className="fashion-image-shade" />
 
-              <div className="fashion-image-product-info">
-                <h2>{name}</h2>
+              {formattedSellingPrice && (
+                <div className="fashion-image-price">
+                  <strong>{formattedSellingPrice}</strong>
 
-                {formattedSellingPrice && (
-                  <div className="fashion-image-price">
-                    <strong>{formattedSellingPrice}</strong>
+                  {hasDiscount && formattedOriginalPrice && (
+                    <span>{formattedOriginalPrice}</span>
+                  )}
 
-                    {hasDiscount && formattedOriginalPrice && (
-                      <span>{formattedOriginalPrice}</span>
+                  {hasDiscount &&
+                    discountPercent !== null &&
+                    discountPercent > 0 && (
+                      <small>{discountPercent}% OFF</small>
                     )}
-
-                    {hasDiscount &&
-                      discountPercent !== null &&
-                      discountPercent > 0 && (
-                        <small>{discountPercent}% OFF</small>
-                      )}
-                  </div>
-                )}
-              </div>
+                </div>
+              )}
 
               {images.length > 1 && (
                 <>
@@ -686,9 +681,11 @@ export default function FashionProductDetails({
         .fashion-product-image {
           position: absolute;
           inset: 0;
+          display: block;
           width: 100%;
           height: 100%;
           object-fit: contain;
+          object-position: center center;
           pointer-events: none;
         }
 
@@ -711,44 +708,25 @@ export default function FashionProductDetails({
           pointer-events: none;
           background: linear-gradient(
             to bottom,
-            rgba(0,0,0,.46) 0%,
-            transparent 30%,
-            transparent 58%,
-            rgba(0,0,0,.68) 100%
+            transparent 0%,
+            transparent 65%,
+            rgba(0,0,0,.24) 100%
           );
         }
 
-        .fashion-image-product-info {
+        .fashion-image-price {
           position: absolute;
           z-index: 3;
-          top: 13px;
-          left: 13px;
-          right: 13px;
-          display: flex;
-          flex-direction: column;
-          align-items: flex-start;
-          gap: 6px;
-          pointer-events: none;
-        }
-
-        .fashion-image-product-info h2 {
-          max-width: 100%;
-          margin: 0;
-          color: #fff;
-          font-size: clamp(15px, 4vw, 21px);
-          font-weight: 900;
-          line-height: 1.25;
-          text-shadow: 0 2px 8px rgba(0,0,0,.65);
-          overflow-wrap: anywhere;
-        }
-
-        .fashion-image-price {
+          bottom: 48px;
+          left: 12px;
           display: flex;
           flex-wrap: wrap;
           align-items: center;
           gap: 8px;
+          max-width: calc(100% - 24px);
           color: #fff;
           text-shadow: 0 2px 7px rgba(0,0,0,.7);
+          pointer-events: none;
         }
 
         .fashion-image-price strong {
@@ -757,7 +735,7 @@ export default function FashionProductDetails({
         }
 
         .fashion-image-price > span {
-          color: rgba(255,255,255,.78);
+          color: rgba(255,255,255,.85);
           font-size: 12px;
           text-decoration: line-through;
         }
@@ -780,7 +758,8 @@ export default function FashionProductDetails({
           display: flex;
           align-items: flex-end;
           gap: 8px;
-          padding: 28px 12px 12px;
+          min-height: 42px;
+          padding: 12px 12px 12px;
           color: #fff;
           background: linear-gradient(
             to bottom,
