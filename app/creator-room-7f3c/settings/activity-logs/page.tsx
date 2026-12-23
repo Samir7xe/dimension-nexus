@@ -262,7 +262,7 @@ export default async function ActivityLogsPage({
 
   return (
     <AdminShell
-      activeGroup="settings"
+      activeGroup="information"
       title="Activity Logs"
       description="Administrative activity and system security history."
     >
