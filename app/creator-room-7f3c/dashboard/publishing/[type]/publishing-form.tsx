@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import ProductManager from "@/app/creator-room-7f3c/product-manager";
 
 type PublishingProductType =
@@ -156,6 +157,7 @@ function getErrorMessage(error: unknown) {
 }
 
 function FashionPublishingForm({ productId }: { productId?: string }) {
+  const router = useRouter();
   const [form, setForm] = useState(INITIAL_FASHION_FORM);
 
   const [existingProduct, setExistingProduct] =
@@ -331,10 +333,11 @@ function FashionPublishingForm({ productId }: { productId?: string }) {
 
     const timeout = window.setTimeout(() => {
       setSuccess(false);
+      router.push("/creator-room-7f3c/dashboard/products/FASHION");
     }, 1000);
 
     return () => window.clearTimeout(timeout);
-  }, [success]);
+  }, [success, router]);
 
   function updateField(
     field: keyof typeof INITIAL_FASHION_FORM,
@@ -685,15 +688,12 @@ function FashionPublishingForm({ productId }: { productId?: string }) {
       }
 
       setError("");
+      setForm(INITIAL_FASHION_FORM);
+      setImage(null);
+      setUploadedMediaId("");
+      setExistingMediaId("");
+      setExistingImagePreview("");
       setSuccess(true);
-
-      if (!productId) {
-        setForm(INITIAL_FASHION_FORM);
-        setImage(null);
-        setUploadedMediaId("");
-        setExistingMediaId("");
-        setExistingImagePreview("");
-      }
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -718,6 +718,10 @@ function FashionPublishingForm({ productId }: { productId?: string }) {
       </section>
 
       <form className="fashion-form" onSubmit={handleCreate}>
+        <fieldset
+          className="form-lock"
+          disabled={saving || uploading || success}
+        >
         <div className="field">
           <label htmlFor="fashion-name">Product Name</label>
 
@@ -1007,6 +1011,7 @@ function FashionPublishingForm({ productId }: { productId?: string }) {
                   ? "Update Product"
                   : "Create"}
         </button>
+        </fieldset>
       </form>
 
       {success && (
@@ -1069,6 +1074,14 @@ function FashionPublishingForm({ productId }: { productId?: string }) {
           border: 1px solid rgba(87, 176, 220, 0.2);
           border-radius: 15px;
           background: rgba(8, 25, 42, 0.86);
+        }
+
+        .form-lock {
+          display: contents;
+          min-width: 0;
+          margin: 0;
+          padding: 0;
+          border: 0;
         }
 
         .field {
