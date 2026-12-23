@@ -114,6 +114,7 @@ type ProductDepartment =
 
 type ProductManagerProps = {
   department?: ProductDepartment;
+  showForm?: boolean;
 };
 
 type FormState = {
@@ -341,6 +342,7 @@ function getErrorMessage(error: unknown) {
 
 export default function ProductManager({
   department = "ALL",
+  showForm = true,
 }: ProductManagerProps) {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -1512,7 +1514,7 @@ export default function ProductManager({
         </div>
       )}
 
-      {!isFashionDepartment && (
+      {showForm && !isFashionDepartment && (
       <form
         id="pm-product-form"
         onSubmit={saveProduct}
