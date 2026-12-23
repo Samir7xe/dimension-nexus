@@ -170,7 +170,7 @@ export default function InformationPage() {
         </section>
       </main>
 
-      <style jsx>{`
+      <style>{`
         .information-page {
           width: 100%;
           max-width: 1120px;
