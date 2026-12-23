@@ -948,6 +948,14 @@ function productData(data: ProductInput) {
   };
 }
 
+function jsonSafe<T>(value: T): T {
+  return JSON.parse(
+    JSON.stringify(value, (_key, item) =>
+      typeof item === "bigint" ? item.toString() : item
+    )
+  ) as T;
+}
+
 function unauthorized() {
   return NextResponse.json(
     { success: false, message: "Unauthorized" },
@@ -1017,12 +1025,14 @@ export async function GET() {
       }),
     ]);
 
-    return NextResponse.json({
-      success: true,
-      products,
-      categories,
-      media,
-    });
+    return NextResponse.json(
+      jsonSafe({
+        success: true,
+        products,
+        categories,
+        media,
+      })
+    );
   } catch (error) {
     console.error("Admin product list failed:", error);
 
@@ -1095,11 +1105,11 @@ export async function POST(request: NextRequest) {
     const completeProduct = await loadProduct(product.id);
 
     return NextResponse.json(
-      {
+      jsonSafe({
         success: true,
         message: "Product created successfully.",
         product: completeProduct,
-      },
+      }),
       { status: 201 }
     );
   } catch (error) {
@@ -1227,11 +1237,13 @@ export async function PATCH(request: NextRequest) {
 
     const product = await loadProduct(id);
 
-    return NextResponse.json({
-      success: true,
-      message: "Product updated successfully.",
-      product,
-    });
+    return NextResponse.json(
+      jsonSafe({
+        success: true,
+        message: "Product updated successfully.",
+        product,
+      })
+    );
   } catch (error) {
     console.error("Admin product update failed:", error);
 
