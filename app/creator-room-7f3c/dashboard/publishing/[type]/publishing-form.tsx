@@ -1289,6 +1289,10 @@ export default function PublishingForm({
     return <FashionPublishingForm productId={productId} />;
   }
 
+  const hideOrganization =
+    productType === "WEBSITE" ||
+    productType === "PLAY_STORE_APP";
+
   return (
     <main className="publishing-page">
       <header className="publishing-heading">
@@ -1330,6 +1334,8 @@ export default function PublishingForm({
         <ProductManager
           department={department}
           productId={productId}
+          showProductList={false}
+          showOrganization={!hideOrganization}
         />
       </section>
 
