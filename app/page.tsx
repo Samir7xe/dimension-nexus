@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
@@ -302,7 +301,18 @@ export default function Home() {
         if (!active) return;
 
         if (data.success && Array.isArray(data.products)) {
-          setProducts(data.products);
+          setProducts(
+            data.products.filter((product: Product) =>
+              [
+                "ANDROID_APK",
+                "PLAY_STORE_APP",
+                "WEBSITE",
+                "WEB_APP",
+                "ONLINE_TOOL",
+                "DIGITAL_PRODUCT",
+              ].includes(product.type),
+            ),
+          );
         } else {
           setProducts([]);
           setProductsError(true);
