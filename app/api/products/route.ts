@@ -75,9 +75,7 @@ function getPublicProductFilter(
   return {
     publishStatus: "published",
     isVisible: true,
-    type: type
-      ? (type as ProductType)
-      : { not: "FASHION" },
+    ...(type ? { type: type as ProductType } : {}),
   };
 }
 
