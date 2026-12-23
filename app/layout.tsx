@@ -1,6 +1,8 @@
+
 import type { Metadata } from "next";
 import ThemeProvider from "../components/ThemeProvider";
 import LanguageProvider from "../components/LanguageProvider";
+import { ProductDataProvider } from "../components/ProductDataProvider";
 import "./globals.css";
 
 const siteName = "DIMENSION NEXUS";
@@ -124,7 +126,11 @@ export default function RootLayout({
 
       <body>
         <ThemeProvider>
-          <LanguageProvider>{children}</LanguageProvider>
+          <LanguageProvider>
+            <ProductDataProvider>
+              {children}
+            </ProductDataProvider>
+          </LanguageProvider>
         </ThemeProvider>
       </body>
     </html>
