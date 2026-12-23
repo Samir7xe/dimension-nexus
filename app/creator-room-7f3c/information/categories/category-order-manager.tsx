@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import SubmitButton from "./submit-button";
 
 export type CategoryOrderItem = {
   id: string;
@@ -190,15 +191,12 @@ export default function CategoryOrderManager({
           value={orderPayload}
         />
 
-        <button
-          type="submit"
+        <SubmitButton
           className="save-order-button"
-          disabled={!changed}
+          pendingText="Saving Order..."
         >
-          {changed
-            ? "Save Display Order"
-            : "Order Saved"}
-        </button>
+          Save Display Order
+        </SubmitButton>
 
         <span className="order-hint">
           {changed
@@ -352,7 +350,7 @@ export default function CategoryOrderManager({
 
         .save-order-button:disabled {
           opacity: .55;
-          cursor: not-allowed;
+          cursor: wait;
         }
 
         .order-hint {
