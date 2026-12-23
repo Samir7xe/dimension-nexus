@@ -9,7 +9,8 @@ const settingsGroups = [
     items: [
       {
         title: "Website Settings",
-        description: "Platform name, support email, timezone ও maintenance notice পরিচালনা করুন।",
+        description:
+          "Platform name, support email, timezone, language, regional preferences ও maintenance notice পরিচালনা করুন।",
         href: "/creator-room-7f3c/settings/global",
         icon: "◎",
         label: "GENERAL",
@@ -26,13 +27,6 @@ const settingsGroups = [
         href: "/creator-room-7f3c/information/appearance",
         icon: "◐",
         label: "DESIGN",
-      },
-      {
-        title: "Language & Regional",
-        description: "Default language এবং regional preferences পরিচালনা করুন।",
-        href: "/creator-room-7f3c/settings/global",
-        icon: "文",
-        label: "LANGUAGE",
       },
       {
         title: "Navigation",
@@ -88,13 +82,6 @@ const settingsGroups = [
         icon: "▥",
         label: "INSIGHTS",
       },
-      {
-        title: "Activity Logs",
-        description: "Admin activity এবং system operation history দেখুন।",
-        href: "/creator-room-7f3c/settings/activity-logs",
-        icon: "≡",
-        label: "HISTORY",
-      },
     ],
   },
 ];
@@ -126,7 +113,13 @@ export default function SettingsPage() {
               <i />
               CENTRAL CONFIGURATION
             </span>
-            <span>{settingsGroups.reduce((total, group) => total + group.items.length, 0)} MODULES</span>
+            <span>
+              {settingsGroups.reduce(
+                (total, group) => total + group.items.length,
+                0
+              )}{" "}
+              MODULES
+            </span>
           </div>
         </section>
 
@@ -176,7 +169,9 @@ export default function SettingsPage() {
         </div>
 
         <section className="settings-footer-note">
-          <span className="note-icon" aria-hidden="true">ⓘ</span>
+          <span className="note-icon" aria-hidden="true">
+            ⓘ
+          </span>
           <div>
             <strong>Configuration information</strong>
             <p>
