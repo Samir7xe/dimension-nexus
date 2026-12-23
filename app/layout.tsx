@@ -78,18 +78,15 @@ export default function RootLayout({
                 root.dataset.introState = "skip";
 
                 try {
-                  var introSeen =
-                    window.sessionStorage.getItem(
-                      "dimension-nexus-intro-seen"
-                    );
-
                   var reducedMotion =
                     window.matchMedia &&
                     window.matchMedia(
                       "(prefers-reduced-motion: reduce)"
                     ).matches;
 
-                  if (!introSeen && !reducedMotion) {
+                  // Show the intro on every homepage page load
+                  // and refresh, unless reduced motion is enabled.
+                  if (!reducedMotion) {
                     root.dataset.introState = "pending";
                   }
                 } catch (error) {
