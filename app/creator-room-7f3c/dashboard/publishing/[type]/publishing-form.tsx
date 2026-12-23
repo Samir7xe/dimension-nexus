@@ -33,7 +33,9 @@ type ExistingFashionProduct = {
   name: string;
   slug: string;
   categoryId: string | null;
+  subcategoryId: string | null;
   category?: { id: string } | null;
+  subcategory?: { id: string } | null;
   fashionGender: string | null;
   fashionAgeGroup: string | null;
   fashionAffiliateUrl: string | null;
@@ -66,10 +68,19 @@ type ExistingFashionProduct = {
   } | null;
 };
 
+type Subcategory = {
+  id: string;
+  name: string;
+  slug?: string;
+  categoryId: string;
+  isVisible?: boolean;
+};
+
 type Category = {
   id: string;
   name: string;
   scope?: "FASHION" | "APPLICATION_PRODUCT";
+  subcategories?: Subcategory[];
 };
 
 type UploadedMedia = {
@@ -101,6 +112,7 @@ const INITIAL_FASHION_FORM = {
   name: "",
   slug: "",
   categoryId: "",
+  subcategoryId: "",
   gender: "MALE",
   ageGroup: "ADULT",
   sellingPrice: "",
@@ -166,6 +178,17 @@ function FashionPublishingForm({ productId }: { productId?: string }) {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
 
+  const selectedCategory = categories.find(
+    (category) => category.id === form.categoryId
+  );
+
+  const availableSubcategories = (
+    selectedCategory?.subcategories || []
+  ).filter(
+    (subcategory) =>
+      !subcategory.isVisible || subcategory.isVisible === true
+  );
+
   useEffect(() => {
     let active = true;
 
@@ -213,6 +236,8 @@ function FashionPublishingForm({ productId }: { productId?: string }) {
               slug: product.slug || "",
               categoryId:
                 product.categoryId || product.category?.id || "",
+              subcategoryId:
+                product.subcategoryId || product.subcategory?.id || "",
               gender: product.fashionGender || "MALE",
               ageGroup: product.fashionAgeGroup || "ADULT",
 
@@ -318,6 +343,14 @@ function FashionPublishingForm({ productId }: { productId?: string }) {
     setForm((current) => ({
       ...current,
       [field]: value,
+    }));
+  }
+
+  function handleCategoryChange(categoryId: string) {
+    setForm((current) => ({
+      ...current,
+      categoryId,
+      subcategoryId: "",
     }));
   }
 
@@ -482,6 +515,16 @@ function FashionPublishingForm({ productId }: { productId?: string }) {
       return;
     }
 
+    if (
+      form.subcategoryId &&
+      !availableSubcategories.some(
+        (subcategory) => subcategory.id === form.subcategoryId
+      )
+    ) {
+      setError("নির্বাচিত Subcategory এই Category-র অন্তর্ভুক্ত নয়।");
+      return;
+    }
+
     if (!form.gender) {
       setError("Gender নির্বাচন করুন।");
       return;
@@ -574,7 +617,7 @@ function FashionPublishingForm({ productId }: { productId?: string }) {
         shortDescription: form.shortDescription.trim(),
 
         categoryId: form.categoryId,
-        subcategoryId: null,
+        subcategoryId: form.subcategoryId || null,
 
         publishStatus: form.publishStatus,
         status: form.publishStatus,
@@ -708,7 +751,7 @@ function FashionPublishingForm({ productId }: { productId?: string }) {
             id="fashion-category"
             value={form.categoryId}
             onChange={(event) =>
-              updateField("categoryId", event.target.value)
+              handleCategoryChange(event.target.value)
             }
             required
             disabled={loadingCategories}
@@ -722,6 +765,37 @@ function FashionPublishingForm({ productId }: { productId?: string }) {
             {categories.map((category) => (
               <option key={category.id} value={category.id}>
                 {category.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="field">
+          <label htmlFor="fashion-subcategory">Subcategory</label>
+
+          <select
+            id="fashion-subcategory"
+            value={form.subcategoryId}
+            onChange={(event) =>
+              updateField("subcategoryId", event.target.value)
+            }
+            disabled={
+              loadingCategories ||
+              !form.categoryId ||
+              availableSubcategories.length === 0
+            }
+          >
+            <option value="">
+              {!form.categoryId
+                ? "আগে Category নির্বাচন করুন"
+                : availableSubcategories.length === 0
+                  ? "এই Category-তে Subcategory নেই"
+                  : "Select Subcategory"}
+            </option>
+
+            {availableSubcategories.map((subcategory) => (
+              <option key={subcategory.id} value={subcategory.id}>
+                {subcategory.name}
               </option>
             ))}
           </select>
@@ -1240,7 +1314,7 @@ export default function PublishingForm({
           </p>
         </div>
 
-                <ProductManager
+        <ProductManager
           department={department}
           productId={productId}
         />
