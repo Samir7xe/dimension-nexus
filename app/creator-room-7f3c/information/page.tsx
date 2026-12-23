@@ -1,101 +1,51 @@
 
-"use client";
-
 import Link from "next/link";
 import { AdminShell } from "../admin-shell";
 
-const modules = [
+const informationGroups = [
   {
-    number: "01",
-    title: "Product Management",
-    description: "Manage digital products, product details, pricing and publishing.",
-    category: "PRODUCTS",
-    icon: "▣",
-    href: "/creator-room-7f3c/information/products",
+    title: "WEBSITE INSIGHTS",
+    description: "ওয়েবসাইটের ভিজিট, ব্যবহার এবং পারফরম্যান্সের তথ্য।",
+    items: [
+      {
+        number: "01",
+        title: "Analytics",
+        description:
+          "Website visits, product views, downloads, popular pages এবং user activity statistics দেখুন।",
+        category: "ANALYTICS",
+        icon: "▥",
+        href: "/creator-room-7f3c/settings/analytics",
+      },
+    ],
   },
   {
-    number: "02",
-    title: "Fashion Collections",
-    description: "Manage fashion collections, products and color galleries.",
-    category: "FASHION",
-    icon: "◇",
-    href: "/creator-room-7f3c/information/fashion",
-  },
-  {
-    number: "03",
-    title: "Image Library",
-    description: "Manage website, logo and product images.",
-    category: "MEDIA",
-    icon: "▧",
-    href: "/creator-room-7f3c/information/media",
-  },
-  {
-    number: "05",
-    title: "Website Content",
-    description: "Manage existing website content and content modules.",
-    category: "CONTENT",
-    icon: "▩",
-    href: "/creator-room-7f3c/information/content",
-  },
-  {
-    number: "06",
-    title: "Page Builder",
-    description: "Manage custom website pages and page content.",
-    category: "CONTENT",
-    icon: "▥",
-    href: "/creator-room-7f3c/information/page-builder",
-  },
-  {
-    number: "07",
-    title: "Product Relations",
-    description: "Manage related products and product connections.",
-    category: "PRODUCTS",
-    icon: "⌘",
-    href: "/creator-room-7f3c/information/product-relations",
-  },
-  {
-    number: "08",
-    title: "User Management",
-    description: "Review registered user accounts and available user information.",
-    category: "USERS",
-    icon: "♙",
-    href: "/creator-room-7f3c/information/users",
-  },
-  {
-    number: "09",
-    title: "Support",
-    description: "Review and manage website support information.",
-    category: "SUPPORT",
-    icon: "◉",
-    href: "/creator-room-7f3c/information/support",
-  },
-  {
-    number: "10",
-    title: "Activity Logs",
-    description: "Review recorded administrative activities and system actions.",
-    category: "ACTIVITY",
-    icon: "◷",
-    href: "/creator-room-7f3c/settings/activity-logs",
+    title: "ADMINISTRATION RECORDS",
+    description: "Admin কার্যক্রম এবং নিরাপত্তা সংক্রান্ত রেকর্ড।",
+    items: [
+      {
+        number: "02",
+        title: "Activity Logs",
+        description:
+          "Admin activities, system operations এবং security event history পর্যালোচনা করুন।",
+        category: "ACTIVITY",
+        icon: "◷",
+        href: "/creator-room-7f3c/settings/activity-logs",
+      },
+    ],
   },
 ];
 
-const categories = [
-  "ALL",
-  "PRODUCTS",
-  "FASHION",
-  "MEDIA",
-  "CONTENT",
-  "USERS",
-  "SUPPORT",
-  "ACTIVITY",
-];
+const totalModules = informationGroups.reduce(
+  (total, group) => total + group.items.length,
+  0
+);
 
 export default function InformationPage() {
   return (
     <AdminShell
       activeGroup="information"
       title="Information"
-      description="Website content and management modules."
+      description="Website insights, statistics and administrative records."
     >
       <main className="information-page">
         <section className="information-hero">
@@ -105,19 +55,19 @@ export default function InformationPage() {
             </span>
 
             <h2>
-              Manage Your
-              <span> Website.</span>
+              Website
+              <span> Insights.</span>
             </h2>
 
             <p>
-              Access your products, fashion collections, media,
-              categories, website content and administration
-              modules from one workspace.
+              আপনার Website-এর গুরুত্বপূর্ণ পরিসংখ্যান,
+              ব্যবহারকারীর কার্যকলাপ এবং Administration Records
+              একটি জায়গা থেকে দেখুন।
             </p>
 
             <div className="hero-stat">
-              <strong>{String(modules.length).padStart(2, "0")}</strong>
-              <span>MANAGEMENT MODULES</span>
+              <strong>{String(totalModules).padStart(2, "0")}</strong>
+              <span>INFORMATION MODULES</span>
             </div>
           </div>
 
@@ -131,53 +81,73 @@ export default function InformationPage() {
         <section className="modules-section">
           <div className="section-heading">
             <div>
-              <span className="eyebrow">YOUR WORKSPACE</span>
-              <h2>Information Modules</h2>
+              <span className="eyebrow">INFORMATION CENTER</span>
+              <h2>Information Departments</h2>
               <p>
-                Select a module to manage that area.
+                তথ্য এবং রিপোর্ট দেখার জন্য একটি বিভাগ নির্বাচন করুন।
               </p>
             </div>
 
             <div className="module-count">
-              <strong>{String(modules.length).padStart(2, "0")}</strong>
+              <strong>{String(totalModules).padStart(2, "0")}</strong>
               <span>MODULES</span>
             </div>
           </div>
 
-          <div className="module-grid">
-            {modules.map((module) => (
-              <Link
-                href={module.href}
-                className="module-card"
-                key={module.number}
+          <div className="department-list">
+            {informationGroups.map((group, index) => (
+              <section
+                className="department"
+                key={group.title}
               >
-                <div className="card-top">
-                  <div className="module-icon" aria-hidden="true">
-                    {module.icon}
+                <div className="department-heading">
+                  <div className="department-number">
+                    {String(index + 1).padStart(2, "0")}
                   </div>
 
-                  <span className="module-number">
-                    {module.number}
-                  </span>
+                  <div>
+                    <h3>{group.title}</h3>
+                    <p>{group.description}</p>
+                  </div>
                 </div>
 
-                <div className="card-content">
-                  <span className="module-category">
-                    {module.category}
-                  </span>
+                <div className="module-grid">
+                  {group.items.map((module) => (
+                    <Link
+                      href={module.href}
+                      className="module-card"
+                      key={module.number}
+                    >
+                      <div className="card-top">
+                        <div className="module-icon" aria-hidden="true">
+                          {module.icon}
+                        </div>
 
-                  <h3>{module.title}</h3>
+                        <span className="module-number">
+                          {module.number}
+                        </span>
+                      </div>
 
-                  <p>{module.description}</p>
+                      <div className="card-content">
+                        <span className="module-category">
+                          {module.category}
+                        </span>
+
+                        <h3>{module.title}</h3>
+
+                        <p>{module.description}</p>
+                      </div>
+
+                      <div className="card-bottom">
+                        <span>VIEW INFORMATION</span>
+                        <span className="open-arrow" aria-hidden="true">
+                          ↗
+                        </span>
+                      </div>
+                    </Link>
+                  ))}
                 </div>
-
-                <div className="card-bottom">
-                  <span>OPEN MODULE</span>
-                  <span className="open-arrow" aria-hidden="true">
-                    ↗
-                  </span>
-                </div>
-              </Link>
+              </section>
             ))}
           </div>
         </section>
@@ -191,12 +161,10 @@ export default function InformationPage() {
             <strong>Information Center</strong>
 
             <p>
-              Website content, product publishing, fashion,
-              media and user information are managed here.
-              Appearance, navigation, analytics, SEO, security,
-              notifications and other system configurations
-              remain under Settings. Public Seller System
-              is not part of this workspace.
+              এই বিভাগে তথ্য, পরিসংখ্যান এবং রেকর্ড দেখার
+              মডিউল রাখা হয়েছে। Product Publishing, Category,
+              Announcement এবং অন্যান্য Management কার্যক্রম
+              তাদের নির্ধারিত বিভাগে থাকবে।
             </p>
           </div>
         </section>
@@ -336,7 +304,7 @@ export default function InformationPage() {
           align-items: center;
           justify-content: space-between;
           gap: 14px;
-          margin-bottom: 17px;
+          margin-bottom: 20px;
         }
 
         .section-heading h2 {
@@ -375,6 +343,51 @@ export default function InformationPage() {
           letter-spacing: 1px;
         }
 
+        .department-list {
+          display: grid;
+          gap: 27px;
+        }
+
+        .department {
+          min-width: 0;
+        }
+
+        .department-heading {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          margin-bottom: 14px;
+        }
+
+        .department-number {
+          display: grid;
+          place-items: center;
+          width: 36px;
+          height: 36px;
+          flex-shrink: 0;
+          border: 1px solid var(--line, #29485d);
+          border-radius: 11px;
+          background: var(--surface-strong, #0d2034);
+          color: var(--cyan, #70dfda);
+          font-size: 10px;
+          font-weight: 850;
+        }
+
+        .department-heading h3 {
+          margin: 0 0 5px;
+          color: var(--heading-text, #edf5ff);
+          font-size: 12px;
+          font-weight: 850;
+          letter-spacing: 0.8px;
+        }
+
+        .department-heading p {
+          margin: 0;
+          color: var(--muted, #8fa6bf);
+          font-size: 10px;
+          line-height: 1.7;
+        }
+
         .module-grid {
           display: grid;
           grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -402,6 +415,11 @@ export default function InformationPage() {
           transform: translateY(-2px);
           border-color: rgba(91, 218, 215, 0.65);
           box-shadow: var(--shadow-soft, 0 10px 28px rgba(0, 0, 0, 0.16));
+        }
+
+        .module-card:focus-visible {
+          outline: 2px solid var(--cyan, #70dfda);
+          outline-offset: 3px;
         }
 
         .card-top {
