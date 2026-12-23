@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
@@ -25,6 +24,46 @@ type PublishingFormProps = {
   title: string;
   productType: PublishingProductType;
   description: string;
+  productId?: string;
+};
+
+type ExistingFashionProduct = {
+  id: string;
+  type: string;
+  name: string;
+  slug: string;
+  categoryId: string | null;
+  category?: { id: string } | null;
+  fashionGender: string | null;
+  fashionAgeGroup: string | null;
+  fashionAffiliateUrl: string | null;
+  fashionAvailability: string | null;
+  fashionSeason: string | null;
+  sellingPrice: string | number | null;
+  originalPrice: string | number | null;
+  shortDescription: string | null;
+  description: string | null;
+  publishStatus: string;
+  status: string;
+  logoMediaId: string | null;
+  logo?: { id: string } | null;
+  mediaItems?: { mediaId: string }[];
+  displayOrder?: number;
+  priority?: number;
+  isFeatured?: boolean;
+  isVisible?: boolean;
+  currency?: string | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+  seoKeywords?: string | null;
+  canonicalUrl?: string | null;
+  configuration?: Record<string, unknown> | null;
+  downloadConfig?: {
+    mode?: string;
+    apkUrl?: string | null;
+    playStoreUrl?: string | null;
+    comingSoonMessage?: string | null;
+  } | null;
 };
 
 type Category = {
@@ -104,15 +143,26 @@ function getErrorMessage(error: unknown) {
     : "একটি অপ্রত্যাশিত সমস্যা হয়েছে।";
 }
 
-function FashionPublishingForm() {
+function FashionPublishingForm({ productId }: { productId?: string }) {
   const [form, setForm] = useState(INITIAL_FASHION_FORM);
+
+  const [existingProduct, setExistingProduct] =
+    useState<ExistingFashionProduct | null>(null);
+
+  const [existingMediaId, setExistingMediaId] = useState("");
+  const [existingImagePreview, setExistingImagePreview] = useState("");
+
+  const [loadingProduct, setLoadingProduct] = useState(Boolean(productId));
+
   const [categories, setCategories] = useState<Category[]>([]);
   const [image, setImage] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState("");
   const [uploadedMediaId, setUploadedMediaId] = useState("");
+
   const [loadingCategories, setLoadingCategories] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
+
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
 
@@ -143,11 +193,92 @@ function FashionPublishingForm() {
           );
 
           setCategories(fashionCategories);
+
+          if (productId) {
+            const product = (
+              Array.isArray(data.products) ? data.products : []
+            ).find(
+              (item: ExistingFashionProduct) =>
+                item.id === productId && item.type === "FASHION"
+            ) as ExistingFashionProduct | undefined;
+
+            if (!product) {
+              throw new Error("এই Fashion Product-টি পাওয়া যায়নি।");
+            }
+
+            setExistingProduct(product);
+
+            setForm({
+              name: product.name || "",
+              slug: product.slug || "",
+              categoryId:
+                product.categoryId || product.category?.id || "",
+              gender: product.fashionGender || "MALE",
+              ageGroup: product.fashionAgeGroup || "ADULT",
+
+              sellingPrice:
+                product.sellingPrice === null ||
+                product.sellingPrice === undefined
+                  ? ""
+                  : String(product.sellingPrice),
+
+              originalPrice:
+                product.originalPrice === null ||
+                product.originalPrice === undefined
+                  ? ""
+                  : String(product.originalPrice),
+
+              affiliateUrl: product.fashionAffiliateUrl || "",
+              shortDescription: product.shortDescription || "",
+              description: product.description || "",
+
+              publishStatus:
+                product.publishStatus || product.status || "draft",
+            });
+
+            const mediaId =
+              product.logoMediaId || product.logo?.id || "";
+
+            setExistingMediaId(mediaId);
+
+            if (mediaId) {
+              const previewResponse = await fetch("/api/admin/media", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  action: "preview",
+                  mediaIds: [mediaId],
+                }),
+                cache: "no-store",
+              });
+
+              const previewData = await previewResponse.json();
+
+              if (
+                active &&
+                previewResponse.ok &&
+                previewData.success &&
+                previewData.previewUrls?.[mediaId]
+              ) {
+                setExistingImagePreview(
+                  previewData.previewUrls[mediaId]
+                );
+              }
+            }
+          }
         }
       } catch (err) {
-        if (active) setError(getErrorMessage(err));
+        if (active) {
+          setError(getErrorMessage(err));
+        }
       } finally {
-        if (active) setLoadingCategories(false);
+        if (active) {
+          setLoadingCategories(false);
+          setLoadingProduct(false);
+        }
       }
     }
 
@@ -156,7 +287,7 @@ function FashionPublishingForm() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [productId]);
 
   useEffect(() => {
     if (!image) {
@@ -222,6 +353,8 @@ function FashionPublishingForm() {
 
   async function uploadImage(): Promise<string> {
     if (!image) {
+      if (existingMediaId) return existingMediaId;
+
       throw new Error("একটি Product Image Upload করুন।");
     }
 
@@ -313,6 +446,7 @@ function FashionPublishingForm() {
       }
 
       setUploadedMediaId(media.id);
+
       return media.id;
     } finally {
       setUploading(false);
@@ -403,7 +537,7 @@ function FashionPublishingForm() {
       return;
     }
 
-    if (!image && !uploadedMediaId) {
+    if (!image && !uploadedMediaId && !existingMediaId) {
       setError("একটি Product Image Upload করুন।");
       return;
     }
@@ -414,45 +548,84 @@ function FashionPublishingForm() {
       const mediaId = await uploadImage();
 
       const payload = {
+        id: productId || undefined,
+
         name: form.name.trim(),
         slug: form.slug.trim(),
+
         type: "FASHION",
+
         customType: null,
         packageName: null,
         websiteUrl: null,
         accessUrl: null,
+
         fashionGender: form.gender,
         fashionAgeGroup: form.ageGroup,
         fashionAffiliateUrl: form.affiliateUrl.trim(),
-        fashionAvailability: null,
-        fashionSeason: null,
+
+        fashionAvailability:
+          existingProduct?.fashionAvailability || null,
+
+        fashionSeason:
+          existingProduct?.fashionSeason || null,
+
         description: form.description.trim(),
         shortDescription: form.shortDescription.trim(),
+
         categoryId: form.categoryId,
         subcategoryId: null,
+
         publishStatus: form.publishStatus,
         status: form.publishStatus,
-        displayOrder: 0,
-        priority: 0,
-        isFeatured: false,
-        isVisible: true,
+
+        displayOrder: existingProduct?.displayOrder ?? 0,
+        priority: existingProduct?.priority ?? 0,
+
+        isFeatured: existingProduct?.isFeatured ?? false,
+        isVisible: existingProduct?.isVisible ?? true,
+
         sellingPrice: form.sellingPrice.trim()
           ? Number(form.sellingPrice)
           : null,
+
         originalPrice: form.originalPrice.trim()
           ? Number(form.originalPrice)
           : null,
-        currency: "INR",
+
+        currency: existingProduct?.currency || "INR",
+
         logoMediaId: mediaId,
-        mediaIds: [],
-        downloadMode: null,
-        apkUrl: null,
-        playStoreUrl: null,
-        comingSoonMessage: null,
+
+        mediaIds: (existingProduct?.mediaItems || []).map(
+          (item) => item.mediaId
+        ),
+
+        downloadMode:
+          existingProduct?.downloadConfig?.mode || null,
+
+        apkUrl:
+          existingProduct?.downloadConfig?.apkUrl || null,
+
+        playStoreUrl:
+          existingProduct?.downloadConfig?.playStoreUrl || null,
+
+        comingSoonMessage:
+          existingProduct?.downloadConfig?.comingSoonMessage || null,
+
+        customActionLabel:
+          typeof existingProduct?.configuration?.customActionLabel === "string"
+            ? existingProduct.configuration.customActionLabel
+            : null,
+
+        seoTitle: existingProduct?.seoTitle || null,
+        seoDescription: existingProduct?.seoDescription || null,
+        seoKeywords: existingProduct?.seoKeywords || null,
+        canonicalUrl: existingProduct?.canonicalUrl || null,
       };
 
       const response = await fetch("/api/admin/products", {
-        method: "POST",
+        method: productId ? "PATCH" : "POST",
         credentials: "same-origin",
         headers: {
           "Content-Type": "application/json",
@@ -468,11 +641,16 @@ function FashionPublishingForm() {
         );
       }
 
-      setForm(INITIAL_FASHION_FORM);
-      setImage(null);
-      setUploadedMediaId("");
       setError("");
       setSuccess(true);
+
+      if (!productId) {
+        setForm(INITIAL_FASHION_FORM);
+        setImage(null);
+        setUploadedMediaId("");
+        setExistingMediaId("");
+        setExistingImagePreview("");
+      }
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -484,13 +662,22 @@ function FashionPublishingForm() {
     <main className="fashion-publishing">
       <section className="fashion-hero">
         <span>DIMENSION NEXUS / FASHION</span>
-        <h1>Fashion Publishing</h1>
-        <p>নতুন Fashion Product তৈরি করুন এবং Publish করুন।</p>
+
+        <h1>
+          {productId ? "Edit Fashion Product" : "Fashion Publishing"}
+        </h1>
+
+        <p>
+          {productId
+            ? "আগের Fashion Product-এর তথ্য সংশোধন করে Update করুন।"
+            : "নতুন Fashion Product তৈরি করুন এবং Publish করুন।"}
+        </p>
       </section>
 
       <form className="fashion-form" onSubmit={handleCreate}>
         <div className="field">
           <label htmlFor="fashion-name">Product Name</label>
+
           <input
             id="fashion-name"
             value={form.name}
@@ -503,6 +690,7 @@ function FashionPublishingForm() {
 
         <div className="field">
           <label htmlFor="fashion-slug">Slug</label>
+
           <input
             id="fashion-slug"
             value={form.slug}
@@ -515,6 +703,7 @@ function FashionPublishingForm() {
 
         <div className="field">
           <label htmlFor="fashion-category">Category</label>
+
           <select
             id="fashion-category"
             value={form.categoryId}
@@ -529,6 +718,7 @@ function FashionPublishingForm() {
                 ? "Loading categories..."
                 : "Select Category"}
             </option>
+
             {categories.map((category) => (
               <option key={category.id} value={category.id}>
                 {category.name}
@@ -539,6 +729,7 @@ function FashionPublishingForm() {
 
         <div className="field">
           <label>Gender</label>
+
           <div className="choice-row">
             {[
               ["MALE", "Male"],
@@ -559,6 +750,7 @@ function FashionPublishingForm() {
 
         <div className="field">
           <label htmlFor="fashion-age">Audience Age Group</label>
+
           <select
             id="fashion-age"
             value={form.ageGroup}
@@ -577,6 +769,7 @@ function FashionPublishingForm() {
         <div className="price-row">
           <div className="field">
             <label htmlFor="fashion-price">Price</label>
+
             <input
               id="fashion-price"
               type="number"
@@ -593,6 +786,7 @@ function FashionPublishingForm() {
 
           <div className="field">
             <label htmlFor="fashion-old-price">Old Price</label>
+
             <input
               id="fashion-old-price"
               type="number"
@@ -610,6 +804,7 @@ function FashionPublishingForm() {
 
         <div className="field">
           <label htmlFor="fashion-affiliate">Affiliate URL</label>
+
           <input
             id="fashion-affiliate"
             type="url"
@@ -626,6 +821,7 @@ function FashionPublishingForm() {
 
         <div className="field">
           <label htmlFor="fashion-image">Image Upload</label>
+
           <input
             id="fashion-image"
             type="file"
@@ -635,10 +831,20 @@ function FashionPublishingForm() {
             }
             disabled={saving || uploading}
           />
-          {imagePreview && (
+
+          {(imagePreview || (!image && existingImagePreview)) && (
             <div className="image-preview">
-              <img src={imagePreview} alt="Fashion product preview" />
+              <img
+                src={imagePreview || existingImagePreview}
+                alt="Fashion product preview"
+              />
             </div>
+          )}
+
+          {productId && existingMediaId && !image && (
+            <p className="existing-image-note">
+              আগের Product Image রাখা হয়েছে। নতুন Image দিলে সেটি পরিবর্তন হবে।
+            </p>
           )}
         </div>
 
@@ -646,6 +852,7 @@ function FashionPublishingForm() {
           <label htmlFor="fashion-short-description">
             Short Description
           </label>
+
           <textarea
             id="fashion-short-description"
             rows={2}
@@ -663,6 +870,7 @@ function FashionPublishingForm() {
           <label htmlFor="fashion-long-description">
             Long Description
           </label>
+
           <textarea
             id="fashion-long-description"
             rows={6}
@@ -677,6 +885,7 @@ function FashionPublishingForm() {
 
         <div className="field">
           <label>Publish / Draft</label>
+
           <div className="choice-row">
             {[
               ["published", "Publish"],
@@ -708,19 +917,29 @@ function FashionPublishingForm() {
         <button
           className="create-button"
           type="submit"
-          disabled={saving || uploading || loadingCategories}
+          disabled={
+            saving || uploading || loadingCategories || loadingProduct
+          }
         >
-          {uploading
-            ? "Uploading Image..."
-            : saving
-              ? "Creating..."
-              : "Create"}
+          {loadingProduct
+            ? "Loading Product..."
+            : uploading
+              ? "Uploading Image..."
+              : saving
+                ? productId
+                  ? "Updating..."
+                  : "Creating..."
+                : productId
+                  ? "Update Product"
+                  : "Create"}
         </button>
       </form>
 
       {success && (
         <div className="success-popup" role="status">
-          Product Created Successfully
+          {productId
+            ? "Product Updated Successfully"
+            : "Product Created Successfully"}
         </div>
       )}
 
@@ -872,6 +1091,13 @@ function FashionPublishingForm() {
           object-fit: cover;
         }
 
+        .existing-image-note {
+          margin: 0;
+          color: #8faec5;
+          font-size: 11px;
+          line-height: 1.6;
+        }
+
         .form-error {
           margin: 0;
           padding: 10px 12px;
@@ -968,11 +1194,12 @@ export default function PublishingForm({
   title,
   productType,
   description,
+  productId,
 }: PublishingFormProps) {
   const department = DEPARTMENT_BY_TYPE[productType];
 
   if (productType === "FASHION") {
-    return <FashionPublishingForm />;
+    return <FashionPublishingForm productId={productId} />;
   }
 
   return (
