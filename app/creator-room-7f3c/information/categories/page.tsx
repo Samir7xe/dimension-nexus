@@ -284,7 +284,7 @@ export default async function CategoriesPage({
 
   return (
     <AdminShell
-      activeGroup="information"
+      activeGroup="home"
       title="Product Categories"
       description="Manage Fashion and Application Product categories separately."
     >
