@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -45,7 +46,8 @@ const FASHION_TRANSLATIONS: Record<
     heading: "Fashion Collections",
     loading: "Loading collections...",
     loadError: "Unable to load collections",
-    loadMessage: "Please check your connection and try again.",
+    loadMessage:
+      "Please check your connection and try again.",
     retry: "Try Again",
     emptyTitle: "Something New Is Coming",
     emptyMessage:
@@ -211,6 +213,7 @@ function FashionCarousel({
   const trackRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const resetTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const physicalIndexRef = useRef(0);
   const [activeIndex, setActiveIndex] = useState(0);
   const [orderedProducts, setOrderedProducts] = useState(
     collection.products
@@ -243,13 +246,17 @@ function FashionCarousel({
   const scrollToProduct = useCallback(
     (index: number, smooth = true) => {
       const track = trackRef.current;
-      if (!track) return;
+      if (!track || products.length === 0) return;
 
       clearLoopReset();
 
-      const position = getCardPosition(index);
+      // The middle copy is the working track. This leaves identical
+      // copies before and after it for seamless forward-only looping.
+      const physicalIndex = products.length + index;
+      const position = getCardPosition(physicalIndex);
       if (position === null) return;
 
+      physicalIndexRef.current = physicalIndex;
       track.scrollTo({
         left: position,
         behavior: smooth ? "smooth" : "auto",
@@ -257,17 +264,17 @@ function FashionCarousel({
 
       setActiveIndex(index);
     },
-    [clearLoopReset, getCardPosition]
+    [clearLoopReset, getCardPosition, products.length]
   );
 
-  // Pick a different starting product whenever this carousel mounts
-  // or its collection data is replaced. This runs after hydration.
+  // Pick a random starting product after hydration.
   useEffect(() => {
     const sourceProducts = collection.products;
 
     if (sourceProducts.length <= 1) {
       setOrderedProducts(sourceProducts);
       setActiveIndex(0);
+      physicalIndexRef.current = 0;
       return;
     }
 
@@ -284,13 +291,15 @@ function FashionCarousel({
     setActiveIndex(0);
   }, [collection.id, collection.products]);
 
-  // After the randomized order is rendered, align its first card.
+  // Start at the first product of the middle copy.
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
       const track = trackRef.current;
-      const position = getCardPosition(0);
+      const startIndex = products.length > 1 ? products.length : 0;
+      const position = getCardPosition(startIndex);
 
       if (track && position !== null) {
+        physicalIndexRef.current = startIndex;
         track.scrollTo({ left: position, behavior: "auto" });
       }
     });
@@ -298,6 +307,8 @@ function FashionCarousel({
     return () => window.cancelAnimationFrame(frame);
   }, [products, getCardPosition]);
 
+  // Keep moving forward. When the third copy is reached, the scroll
+  // position is silently recentered to the identical middle copy.
   useEffect(() => {
     if (products.length <= 1) return;
 
@@ -308,55 +319,18 @@ function FashionCarousel({
     if (reducedMotion) return;
 
     timerRef.current = setInterval(() => {
-      setActiveIndex((current) => {
-        const lastRealIndex = products.length - 1;
+      const nextPhysicalIndex = physicalIndexRef.current + 1;
+      const nextPosition = getCardPosition(nextPhysicalIndex);
+      const track = trackRef.current;
 
-        // Move forward onto the duplicate first card. It looks exactly
-        // like the first card, so the carousel never reverses direction.
-        if (current >= lastRealIndex) {
-          const clonePosition = getCardPosition(products.length);
-          const track = trackRef.current;
+      if (!track || nextPosition === null) return;
 
-          if (track && clonePosition !== null) {
-            track.scrollTo({
-              left: clonePosition,
-              behavior: "smooth",
-            });
-          }
+      physicalIndexRef.current = nextPhysicalIndex;
+      setActiveIndex(nextPhysicalIndex % products.length);
 
-          clearLoopReset();
-          resetTimeoutRef.current = setTimeout(() => {
-            const firstPosition = getCardPosition(0);
-            const currentTrack = trackRef.current;
-
-            // The invisible instant reset places the original first card
-            // exactly where its identical clone was displayed.
-            if (currentTrack && firstPosition !== null) {
-              currentTrack.scrollTo({
-                left: firstPosition,
-                behavior: "auto",
-              });
-            }
-
-            setActiveIndex(0);
-            resetTimeoutRef.current = null;
-          }, 650);
-
-          return lastRealIndex;
-        }
-
-        const next = current + 1;
-        const nextPosition = getCardPosition(next);
-        const track = trackRef.current;
-
-        if (track && nextPosition !== null) {
-          track.scrollTo({
-            left: nextPosition,
-            behavior: "smooth",
-          });
-        }
-
-        return next;
+      track.scrollTo({
+        left: nextPosition,
+        behavior: "smooth",
       });
     }, 2800);
 
@@ -365,15 +339,10 @@ function FashionCarousel({
         clearInterval(timerRef.current);
         timerRef.current = null;
       }
-
-      clearLoopReset();
     };
-  }, [
-    products,
-    clearLoopReset,
-    getCardPosition,
-  ]);
+  }, [products, getCardPosition]);
 
+  // Update the active dot and invisibly recenter after reaching copy 3.
   useEffect(() => {
     const track = trackRef.current;
     if (!track) return;
@@ -383,9 +352,9 @@ function FashionCarousel({
     function handleScroll() {
       clearTimeout(scrollTimeout);
 
-            scrollTimeout = setTimeout(() => {
+      scrollTimeout = setTimeout(() => {
         const currentTrack = trackRef.current;
-        if (!currentTrack) return;
+        if (!currentTrack || products.length === 0) return;
 
         const cards = Array.from(
           currentTrack.querySelectorAll<HTMLElement>(
@@ -397,6 +366,7 @@ function FashionCarousel({
 
         const trackCenter =
           currentTrack.scrollLeft + currentTrack.clientWidth / 2;
+
         let closestIndex = 0;
         let closestDistance = Infinity;
 
@@ -411,10 +381,31 @@ function FashionCarousel({
           }
         });
 
-        // The final card is only a loop clone; keep the last real dot active.
-        setActiveIndex(
-          Math.min(closestIndex, products.length - 1)
-        );
+        setActiveIndex(closestIndex % products.length);
+
+        // Copy 3 starts at 2 * products.length. Its cards are identical
+        // to copy 2, so this instant reposition is visually seamless.
+        if (products.length > 1 && closestIndex >= products.length * 2) {
+          const equivalentIndex = closestIndex - products.length;
+
+          clearLoopReset();
+          resetTimeoutRef.current = setTimeout(() => {
+            const currentPosition = getCardPosition(equivalentIndex);
+            const activeTrack = trackRef.current;
+
+            if (activeTrack && currentPosition !== null) {
+              physicalIndexRef.current = equivalentIndex;
+              activeTrack.scrollTo({
+                left: currentPosition,
+                behavior: "auto",
+              });
+            }
+
+            resetTimeoutRef.current = null;
+          }, 90);
+        } else {
+          physicalIndexRef.current = closestIndex;
+        }
       }, 80);
     }
 
@@ -425,8 +416,9 @@ function FashionCarousel({
     return () => {
       track.removeEventListener("scroll", handleScroll);
       clearTimeout(scrollTimeout);
+      clearLoopReset();
     };
-  }, [products.length]);
+  }, [products.length, clearLoopReset, getCardPosition]);
 
   useEffect(() => {
     return () => {
@@ -440,9 +432,10 @@ function FashionCarousel({
 
   if (!products.length) return null;
 
+  // Three identical sequences provide room to keep scrolling forward.
   const displayProducts =
     products.length > 1
-      ? [...products, products[0]]
+      ? [...products, ...products, ...products]
       : products;
 
   return (
@@ -471,7 +464,9 @@ function FashionCarousel({
           ref={trackRef}
         >
           {displayProducts.map((product, index) => {
-            const isLoopClone = index === products.length;
+            const copyIndex = Math.floor(index / products.length);
+            const isLoopClone =
+              products.length > 1 && copyIndex !== 1;
 
             const sellingPrice = formatPrice(
               product.sellingPrice,
@@ -490,11 +485,7 @@ function FashionCarousel({
             return (
               <article
                 className="fashion-product-card"
-                key={
-                  isLoopClone
-                    ? `${product.id}-loop-clone`
-                    : product.id
-                }
+                key={`${product.id}-loop-${copyIndex}`}
                 aria-hidden={isLoopClone || undefined}
               >
                 <Link
