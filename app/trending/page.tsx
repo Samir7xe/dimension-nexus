@@ -1,37 +1,8 @@
-
-"use client";
-
-import { useMemo } from "react";
 import Link from "next/link";
-import { useProductData } from "@/components/ProductDataProvider";
+import { prisma } from "@/lib/prisma";
 
-type Product = {
-  id: string;
-  name: string;
-  slug: string;
-  shortDescription?: string | null;
-  type: string;
-  isVerified?: boolean;
-  isFeatured?: boolean;
-  publishedAt?: string | null;
-  sellingPrice?: string | number | null;
-  originalPrice?: string | number | null;
-  currency?: string | null;
-  discountPercent?: number | null;
-  category?: {
-    name: string;
-    slug: string;
-  } | null;
-  rating?: {
-    average: number;
-    count: number;
-  };
-  _count?: {
-    views: number;
-    downloadEvents: number;
-    wishlists: number;
-  };
-};
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 function formatPrice(
   value: string | number | null | undefined,
@@ -58,35 +29,49 @@ function formatPrice(
   }
 }
 
-function ProductPrice({ product }: { product: Product }) {
-  const currency = product.currency || "INR";
-
+function ProductPrice({
+  product,
+}: {
+  product: {
+    sellingPrice: string | null;
+    originalPrice: string | null;
+    currency: string;
+  };
+}) {
   const sellingPrice = formatPrice(
     product.sellingPrice,
-    currency
+    product.currency
   );
 
   const originalPrice = formatPrice(
     product.originalPrice,
-    currency
+    product.currency
   );
-
-  const discount =
-    typeof product.discountPercent === "number" &&
-    Number.isFinite(product.discountPercent) &&
-    product.discountPercent > 0
-      ? Math.round(product.discountPercent)
-      : null;
 
   if (!sellingPrice) return null;
 
   const showOriginalPrice =
     originalPrice !== null &&
-    Number(product.originalPrice) > Number(product.sellingPrice);
+    Number(product.originalPrice) >
+      Number(product.sellingPrice);
+
+  const discount =
+    showOriginalPrice &&
+    product.originalPrice &&
+    product.sellingPrice
+      ? Math.round(
+          ((Number(product.originalPrice) -
+            Number(product.sellingPrice)) /
+            Number(product.originalPrice)) *
+            100
+        )
+      : null;
 
   return (
     <div className="product-price">
-      <strong className="selling-price">{sellingPrice}</strong>
+      <strong className="selling-price">
+        {sellingPrice}
+      </strong>
 
       {showOriginalPrice && (
         <div className="price-details">
@@ -94,7 +79,7 @@ function ProductPrice({ product }: { product: Product }) {
             {originalPrice}
           </span>
 
-          {discount !== null && (
+          {discount !== null && discount > 0 && (
             <span className="discount-badge">
               {discount}% OFF
             </span>
@@ -105,41 +90,97 @@ function ProductPrice({ product }: { product: Product }) {
   );
 }
 
-export default function TrendingPage() {
-  const {
-    products: cachedProducts,
-    productsReady,
-    productsError,
-    refreshAll,
-  } = useProductData();
+export default async function TrendingPage() {
+  const products = await prisma.product.findMany({
+    where: {
+      publishStatus: "published",
+      isVisible: true,
+    },
 
-  const products = useMemo(() => {
-    return [...(cachedProducts as Product[])]
-      .sort((a, b) => {
-        const viewsDifference =
-          (b._count?.views ?? 0) - (a._count?.views ?? 0);
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      shortDescription: true,
+      type: true,
+      isVerified: true,
+      publishedAt: true,
 
-        if (viewsDifference !== 0) {
-          return viewsDifference;
-        }
+      sellingPrice: true,
+      originalPrice: true,
+      currency: true,
 
-        const dateA = a.publishedAt
-          ? new Date(a.publishedAt).getTime()
-          : 0;
+      category: {
+        select: {
+          name: true,
+          slug: true,
+        },
+      },
 
-        const dateB = b.publishedAt
-          ? new Date(b.publishedAt).getTime()
-          : 0;
+      _count: {
+        select: {
+          views: true,
+          wishlists: true,
+        },
+      },
+    },
 
-        return dateB - dateA;
-      })
-      .slice(0, 48);
-  }, [cachedProducts]);
+    orderBy: [
+      {
+        views: {
+          _count: "desc",
+        },
+      },
+      {
+        publishedAt: "desc",
+      },
+    ],
 
-  const loading = !productsReady && !productsError;
-  const error = productsError
-    ? "Could not load trending products."
-    : "";
+    take: 48,
+  });
+
+  const productIds = products.map((product) => product.id);
+
+  const ratingGroups =
+    productIds.length > 0
+      ? await prisma.productReview.groupBy({
+          by: ["productId"],
+
+          where: {
+            productId: {
+              in: productIds,
+            },
+            status: "APPROVED",
+          },
+
+          _avg: {
+            rating: true,
+          },
+
+          _count: {
+            rating: true,
+          },
+        })
+      : [];
+
+  const ratingMap = new Map(
+    ratingGroups.map((item) => [
+      item.productId,
+      {
+        average: item._avg.rating
+          ? Number(item._avg.rating.toFixed(1))
+          : 0,
+        count: item._count.rating,
+      },
+    ])
+  );
+
+  const trendingProducts = products.map((product) => ({
+    ...product,
+    sellingPrice: product.sellingPrice?.toString() ?? null,
+    originalPrice: product.originalPrice?.toString() ?? null,
+    rating: ratingMap.get(product.id),
+  }));
 
   return (
     <main className="trending-page">
@@ -160,27 +201,12 @@ export default function TrendingPage() {
 
         <div className="trending-summary">
           <span>Trending right now</span>
-          <strong>{products.length} products shown</strong>
+          <strong>
+            {trendingProducts.length} products shown
+          </strong>
         </div>
 
-        {loading ? (
-          <div className="state-box">
-            <div className="loader" />
-            <p>Finding trending products...</p>
-          </div>
-        ) : error ? (
-          <div className="state-box error" role="alert">
-            <h2>Unable to load trending products</h2>
-            <p>{error}</p>
-
-            <button
-              type="button"
-              onClick={() => void refreshAll()}
-            >
-              Try Again
-            </button>
-          </div>
-        ) : products.length === 0 ? (
+        {trendingProducts.length === 0 ? (
           <div className="state-box">
             <div className="empty-icon">↗</div>
 
@@ -199,7 +225,7 @@ export default function TrendingPage() {
             className="trending-grid"
             aria-label="Trending products"
           >
-            {products.map((product, index) => (
+            {trendingProducts.map((product, index) => (
               <article
                 className="trending-card"
                 key={product.id}
@@ -238,18 +264,14 @@ export default function TrendingPage() {
                 <div className="activity">
                   <div>
                     <strong>
-                      {(
-                        product._count?.views ?? 0
-                      ).toLocaleString()}
+                      {product._count.views.toLocaleString()}
                     </strong>
                     <span>Views</span>
                   </div>
 
                   <div>
                     <strong>
-                      {(
-                        product._count?.wishlists ?? 0
-                      ).toLocaleString()}
+                      {product._count.wishlists.toLocaleString()}
                     </strong>
                     <span>Saves</span>
                   </div>
@@ -259,6 +281,7 @@ export default function TrendingPage() {
                       <strong>
                         {product.rating.average.toFixed(1)} ★
                       </strong>
+
                       <span>
                         {product.rating.count} reviews
                       </span>
@@ -505,35 +528,6 @@ export default function TrendingPage() {
         .empty-icon {
           color: #35d5e9;
           font-size: 48px;
-        }
-
-        .state-box button {
-          padding: 10px 18px;
-          border: 0;
-          border-radius: 8px;
-          color: #041725;
-          background: #35d5e9;
-          font-weight: 800;
-          cursor: pointer;
-        }
-
-        .error {
-          color: #ffb4b4;
-        }
-
-        .loader {
-          width: 28px;
-          height: 28px;
-          border: 3px solid #31536e;
-          border-top-color: #35d5e9;
-          border-radius: 50%;
-          animation: spin .8s linear infinite;
-        }
-
-        @keyframes spin {
-          to {
-            transform: rotate(360deg);
-          }
         }
 
         .browse-more {
