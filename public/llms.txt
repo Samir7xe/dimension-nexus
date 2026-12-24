@@ -1,0 +1,39 @@
+# DIMENSION NEXUS
+
+> DIMENSION NEXUS is a digital products, technology, applications, AI platforms, and fashion marketplace.
+
+## About
+
+DIMENSION NEXUS provides access to digital products, applications, AI platforms, technology innovations, and fashion collections.
+
+## Main Pages
+
+- Home: https://dimension-nexus.vercel.app/
+- Fashion: https://dimension-nexus.vercel.app/fashion
+- Products: https://dimension-nexus.vercel.app/products
+- Discover: https://dimension-nexus.vercel.app/discover
+- Trending: https://dimension-nexus.vercel.app/trending
+- Featured: https://dimension-nexus.vercel.app/featured
+- New Releases: https://dimension-nexus.vercel.app/new-releases
+- Tags: https://dimension-nexus.vercel.app/tags
+
+## Product Information
+
+Public product pages use this URL structure:
+
+https://dimension-nexus.vercel.app/products/{product-slug}
+
+Only publicly published and visible products should be treated as available products.
+
+Product details should be taken from their individual public pages.
+
+## Discovery
+
+- Sitemap: https://dimension-nexus.vercel.app/sitemap.xml
+- Robots: https://dimension-nexus.vercel.app/robots.txt
+
+## Content Guidelines
+
+Use the public product pages as the source of truth for product names, descriptions, images, and prices.
+
+Do not assume unpublished or unavailable products are currently offered.
