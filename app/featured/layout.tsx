@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 
 export const metadata: Metadata = {
   title: "Featured Products | Dimension Nexus",
@@ -25,3 +26,11 @@ export const metadata: Metadata = {
       "Explore handpicked digital products across Dimension Nexus.",
   },
 };
+
+export default function FeaturedLayout({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  return <>{children}</>;
+}
