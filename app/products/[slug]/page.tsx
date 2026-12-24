@@ -372,6 +372,8 @@ export default async function ProductDetailsPage({
 }) {
   const { slug } = await params;
 
+  // First query: load only the shared product data.
+  // Large description and digital download configuration are excluded.
   const product = await prisma.product.findFirst({
     where: {
       slug,
@@ -382,7 +384,6 @@ export default async function ProductDetailsPage({
       id: true,
       name: true,
       slug: true,
-      description: true,
       shortDescription: true,
       type: true,
       packageName: true,
@@ -392,17 +393,6 @@ export default async function ProductDetailsPage({
       fashionAffiliateUrl: true,
       websiteUrl: true,
       accessUrl: true,
-      configuration: true,
-
-      downloadConfig: {
-        select: {
-          mode: true,
-          isEnabled: true,
-          apkUrl: true,
-          playStoreUrl: true,
-          comingSoonMessage: true,
-        },
-      },
 
       category: {
         select: {
@@ -481,6 +471,30 @@ export default async function ProductDetailsPage({
     product.category?.slug?.toLowerCase() === "fashion" ||
     product.category?.name?.toLowerCase() === "fashion";
 
+  // Fashion pages do not need the large custom description,
+  // configuration JSON or digital download configuration.
+  // Fetch those details only for non-fashion products.
+  const additionalProductData = isFashionProduct
+    ? null
+    : await prisma.product.findUnique({
+        where: {
+          slug,
+        },
+        select: {
+          description: true,
+          configuration: true,
+          downloadConfig: {
+            select: {
+              mode: true,
+              isEnabled: true,
+              apkUrl: true,
+              playStoreUrl: true,
+              comingSoonMessage: true,
+            },
+          },
+        },
+      });
+
   const sellingPrice =
     product.sellingPrice === null
       ? null
@@ -503,7 +517,7 @@ export default async function ProductDetailsPage({
     getProductTypeLabel(product.type);
 
   const description =
-    product.description ||
+    additionalProductData?.description ||
     product.shortDescription ||
     "Product information will be updated soon.";
 
@@ -565,18 +579,22 @@ export default async function ProductDetailsPage({
       Boolean(item.url)
   );
 
-  const descriptionPreview =
-    createSandboxDocument(description);
+  // Avoid parsing and building an iframe document for fashion products.
+  const descriptionPreview = isFashionProduct
+    ? ""
+    : createSandboxDocument(description);
 
   const actionUrl = getSafeUrl(product.fashionAffiliateUrl);
 
-  const publicAction = getPublicAction({
-    type: product.type,
-    websiteUrl: product.websiteUrl,
-    accessUrl: product.accessUrl,
-    configuration: product.configuration,
-    downloadConfig: product.downloadConfig,
-  });
+  const publicAction = isFashionProduct
+    ? null
+    : getPublicAction({
+        type: product.type,
+        websiteUrl: product.websiteUrl,
+        accessUrl: product.accessUrl,
+        configuration: additionalProductData?.configuration ?? null,
+        downloadConfig: additionalProductData?.downloadConfig ?? null,
+      });
 
   return (
     <div className="product-details-page">
