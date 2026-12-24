@@ -10,7 +10,6 @@ import {
 
 import BrandLogo from "./BrandLogo";
 import BrandWordmark from "./BrandWordmark";
-import { useProductData } from "./ProductDataProvider";
 
 type IntroAnimationProps = {
   onComplete?: () => void;
@@ -25,17 +24,6 @@ export default function IntroAnimation({
   onComplete,
 }: IntroAnimationProps) {
   const hasCompleted = useRef(false);
-
-  const {
-    productsReady,
-    fashionReady,
-    productsError,
-    fashionError,
-  } = useProductData();
-
-  const dataSettled =
-    (productsReady || productsError) &&
-    (fashionReady || fashionError);
 
   useLayoutEffect(() => {
     document.documentElement.dataset.introState = "active";
@@ -61,14 +49,10 @@ export default function IntroAnimation({
     <div
       className="intro-animation"
       data-intro-animation="running"
-      data-product-data-ready={dataSettled ? "true" : "false"}
       role="status"
       aria-label="Dimension Nexus introduction"
       aria-live="polite"
       onAnimationEnd={handleAnimationEnd}
-      style={{
-        animationPlayState: dataSettled ? "running" : "paused",
-      }}
     >
       {/* Ambient background glow */}
       <div
