@@ -1258,6 +1258,6 @@ export default async function CategoriesPage({
           }
         }
       `}</style>
-    </adminshell>
+    </AdminShell>
   );
 }
