@@ -1,4 +1,5 @@
 
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 
@@ -10,6 +11,64 @@ import CustomProductFrame from "@/components/CustomProductFrame";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
+
+const SITE_URL = "https://dimension-nexus.vercel.app";
+
+function getPlainText(value: string | null | undefined) {
+  if (!value) return "";
+  return value
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"' ).replace(/&#039;|&apos;/gi, "'")
+    .replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
+    .replace(/\s+/g, " ").trim();
+}
+
+function getMetaDescription(...values: Array<string | null | undefined>) {
+  const source = values.map(getPlainText).find(Boolean) || "";
+  if (!source) return "Discover this fashion product at DIMENSION NEXUS.";
+  return source.length <= 160 ? source : source.slice(0, 157).trimEnd() + "...";
+}
+
+function getProductKeywords(name: string, categoryName: string | null | undefined, subcategoryName: string | null | undefined, storedKeywords: string | null | undefined) {
+  const keywords = [...(storedKeywords ? storedKeywords.split(",") : []), name, categoryName, subcategoryName, "fashion", "DIMENSION NEXUS"];
+  return [...new Set(keywords.map((keyword) => keyword?.trim()).filter((keyword): keyword is string => Boolean(keyword)))].join(", ");
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const product = await prisma.product.findFirst({
+    where: { slug, publishStatus: "published", isVisible: true },
+    select: {
+      name: true, slug: true, type: true, description: true, shortDescription: true,
+      seoTitle: true, seoDescription: true, seoKeywords: true, canonicalUrl: true,
+      category: { select: { name: true, slug: true } },
+      subcategory: { select: { name: true } },
+      logo: { select: { id: true, fileUrl: true, storageKey: true, folder: true } },
+    },
+  });
+
+  if (!product) return { title: "Product not found | DIMENSION NEXUS", robots: { index: false, follow: false } };
+  const isFashion = product.type === "FASHION" || product.category?.slug?.toLowerCase() === "fashion" || product.category?.name?.toLowerCase() === "fashion";
+  if (!isFashion) return {};
+
+  const title = product.seoTitle?.trim() || product.name + " | DIMENSION NEXUS";
+  const description = getMetaDescription(product.seoDescription, product.description, product.shortDescription);
+  const canonicalUrl = getSafeUrl(product.canonicalUrl) || SITE_URL + "/products/" + encodeURIComponent(product.slug);
+  const imagePath = product.logo ? await getMediaUrl(product.logo) : null;
+  const imageUrl = imagePath ? new URL(imagePath, SITE_URL).toString() : undefined;
+  const keywords = getProductKeywords(product.name, product.category?.name, product.subcategory?.name, product.seoKeywords);
+
+  return {
+    title, description, keywords,
+    alternates: { canonical: canonicalUrl },
+    robots: { index: true, follow: true },
+    openGraph: { type: "website", url: canonicalUrl, title, description, siteName: "DIMENSION NEXUS", ...(imageUrl ? { images: [{ url: imageUrl }] } : {}) },
+    twitter: { card: imageUrl ? "summary_large_image" : "summary", title, description, ...(imageUrl ? { images: [imageUrl] } : {}) },
+  };
+}
 
 type DescriptionDocument = {
   format: "dimension-nexus-description-v1";
@@ -471,9 +530,15 @@ export default async function ProductDetailsPage({
     product.category?.slug?.toLowerCase() === "fashion" ||
     product.category?.name?.toLowerCase() === "fashion";
 
-  // Fashion pages do not need the large custom description,
-  // configuration JSON or digital download configuration.
-  // Fetch those details only for non-fashion products.
+  // Fashion description is fetched separately for backend SEO only.
+  const fashionSeoData = isFashionProduct
+    ? await prisma.product.findUnique({
+        where: { slug },
+        select: { description: true, seoDescription: true, canonicalUrl: true },
+      })
+    : null;
+
+  // Digital configuration is fetched only for non-fashion products.
   const additionalProductData = isFashionProduct
     ? null
     : await prisma.product.findUnique({
@@ -584,6 +649,25 @@ export default async function ProductDetailsPage({
     ? ""
     : createSandboxDocument(description);
 
+  const productImageUrl = logoUrl
+    ? new URL(logoUrl, SITE_URL).toString()
+    : imageGalleryItems[0]?.url
+      ? new URL(imageGalleryItems[0].url, SITE_URL).toString()
+      : undefined;
+
+  const fashionStructuredData = isFashionProduct
+    ? {
+        "@context": "https://schema.org",
+        "@type": "Product",
+        name: product.name,
+        description: getMetaDescription(fashionSeoData?.seoDescription, fashionSeoData?.description, product.shortDescription),
+        url: getSafeUrl(fashionSeoData?.canonicalUrl) || SITE_URL + "/products/" + encodeURIComponent(product.slug),
+        category: categoryName,
+        ...(productImageUrl ? { image: [productImageUrl] } : {}),
+        ...(sellingPrice !== null ? { offers: { "@type": "Offer", price: sellingPrice.toFixed(2), priceCurrency: currency, url: getSafeUrl(product.fashionAffiliateUrl) || SITE_URL + "/products/" + encodeURIComponent(product.slug) } } : {}),
+      }
+    : null;
+
   const actionUrl = getSafeUrl(product.fashionAffiliateUrl);
 
   const publicAction = isFashionProduct
@@ -598,6 +682,14 @@ export default async function ProductDetailsPage({
 
   return (
     <div className="product-details-page">
+      {fashionStructuredData && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(fashionStructuredData).replace(/</g, "\\u003c"),
+          }}
+        />
+      )}
       <AnalyticsTracker
         eventName="PRODUCT_VIEW"
         metadata={{
