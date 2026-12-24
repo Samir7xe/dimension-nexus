@@ -383,9 +383,12 @@ function FashionCarousel({
     function handleScroll() {
       clearTimeout(scrollTimeout);
 
-      scrollTimeout = setTimeout(() => {
+            scrollTimeout = setTimeout(() => {
+        const currentTrack = trackRef.current;
+        if (!currentTrack) return;
+
         const cards = Array.from(
-          track.querySelectorAll<HTMLElement>(
+          currentTrack.querySelectorAll<HTMLElement>(
             ".fashion-product-card"
           )
         );
@@ -393,8 +396,7 @@ function FashionCarousel({
         if (!cards.length) return;
 
         const trackCenter =
-          track.scrollLeft + track.clientWidth / 2;
-
+          currentTrack.scrollLeft + currentTrack.clientWidth / 2;
         let closestIndex = 0;
         let closestDistance = Infinity;
 
