@@ -24,6 +24,10 @@ export const metadata: Metadata = {
 
   applicationName: siteName,
 
+  verification: {
+    google: "yHfK18KsH27BGUWiKzAQpP_-QVNkVBCe4mfVfmtKhxk",
+  },
+
   keywords: [
     "Dimension Nexus",
     "Digital Products",
