@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 
 export const metadata: Metadata = {
   title: "Trending Products | Dimension Nexus",
@@ -22,6 +23,14 @@ export const metadata: Metadata = {
     card: "summary",
     title: "Trending Products | Dimension Nexus",
     description:
-      "Discover trending digital products across Dimension Nexus.",
+      "Explore popular digital products across Dimension Nexus.",
   },
 };
+
+export default function TrendingLayout({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  return <>{children}</>;
+}
