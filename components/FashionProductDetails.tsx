@@ -1,8 +1,10 @@
+
 "use client";
 
 import { useEffect, useRef, useState } from "react";
 import SiteHeader from "@/components/SiteHeader";
 import { useLanguage, type SiteLanguage } from "@/components/LanguageProvider";
+import FashionShopLoadingOverlay from "@/components/FashionShopLoadingOverlay";
 
 type FashionMediaItem = {
   id: string;
@@ -252,9 +254,11 @@ export default function FashionProductDetails({
   const [likeError, setLikeError] = useState("");
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const [shareMessage, setShareMessage] = useState("");
+  const [shopLoading, setShopLoading] = useState(false);
 
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
+  const shopRedirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const likeEndpoint =
     `/api/fashion/products/${encodeURIComponent(slug)}/like`;
@@ -292,6 +296,14 @@ export default function FashionProductDetails({
       cancelled = true;
     };
   }, [likeEndpoint]);
+
+  useEffect(() => {
+    return () => {
+      if (shopRedirectTimer.current) {
+        clearTimeout(shopRedirectTimer.current);
+      }
+    };
+  }, []);
 
   async function toggleLike() {
     if (liked || likeLoading) return;
@@ -370,8 +382,13 @@ export default function FashionProductDetails({
   }
 
   function openShop() {
-    if (!canShop) return;
-    window.location.assign(goEndpoint);
+    if (!canShop || shopLoading) return;
+
+    setShopLoading(true);
+
+    shopRedirectTimer.current = setTimeout(() => {
+      window.location.assign(goEndpoint);
+    }, 180);
   }
 
   async function shareProduct() {
@@ -416,190 +433,196 @@ export default function FashionProductDetails({
   }
 
   return (
-    <main className="fashion-product-detail">
-      <div className="fashion-detail-header">
-        <SiteHeader variant="back" backHref="/fashion" />
-      </div>
+    <>
+      <FashionShopLoadingOverlay visible={shopLoading} />
 
-      <section className="fashion-detail-main">
-        <h1 className="fashion-detail-heading">{name}</h1>
+      <main className="fashion-product-detail">
+        <div className="fashion-detail-header">
+          <SiteHeader variant="back" backHref="/fashion" />
+        </div>
 
-        <div className="fashion-image-area">
-          {images.length > 0 ? (
-            <div
-              className="fashion-main-image"
-              onTouchStart={handleTouchStart}
-              onTouchEnd={handleTouchEnd}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                className="fashion-product-image"
-                src={images[activeImage]?.url || images[0].url}
-                alt={images[activeImage]?.alt || name}
-                draggable={false}
-              />
+        <section className="fashion-detail-main">
+          <h1 className="fashion-detail-heading">{name}</h1>
 
-              {canShop && (
-                <button
-                  type="button"
-                  className="fashion-image-shop-link"
-                  onClick={openShop}
-                  aria-label={labels.shop}
+          <div className="fashion-image-area">
+            {images.length > 0 ? (
+              <div
+                className="fashion-main-image"
+                onTouchStart={handleTouchStart}
+                onTouchEnd={handleTouchEnd}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  className="fashion-product-image"
+                  src={images[activeImage]?.url || images[0].url}
+                  alt={images[activeImage]?.alt || name}
+                  draggable={false}
                 />
-              )}
 
-              <div className="fashion-image-shade" />
+                {canShop && (
+                  <button
+                    type="button"
+                    className="fashion-image-shop-link"
+                    onClick={openShop}
+                    aria-label={labels.shop}
+                    disabled={shopLoading}
+                  />
+                )}
 
-              {formattedSellingPrice && (
-                <div className="fashion-image-price">
-                  <strong>{formattedSellingPrice}</strong>
+                <div className="fashion-image-shade" />
 
-                  {hasDiscount && formattedOriginalPrice && (
-                    <span>{formattedOriginalPrice}</span>
-                  )}
+                {formattedSellingPrice && (
+                  <div className="fashion-image-price">
+                    <strong>{formattedSellingPrice}</strong>
 
-                  {hasDiscount &&
-                    discountPercent !== null &&
-                    discountPercent > 0 && (
-                      <small>{discountPercent}% OFF</small>
+                    {hasDiscount && formattedOriginalPrice && (
+                      <span>{formattedOriginalPrice}</span>
                     )}
-                </div>
-              )}
 
-              {images.length > 1 && (
-                <>
-                  <button
-                    type="button"
-                    className="gallery-arrow previous"
-                    onClick={showPreviousImage}
-                    aria-label="Previous image"
-                  >
-                    ‹
-                  </button>
+                    {hasDiscount &&
+                      discountPercent !== null &&
+                      discountPercent > 0 && (
+                        <small>{discountPercent}% OFF</small>
+                      )}
+                  </div>
+                )}
 
-                  <button
-                    type="button"
-                    className="gallery-arrow next"
-                    onClick={showNextImage}
-                    aria-label="Next image"
-                  >
-                    ›
-                  </button>
-                </>
-              )}
-
-              <div className="fashion-description-overlay">
-                {shortDescription ? (
+                {images.length > 1 && (
                   <>
-                    <p
-                      className={
-                        descriptionExpanded
-                          ? "fashion-description-text expanded"
-                          : "fashion-description-text"
-                      }
+                    <button
+                      type="button"
+                      className="gallery-arrow previous"
+                      onClick={showPreviousImage}
+                      aria-label="Previous image"
                     >
-                      {shortDescription}
-                    </p>
+                      ‹
+                    </button>
 
                     <button
                       type="button"
-                      className="fashion-see-more"
-                      onClick={() =>
-                        setDescriptionExpanded((previous) => !previous)
-                      }
-                      aria-expanded={descriptionExpanded}
+                      className="gallery-arrow next"
+                      onClick={showNextImage}
+                      aria-label="Next image"
                     >
-                      {descriptionExpanded ? labels.seeLess : labels.seeMore}
+                      ›
                     </button>
                   </>
-                ) : null}
-              </div>
+                )}
 
-              {images.length > 1 && (
-                <span className="fashion-image-counter">
-                  {activeImage + 1} / {images.length}
-                </span>
-              )}
-            </div>
-          ) : (
-            <div className="fashion-image-placeholder">
-              <span>✦</span>
-              <strong>{name}</strong>
-              {formattedSellingPrice && <span>{formattedSellingPrice}</span>}
+                <div className="fashion-description-overlay">
+                  {shortDescription ? (
+                    <>
+                      <p
+                        className={
+                          descriptionExpanded
+                            ? "fashion-description-text expanded"
+                            : "fashion-description-text"
+                        }
+                      >
+                        {shortDescription}
+                      </p>
+
+                      <button
+                        type="button"
+                        className="fashion-see-more"
+                        onClick={() =>
+                          setDescriptionExpanded((previous) => !previous)
+                        }
+                        aria-expanded={descriptionExpanded}
+                      >
+                        {descriptionExpanded ? labels.seeLess : labels.seeMore}
+                      </button>
+                    </>
+                  ) : null}
+                </div>
+
+                {images.length > 1 && (
+                  <span className="fashion-image-counter">
+                    {activeImage + 1} / {images.length}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <div className="fashion-image-placeholder">
+                <span>✦</span>
+                <strong>{name}</strong>
+                {formattedSellingPrice && <span>{formattedSellingPrice}</span>}
+              </div>
+            )}
+          </div>
+
+          {images.length > 1 && (
+            <div className="fashion-gallery-dots">
+              {images.map((image, index) => (
+                <button
+                  type="button"
+                  key={image.id}
+                  className={activeImage === index ? "active" : ""}
+                  onClick={() => setActiveImage(index)}
+                  aria-label={`Show image ${index + 1}`}
+                  aria-current={activeImage === index}
+                />
+              ))}
             </div>
           )}
-        </div>
 
-        {images.length > 1 && (
-          <div className="fashion-gallery-dots">
-            {images.map((image, index) => (
-              <button
-                type="button"
-                key={image.id}
-                className={activeImage === index ? "active" : ""}
-                onClick={() => setActiveImage(index)}
-                aria-label={`Show image ${index + 1}`}
-                aria-current={activeImage === index}
-              />
-            ))}
-          </div>
-        )}
+          {likeError && (
+            <p className="fashion-feedback error" role="alert">
+              {likeError}
+            </p>
+          )}
 
-        {likeError && (
-          <p className="fashion-feedback error" role="alert">
-            {likeError}
-          </p>
-        )}
+          {shareMessage && (
+            <p className="fashion-feedback" role="status">
+              {shareMessage}
+            </p>
+          )}
+        </section>
 
-        {shareMessage && (
-          <p className="fashion-feedback" role="status">
-            {shareMessage}
-          </p>
-        )}
-      </section>
-
-      <footer className="fashion-detail-footer">
-        <div className="fashion-footer-actions">
-          <button
-            type="button"
-            className={`fashion-like-button ${liked ? "liked" : ""}`}
-            onClick={() => void toggleLike()}
-            disabled={liked || likeLoading}
-            aria-label={liked ? labels.liked : labels.like}
-            aria-pressed={liked}
-          >
-            <span className="fashion-action-icon">
-              {liked ? "♥" : "♡"}
-            </span>
-            <span>{liked ? labels.liked : labels.like}</span>
-            <small>{likeCount.toLocaleString()}</small>
-          </button>
-
-          <button
-            type="button"
-            className="fashion-share-button"
-            onClick={() => void shareProduct()}
-          >
-            <span className="fashion-action-icon">↗</span>
-            <span>{labels.share}</span>
-          </button>
-
-          {canShop ? (
+        <footer className="fashion-detail-footer">
+          <div className="fashion-footer-actions">
             <button
               type="button"
-              className="fashion-shop-button"
-              onClick={openShop}
+              className={`fashion-like-button ${liked ? "liked" : ""}`}
+              onClick={() => void toggleLike()}
+              disabled={liked || likeLoading}
+              aria-label={liked ? labels.liked : labels.like}
+              aria-pressed={liked}
             >
-              {actionLabel || labels.shop}
-              <span>↗</span>
+              <span className="fashion-action-icon">
+                {liked ? "♥" : "♡"}
+              </span>
+              <span>{liked ? labels.liked : labels.like}</span>
+              <small>{likeCount.toLocaleString()}</small>
             </button>
-          ) : (
-            <span className="fashion-shop-disabled">
-              {comingSoon ? labels.comingSoon : labels.unavailable}
-            </span>
-          )}
-        </div>
-      </footer>
+
+            <button
+              type="button"
+              className="fashion-share-button"
+              onClick={() => void shareProduct()}
+            >
+              <span className="fashion-action-icon">↗</span>
+              <span>{labels.share}</span>
+            </button>
+
+            {canShop ? (
+              <button
+                type="button"
+                className="fashion-shop-button"
+                onClick={openShop}
+                disabled={shopLoading}
+              >
+                {actionLabel || labels.shop}
+                <span>↗</span>
+              </button>
+            ) : (
+              <span className="fashion-shop-disabled">
+                {comingSoon ? labels.comingSoon : labels.unavailable}
+              </span>
+            )}
+          </div>
+        </footer>
+      </main>
 
       <style>{`
         .fashion-product-detail {
@@ -699,6 +722,10 @@ export default function FashionProductDetails({
           border: 0;
           background: transparent;
           cursor: pointer;
+        }
+
+        .fashion-image-shop-link:disabled {
+          cursor: wait;
         }
 
         .fashion-image-shade {
@@ -982,6 +1009,11 @@ export default function FashionProductDetails({
           cursor: pointer;
         }
 
+        .fashion-shop-button:disabled {
+          opacity: .75;
+          cursor: wait;
+        }
+
         .fashion-shop-disabled {
           border-color: var(--line);
           background: var(--panel);
@@ -1040,6 +1072,6 @@ export default function FashionProductDetails({
           }
         }
       `}</style>
-    </main>
+    </>
   );
 }
