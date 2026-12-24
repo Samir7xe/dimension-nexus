@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 
 export const metadata: Metadata = {
   title: "Product Tags | Dimension Nexus",
@@ -25,3 +26,11 @@ export const metadata: Metadata = {
       "Explore topics and discover digital products through Dimension Nexus tags.",
   },
 };
+
+export default function TagsLayout({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  return <>{children}</>;
+}
