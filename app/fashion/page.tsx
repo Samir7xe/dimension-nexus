@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -211,32 +210,93 @@ function FashionCarousel({
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const resetTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
-  const products = collection.products;
+  const [orderedProducts, setOrderedProducts] = useState(
+    collection.products
+  );
+  const products = orderedProducts;
+
+  const clearLoopReset = useCallback(() => {
+    if (resetTimeoutRef.current) {
+      clearTimeout(resetTimeoutRef.current);
+      resetTimeoutRef.current = null;
+    }
+  }, []);
+
+  const getCardPosition = useCallback((index: number) => {
+    const track = trackRef.current;
+    if (!track) return null;
+
+    const cards = track.querySelectorAll<HTMLElement>(
+      ".fashion-product-card"
+    );
+    const card = cards[index];
+    if (!card) return null;
+
+    return (
+      card.offsetLeft -
+      (track.clientWidth - card.offsetWidth) / 2
+    );
+  }, []);
 
   const scrollToProduct = useCallback(
     (index: number, smooth = true) => {
       const track = trackRef.current;
       if (!track) return;
 
-      const cards = track.querySelectorAll<HTMLElement>(
-        ".fashion-product-card"
-      );
+      clearLoopReset();
 
-      const card = cards[index];
-      if (!card) return;
+      const position = getCardPosition(index);
+      if (position === null) return;
 
       track.scrollTo({
-        left:
-          card.offsetLeft -
-          (track.clientWidth - card.offsetWidth) / 2,
+        left: position,
         behavior: smooth ? "smooth" : "auto",
       });
 
       setActiveIndex(index);
     },
-    []
+    [clearLoopReset, getCardPosition]
   );
+
+  // Pick a different starting product whenever this carousel mounts
+  // or its collection data is replaced. This runs after hydration.
+  useEffect(() => {
+    const sourceProducts = collection.products;
+
+    if (sourceProducts.length <= 1) {
+      setOrderedProducts(sourceProducts);
+      setActiveIndex(0);
+      return;
+    }
+
+    const randomStart = Math.floor(
+      Math.random() * sourceProducts.length
+    );
+
+    const randomizedProducts = [
+      ...sourceProducts.slice(randomStart),
+      ...sourceProducts.slice(0, randomStart),
+    ];
+
+    setOrderedProducts(randomizedProducts);
+    setActiveIndex(0);
+  }, [collection.id, collection.products]);
+
+  // After the randomized order is rendered, align its first card.
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      const track = trackRef.current;
+      const position = getCardPosition(0);
+
+      if (track && position !== null) {
+        track.scrollTo({ left: position, behavior: "auto" });
+      }
+    });
+
+    return () => window.cancelAnimationFrame(frame);
+  }, [products, getCardPosition]);
 
   useEffect(() => {
     if (products.length <= 1) return;
@@ -249,20 +309,49 @@ function FashionCarousel({
 
     timerRef.current = setInterval(() => {
       setActiveIndex((current) => {
-        const next =
-          current >= products.length - 1 ? 0 : current + 1;
+        const lastRealIndex = products.length - 1;
 
+        // Move forward onto the duplicate first card. It looks exactly
+        // like the first card, so the carousel never reverses direction.
+        if (current >= lastRealIndex) {
+          const clonePosition = getCardPosition(products.length);
+          const track = trackRef.current;
+
+          if (track && clonePosition !== null) {
+            track.scrollTo({
+              left: clonePosition,
+              behavior: "smooth",
+            });
+          }
+
+          clearLoopReset();
+          resetTimeoutRef.current = setTimeout(() => {
+            const firstPosition = getCardPosition(0);
+            const currentTrack = trackRef.current;
+
+            // The invisible instant reset places the original first card
+            // exactly where its identical clone was displayed.
+            if (currentTrack && firstPosition !== null) {
+              currentTrack.scrollTo({
+                left: firstPosition,
+                behavior: "auto",
+              });
+            }
+
+            setActiveIndex(0);
+            resetTimeoutRef.current = null;
+          }, 650);
+
+          return lastRealIndex;
+        }
+
+        const next = current + 1;
+        const nextPosition = getCardPosition(next);
         const track = trackRef.current;
-        const cards = track?.querySelectorAll<HTMLElement>(
-          ".fashion-product-card"
-        );
-        const card = cards?.[next];
 
-        if (track && card) {
+        if (track && nextPosition !== null) {
           track.scrollTo({
-            left:
-              card.offsetLeft -
-              (track.clientWidth - card.offsetWidth) / 2,
+            left: nextPosition,
             behavior: "smooth",
           });
         }
@@ -276,8 +365,14 @@ function FashionCarousel({
         clearInterval(timerRef.current);
         timerRef.current = null;
       }
+
+      clearLoopReset();
     };
-  }, [products.length]);
+  }, [
+    products,
+    clearLoopReset,
+    getCardPosition,
+  ]);
 
   useEffect(() => {
     const track = trackRef.current;
@@ -286,8 +381,6 @@ function FashionCarousel({
     let scrollTimeout: ReturnType<typeof setTimeout>;
 
     function handleScroll() {
-      if (!track) return;
-
       clearTimeout(scrollTimeout);
 
       scrollTimeout = setTimeout(() => {
@@ -316,7 +409,10 @@ function FashionCarousel({
           }
         });
 
-        setActiveIndex(closestIndex);
+        // The final card is only a loop clone; keep the last real dot active.
+        setActiveIndex(
+          Math.min(closestIndex, products.length - 1)
+        );
       }, 80);
     }
 
@@ -328,9 +424,24 @@ function FashionCarousel({
       track.removeEventListener("scroll", handleScroll);
       clearTimeout(scrollTimeout);
     };
-  }, []);
+  }, [products.length]);
+
+  useEffect(() => {
+    return () => {
+      clearLoopReset();
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+    };
+  }, [clearLoopReset]);
 
   if (!products.length) return null;
+
+  const displayProducts =
+    products.length > 1
+      ? [...products, products[0]]
+      : products;
 
   return (
     <section
@@ -357,7 +468,9 @@ function FashionCarousel({
           className="fashion-carousel-track"
           ref={trackRef}
         >
-          {products.map((product) => {
+          {displayProducts.map((product, index) => {
+            const isLoopClone = index === products.length;
+
             const sellingPrice = formatPrice(
               product.sellingPrice,
               product.currency
@@ -375,12 +488,18 @@ function FashionCarousel({
             return (
               <article
                 className="fashion-product-card"
-                key={product.id}
+                key={
+                  isLoopClone
+                    ? `${product.id}-loop-clone`
+                    : product.id
+                }
+                aria-hidden={isLoopClone || undefined}
               >
                 <Link
                   href={productHref}
                   className="fashion-product-image-link"
                   aria-label={`${t.view} ${product.name}`}
+                  tabIndex={isLoopClone ? -1 : undefined}
                 >
                   <span className="fashion-product-media">
                     {product.image ? (
@@ -403,6 +522,7 @@ function FashionCarousel({
                   <Link
                     href={productHref}
                     className="fashion-product-name"
+                    tabIndex={isLoopClone ? -1 : undefined}
                   >
                     {product.name}
                   </Link>
@@ -436,6 +556,7 @@ function FashionCarousel({
                           trackFashionShopClick(product.slug)
                         }
                         aria-label={`${t.shop}: ${product.name}`}
+                        tabIndex={isLoopClone ? -1 : undefined}
                       >
                         {t.shop}
                         <span aria-hidden="true">↗</span>
