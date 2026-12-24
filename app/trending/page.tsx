@@ -1,3 +1,4 @@
+
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 
@@ -307,7 +308,7 @@ export default async function TrendingPage() {
         </div>
       </div>
 
-      <style jsx>{`
+      <style>{`
         .trending-page {
           min-height: 100vh;
           padding: 55px 18px 90px;
