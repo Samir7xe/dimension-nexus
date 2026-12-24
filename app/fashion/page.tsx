@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -9,6 +8,7 @@ import {
   type SiteLanguage,
 } from "@/components/LanguageProvider";
 import { useProductData } from "@/components/ProductDataProvider";
+import FashionShopLoadingOverlay from "@/components/FashionShopLoadingOverlay";
 
 type FashionProduct = {
   id: string;
@@ -205,7 +205,20 @@ function FashionCarousel({
   const [orderedProducts, setOrderedProducts] = useState(
     collection.products
   );
+  const [shopLoading, setShopLoading] = useState(false);
+  const shopRedirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const products = orderedProducts;
+
+  function openShop(slug: string) {
+    if (shopLoading) return;
+
+    setShopLoading(true);
+    shopRedirectTimerRef.current = setTimeout(() => {
+      window.location.assign(
+        `/api/fashion/products/${encodeURIComponent(slug)}/go`
+      );
+    }, 180);
+  }
 
   const clearLoopReset = useCallback(() => {
     if (resetTimeoutRef.current) {
@@ -405,6 +418,10 @@ function FashionCarousel({
         clearInterval(timerRef.current);
         timerRef.current = null;
       }
+      if (shopRedirectTimerRef.current) {
+        clearTimeout(shopRedirectTimerRef.current);
+        shopRedirectTimerRef.current = null;
+      }
     };
   }, [clearLoopReset]);
 
@@ -416,154 +433,155 @@ function FashionCarousel({
       : products;
 
   return (
-    <section
-      className="fashion-collection"
-      id={`fashion-category-${collection.slug}`}
-    >
-      <Link
-        href="/products"
-        className="fashion-collection-heading"
-        aria-label={`${t.viewAll} ${collection.name}`}
+    <>
+      <FashionShopLoadingOverlay visible={shopLoading} />
+      <section
+        className="fashion-collection"
+        id={`fashion-category-${collection.slug}`}
       >
-        <h2>{collection.name}</h2>
-
-        <span
-          className="fashion-category-arrow"
-          aria-hidden="true"
+        <Link
+          href="/products"
+          className="fashion-collection-heading"
+          aria-label={`${t.viewAll} ${collection.name}`}
         >
-          ‹
-        </span>
-      </Link>
+          <h2>{collection.name}</h2>
 
-      <div className="fashion-carousel-shell">
-        <div
-          className="fashion-carousel-track"
-          ref={trackRef}
-        >
-          {displayProducts.map((product, index) => {
-            const copyIndex = Math.floor(index / products.length);
-            const isLoopClone =
-              products.length > 1 && copyIndex !== 1;
+          <span
+            className="fashion-category-arrow"
+            aria-hidden="true"
+          >
+            ‹
+          </span>
+        </Link>
 
-            const sellingPrice = formatPrice(
-              product.sellingPrice,
-              product.currency
-            );
+        <div className="fashion-carousel-shell">
+          <div
+            className="fashion-carousel-track"
+            ref={trackRef}
+          >
+            {displayProducts.map((product, index) => {
+              const copyIndex = Math.floor(index / products.length);
+              const isLoopClone =
+                products.length > 1 && copyIndex !== 1;
 
-            const originalPrice = formatPrice(
-              product.originalPrice,
-              product.currency
-            );
+              const sellingPrice = formatPrice(
+                product.sellingPrice,
+                product.currency
+              );
 
-            const productHref = `/products/${encodeURIComponent(
-              product.slug
-            )}`;
+              const originalPrice = formatPrice(
+                product.originalPrice,
+                product.currency
+              );
 
-            return (
-              <article
-                className="fashion-product-card"
-                key={`${product.id}-loop-${copyIndex}`}
-                aria-hidden={isLoopClone || undefined}
-              >
-                <Link
-                  href={productHref}
-                  className="fashion-product-image-link"
-                  aria-label={`${t.view} ${product.name}`}
-                  tabIndex={isLoopClone ? -1 : undefined}
+              const productHref = `/products/${encodeURIComponent(
+                product.slug
+              )}`;
+
+              return (
+                <article
+                  className="fashion-product-card"
+                  key={`${product.id}-loop-${copyIndex}`}
+                  aria-hidden={isLoopClone || undefined}
                 >
-                  <span className="fashion-product-media">
-                    {product.image ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={product.image}
-                        alt={product.imageAlt || product.name}
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    ) : (
-                      <span className="fashion-image-placeholder">
-                        ✦
-                      </span>
-                    )}
-                  </span>
-                </Link>
-
-                <div className="fashion-product-info">
                   <Link
                     href={productHref}
-                    className="fashion-product-name"
+                    className="fashion-product-image-link"
+                    aria-label={`${t.view} ${product.name}`}
                     tabIndex={isLoopClone ? -1 : undefined}
                   >
-                    {product.name}
-                  </Link>
-
-                  <div className="fashion-product-action-row">
-                    <div className="fashion-price-row">
-                      {sellingPrice ? (
-                        <span className="fashion-selling-price">
-                          {sellingPrice}
-                        </span>
+                    <span className="fashion-product-media">
+                      {product.image ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={product.image}
+                          alt={product.imageAlt || product.name}
+                          loading="lazy"
+                          decoding="async"
+                        />
                       ) : (
-                        <span className="fashion-price-unavailable">
-                          {t.priceUnavailable}
+                        <span className="fashion-image-placeholder">
+                          ✦
                         </span>
                       )}
+                    </span>
+                  </Link>
 
-                      {originalPrice && (
-                        <span className="fashion-original-price">
-                          {originalPrice}
+                  <div className="fashion-product-info">
+                    <Link
+                      href={productHref}
+                      className="fashion-product-name"
+                      tabIndex={isLoopClone ? -1 : undefined}
+                    >
+                      {product.name}
+                    </Link>
+
+                    <div className="fashion-product-action-row">
+                      <div className="fashion-price-row">
+                        {sellingPrice ? (
+                          <span className="fashion-selling-price">
+                            {sellingPrice}
+                          </span>
+                        ) : (
+                          <span className="fashion-price-unavailable">
+                            {t.priceUnavailable}
+                          </span>
+                        )}
+
+                        {originalPrice && (
+                          <span className="fashion-original-price">
+                            {originalPrice}
+                          </span>
+                        )}
+                      </div>
+
+                      {product.shopUrl ? (
+                        <button
+                          type="button"
+                          className="fashion-shop-button"
+                          onClick={() => openShop(product.slug)}
+                          disabled={shopLoading}
+                          aria-label={`${t.shop}: ${product.name}`}
+                          tabIndex={isLoopClone ? -1 : undefined}
+                        >
+                          {t.shop}
+                          <span aria-hidden="true">↗</span>
+                        </button>
+                      ) : (
+                        <span
+                          className="fashion-shop-button disabled"
+                          aria-disabled="true"
+                        >
+                          {t.shopUnavailable}
                         </span>
                       )}
                     </div>
-
-                    {product.shopUrl ? (
-                      <a
-                        href={`/fashion/shop/${encodeURIComponent(
-                          product.slug
-                        )}`}
-                        target="_blank"
-                        rel="noopener noreferrer sponsored"
-                        className="fashion-shop-button"
-                        aria-label={`${t.shop}: ${product.name}`}
-                        tabIndex={isLoopClone ? -1 : undefined}
-                      >
-                        {t.shop}
-                        <span aria-hidden="true">↗</span>
-                      </a>
-                    ) : (
-                      <span
-                        className="fashion-shop-button disabled"
-                        aria-disabled="true"
-                      >
-                        {t.shopUnavailable}
-                      </span>
-                    )}
                   </div>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      </div>
-
-      {products.length > 1 && (
-        <div className="fashion-carousel-controls">
-          <div className="fashion-carousel-dots">
-            {products.map((product, index) => (
-              <button
-                type="button"
-                key={product.id}
-                className={
-                  activeIndex === index ? "active" : ""
-                }
-                onClick={() => scrollToProduct(index)}
-                aria-label={`${t.showProduct} ${index + 1}`}
-              />
-            ))}
+                </article>
+              );
+            })}
           </div>
         </div>
-      )}
-    </section>
+
+        {products.length > 1 && (
+          <div className="fashion-carousel-controls">
+            <div className="fashion-carousel-dots">
+              {products.map((product, index) => (
+                <button
+                  type="button"
+                  key={product.id}
+                  className={
+                    activeIndex === index ? "active" : ""
+                  }
+                  onClick={() => scrollToProduct(index)}
+                  aria-label={`${t.showProduct} ${index + 1}`}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+    </>
   );
 }
 
@@ -926,13 +944,19 @@ export default function FashionPage() {
           text-decoration: none;
           white-space: nowrap;
           cursor: pointer;
+          font-family: inherit;
           transition:
             border-color .2s ease,
             color .2s ease,
             background .2s ease;
         }
 
-        .fashion-shop-button:hover {
+        .fashion-shop-button:disabled {
+          opacity: .75;
+          cursor: wait;
+        }
+
+        .fashion-shop-button:hover:not(:disabled) {
           border-color: var(--cyan);
           background: rgba(56, 223, 245, .08);
           color: var(--cyan);
