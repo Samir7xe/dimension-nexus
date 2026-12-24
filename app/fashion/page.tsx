@@ -167,19 +167,6 @@ const FASHION_TRANSLATIONS: Record<
   },
 };
 
-function trackFashionShopClick(slug: string) {
-  void fetch(
-    `/api/fashion/products/${encodeURIComponent(slug)}/go`,
-    {
-      method: "POST",
-      credentials: "same-origin",
-      keepalive: true,
-    }
-  ).catch(() => {
-    // Analytics must not block the affiliate destination.
-  });
-}
-
 function formatPrice(
   value: number | string | null | undefined,
   currency = "INR"
@@ -250,8 +237,6 @@ function FashionCarousel({
 
       clearLoopReset();
 
-      // The middle copy is the working track. This leaves identical
-      // copies before and after it for seamless forward-only looping.
       const physicalIndex = products.length + index;
       const position = getCardPosition(physicalIndex);
       if (position === null) return;
@@ -267,7 +252,6 @@ function FashionCarousel({
     [clearLoopReset, getCardPosition, products.length]
   );
 
-  // Pick a random starting product after hydration.
   useEffect(() => {
     const sourceProducts = collection.products;
 
@@ -291,7 +275,6 @@ function FashionCarousel({
     setActiveIndex(0);
   }, [collection.id, collection.products]);
 
-  // Start at the first product of the middle copy.
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
       const track = trackRef.current;
@@ -307,8 +290,6 @@ function FashionCarousel({
     return () => window.cancelAnimationFrame(frame);
   }, [products, getCardPosition]);
 
-  // Keep moving forward. When the third copy is reached, the scroll
-  // position is silently recentered to the identical middle copy.
   useEffect(() => {
     if (products.length <= 1) return;
 
@@ -342,7 +323,6 @@ function FashionCarousel({
     };
   }, [products, getCardPosition]);
 
-  // Update the active dot and invisibly recenter after reaching copy 3.
   useEffect(() => {
     const track = trackRef.current;
     if (!track) return;
@@ -383,8 +363,6 @@ function FashionCarousel({
 
         setActiveIndex(closestIndex % products.length);
 
-        // Copy 3 starts at 2 * products.length. Its cards are identical
-        // to copy 2, so this instant reposition is visually seamless.
         if (products.length > 1 && closestIndex >= products.length * 2) {
           const equivalentIndex = closestIndex - products.length;
 
@@ -432,7 +410,6 @@ function FashionCarousel({
 
   if (!products.length) return null;
 
-  // Three identical sequences provide room to keep scrolling forward.
   const displayProducts =
     products.length > 1
       ? [...products, ...products, ...products]
@@ -541,13 +518,12 @@ function FashionCarousel({
 
                     {product.shopUrl ? (
                       <a
-                        href={product.shopUrl}
+                        href={`/fashion/shop/${encodeURIComponent(
+                          product.slug
+                        )}`}
                         target="_blank"
                         rel="noopener noreferrer sponsored"
                         className="fashion-shop-button"
-                        onClick={() =>
-                          trackFashionShopClick(product.slug)
-                        }
                         aria-label={`${t.shop}: ${product.name}`}
                         tabIndex={isLoopClone ? -1 : undefined}
                       >
