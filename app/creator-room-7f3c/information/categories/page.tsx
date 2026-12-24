@@ -327,7 +327,7 @@ async function saveCategoryOrder(formData: FormData) {
   refreshPages();
   redirect(pageUrl(scope, "success=order-saved"));
 }
-const local.render{dimension}
+
 const errorMessages: Record<string, string> = {
   invalid: "Category-এর তথ্য সঠিকভাবে পূরণ করুন।",
   duplicate: "এই Category Slug আগে থেকেই রয়েছে। অন্য নাম বা Slug ব্যবহার করুন।",
@@ -1261,4 +1261,3 @@ export default async function CategoriesPage({
     </adminshell>
   );
 }
-
