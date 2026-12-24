@@ -6,25 +6,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-function getBaseUrl() {
-  const configuredUrl = process.env.NEXT_PUBLIC_SITE_URL;
-
-  if (configuredUrl) {
-    return configuredUrl.replace(/\/+$/, "");
-  }
-
-  const vercelUrl = process.env.VERCEL_URL;
-
-  if (vercelUrl) {
-    return `https://${vercelUrl}`;
-  }
-
-  return "http://localhost:3000";
-}
+const BASE_URL = "https://dimension-nexus.vercel.app";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = getBaseUrl();
-
   const staticRoutes = [
     "",
     "/fashion",
@@ -38,7 +22,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const staticEntries: MetadataRoute.Sitemap = staticRoutes.map(
     (route) => ({
-      url: `${baseUrl}${route}`,
+      url: `${BASE_URL}${route}`,
       lastModified: new Date(),
       changeFrequency: route === "" ? "daily" : "weekly",
       priority:
@@ -68,7 +52,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
     const productEntries: MetadataRoute.Sitemap = products.map(
       (product) => ({
-        url: `${baseUrl}/products/${encodeURIComponent(product.slug)}`,
+        url: `${BASE_URL}/products/${encodeURIComponent(product.slug)}`,
         lastModified: product.updatedAt,
         changeFrequency: "weekly",
         priority: 0.7,
