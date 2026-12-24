@@ -6,14 +6,39 @@ import { ProductDataProvider } from "../components/ProductDataProvider";
 import "./globals.css";
 
 const siteName = "DIMENSION NEXUS";
+const siteUrl = "https://dimension-nexus.vercel.app";
 
 const siteTitle = "DIMENSION NEXUS — Innovating Beyond Dimensions";
 
 const siteDescription =
   "Explore digital products, applications, AI platforms, fashion collections, and technology innovations from DIMENSION NEXUS.";
 
+const websiteStructuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": `${siteUrl}/#organization`,
+      name: siteName,
+      url: siteUrl,
+      description: siteDescription,
+    },
+    {
+      "@type": "WebSite",
+      "@id": `${siteUrl}/#website`,
+      name: siteName,
+      url: siteUrl,
+      description: siteDescription,
+      publisher: {
+        "@id": `${siteUrl}/#organization`,
+      },
+      inLanguage: ["en", "bn"],
+    },
+  ],
+};
+
 export const metadata: Metadata = {
-  metadataBase: new URL("https://dimension-nexus.vercel.app"),
+  metadataBase: new URL(siteUrl),
 
   title: {
     default: siteTitle,
@@ -66,6 +91,17 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        {/* Organization and Website Structured Data */}
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(websiteStructuredData).replace(
+              /</g,
+              "\\u003c"
+            ),
+          }}
+        />
+
         {/* Initialize Intro Animation only on Homepage */}
         <script
           dangerouslySetInnerHTML={{
