@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -15,6 +16,23 @@ type TagsResponse = {
   tags?: Tag[];
   total?: number;
 };
+
+function TagsSkeleton() {
+  return (
+    <section className="tags-grid" aria-label="Loading tags" aria-busy="true">
+      {Array.from({ length: 9 }).map((_, index) => (
+        <article className="tag-card skeleton-card" key={index}>
+          <div className="skeleton skeleton-symbol" />
+          <div className="tag-info skeleton-info">
+            <div className="skeleton skeleton-title" />
+            <div className="skeleton skeleton-count" />
+          </div>
+          <div className="skeleton skeleton-arrow" />
+        </article>
+      ))}
+    </section>
+  );
+}
 
 export default function TagsPage() {
   const [tags, setTags] = useState<Tag[]>([]);
@@ -90,10 +108,7 @@ export default function TagsPage() {
         </section>
 
         {loading ? (
-          <div className="state-box">
-            <div className="loader" />
-            <p>Loading tags...</p>
-          </div>
+          <TagsSkeleton />
         ) : error ? (
           <div className="state-box error" role="alert">
             <h2>Unable to load tags</h2>
@@ -274,6 +289,65 @@ export default function TagsPage() {
           color: #35d5e9;
         }
 
+        .skeleton-card {
+          pointer-events: none;
+        }
+
+        .skeleton {
+          position: relative;
+          overflow: hidden;
+          border-radius: 7px;
+          background: #1b3b50;
+        }
+
+        .skeleton::after {
+          position: absolute;
+          inset: 0;
+          content: "";
+          transform: translateX(-100%);
+          background: linear-gradient(
+            90deg,
+            transparent,
+            rgba(91, 210, 230, 0.13),
+            transparent
+          );
+          animation: skeleton-shimmer 1.5s ease-in-out infinite;
+        }
+
+        .skeleton-symbol {
+          flex: 0 0 42px;
+          width: 42px;
+          height: 42px;
+          border-radius: 11px;
+        }
+
+        .skeleton-info {
+          display: grid;
+          gap: 9px;
+        }
+
+        .skeleton-title {
+          width: 75%;
+          height: 13px;
+        }
+
+        .skeleton-count {
+          width: 45%;
+          height: 9px;
+        }
+
+        .skeleton-arrow {
+          width: 12px;
+          height: 12px;
+          border-radius: 50%;
+        }
+
+        @keyframes skeleton-shimmer {
+          100% {
+            transform: translateX(100%);
+          }
+        }
+
         .state-box {
           display: grid;
           justify-items: center;
@@ -310,19 +384,6 @@ export default function TagsPage() {
           color: #ffb4b4;
         }
 
-        .loader {
-          width: 27px;
-          height: 27px;
-          border: 3px solid #31536e;
-          border-top-color: #35d5e9;
-          border-radius: 50%;
-          animation: spin .8s linear infinite;
-        }
-
-        @keyframes spin {
-          to { transform: rotate(360deg); }
-        }
-
         .tags-footer {
           margin-top: 30px;
           color: #7894aa;
@@ -356,4 +417,4 @@ export default function TagsPage() {
       `}</style>
     </main>
   );
-                  }
+}
