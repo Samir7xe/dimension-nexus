@@ -447,6 +447,7 @@ async function createUploadUrl(data: JsonRecord) {
     maxFileSize: MAX_FILE_SIZE,
     uploadHeaders: {
       "Content-Type": mimeType,
+      "cache-control": "max-age=31536000",
     },
   });
 }
