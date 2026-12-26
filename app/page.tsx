@@ -511,7 +511,9 @@ export default function Home() {
                           alt={
                             product.logo.altText || `${product.name} logo`
                           }
-                          loading="lazy"
+                          loading={products.indexOf(product) < 6 ? "eager" : "lazy"}
+                          fetchPriority={products.indexOf(product) < 2 ? "high" : "auto"}
+                          decoding="async"
                           style={{
                             width: "100%",
                             height: "100%",
