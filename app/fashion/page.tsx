@@ -191,6 +191,61 @@ function formatPrice(
   }
 }
 
+function FashionCollectionSkeleton() {
+  return (
+    <section className="fashion-skeleton-collection" aria-hidden="true">
+      <div className="fashion-skeleton-heading">
+        <span className="fashion-skeleton fashion-skeleton-title" />
+        <span className="fashion-skeleton fashion-skeleton-arrow" />
+      </div>
+
+      <div className="fashion-skeleton-track">
+        {Array.from({ length: 3 }).map((_, index) => (
+          <article
+            className="fashion-skeleton-card"
+            key={index}
+          >
+            <div className="fashion-skeleton fashion-skeleton-image" />
+
+            <div className="fashion-skeleton-info">
+              <span className="fashion-skeleton fashion-skeleton-name" />
+
+              <div className="fashion-skeleton-action-row">
+                <div className="fashion-skeleton-price-group">
+                  <span className="fashion-skeleton fashion-skeleton-price" />
+                  <span className="fashion-skeleton fashion-skeleton-original-price" />
+                </div>
+
+                <span className="fashion-skeleton fashion-skeleton-shop" />
+              </div>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function FashionLoadingSkeleton({
+  loadingText,
+}: {
+  loadingText: string;
+}) {
+  return (
+    <div
+      className="fashion-loading-skeleton"
+      role="status"
+      aria-label={loadingText}
+    >
+      <FashionCollectionSkeleton />
+      <FashionCollectionSkeleton />
+      <span className="fashion-skeleton-sr-only">
+        {loadingText}
+      </span>
+    </div>
+  );
+}
+
 function FashionCarousel({
   collection,
   t,
@@ -329,7 +384,7 @@ function FashionCarousel({
     touchResumeTimeoutRef.current = setTimeout(() => {
       setIsTouching(false);
       touchResumeTimeoutRef.current = null;
-    }, 500);
+    }, 5);
   }, []);
 
   useEffect(() => {
@@ -697,10 +752,7 @@ export default function FashionPage() {
         </header>
 
         {loading ? (
-          <div className="fashion-state" role="status">
-            <span className="fashion-loader" />
-            {t.loading}
-          </div>
+          <FashionLoadingSkeleton loadingText={t.loading} />
         ) : error ? (
           <div className="fashion-state" role="alert">
             <h2>{t.loadError}</h2>
@@ -1097,20 +1149,145 @@ export default function FashionPage() {
           font-size: 38px;
         }
 
-        .fashion-loader {
-          display: block;
-          width: 24px;
-          height: 24px;
-          margin: 0 auto 14px;
-          border: 2px solid var(--line);
-          border-top-color: var(--cyan);
-          border-radius: 50%;
-          animation: fashion-spin .8s linear infinite;
+        /* Fashion page content skeletons */
+        .fashion-loading-skeleton {
+          width: 100%;
+          overflow: hidden;
         }
 
-        @keyframes fashion-spin {
-          to {
-            transform: rotate(360deg);
+        .fashion-skeleton-collection {
+          margin-top: 24px;
+        }
+
+        .fashion-skeleton-heading {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 15px;
+          margin-bottom: 12px;
+          padding-bottom: 10px;
+          border-bottom: 2px solid var(--line);
+        }
+
+        .fashion-skeleton {
+          position: relative;
+          display: block;
+          overflow: hidden;
+          border-radius: 7px;
+          background: var(--bg-soft);
+          isolation: isolate;
+        }
+
+        .fashion-skeleton::after {
+          position: absolute;
+          inset: 0;
+          content: "";
+          transform: translateX(-100%);
+          background: linear-gradient(
+            90deg,
+            transparent,
+            rgba(120, 190, 210, .13),
+            transparent
+          );
+          animation: fashion-skeleton-shimmer 1.5s ease-in-out infinite;
+        }
+
+        .fashion-skeleton-title {
+          width: min(210px, 55%);
+          height: 19px;
+          border-radius: 5px;
+        }
+
+        .fashion-skeleton-arrow {
+          width: 34px;
+          height: 34px;
+          flex-shrink: 0;
+          border-radius: 50%;
+        }
+
+        .fashion-skeleton-track {
+          display: flex;
+          gap: 14px;
+          overflow: hidden;
+          padding: 2px max(2px, calc((100% - 350px) / 2)) 8px;
+        }
+
+        .fashion-skeleton-card {
+          box-sizing: border-box;
+          flex: 0 0 350px;
+          width: 350px;
+          min-width: 0;
+          overflow: hidden;
+          border: 1px solid var(--line);
+          border-radius: 13px;
+          background: transparent;
+        }
+
+        .fashion-skeleton-image {
+          width: 100%;
+          height: 265px;
+          border-radius: 0;
+        }
+
+        .fashion-skeleton-info {
+          display: flex;
+          flex-direction: column;
+          gap: 7px;
+          padding: 9px 13px 11px;
+        }
+
+        .fashion-skeleton-name {
+          width: 68%;
+          height: 15px;
+        }
+
+        .fashion-skeleton-action-row {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+        }
+
+        .fashion-skeleton-price-group {
+          min-width: 0;
+          display: flex;
+          align-items: center;
+          gap: 5px;
+        }
+
+        .fashion-skeleton-price {
+          width: 65px;
+          height: 13px;
+        }
+
+        .fashion-skeleton-original-price {
+          width: 42px;
+          height: 9px;
+        }
+
+        .fashion-skeleton-shop {
+          width: 148px;
+          height: 38px;
+          flex-shrink: 0;
+          border-radius: 8px;
+        }
+
+        .fashion-skeleton-sr-only {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          padding: 0;
+          margin: -1px;
+          overflow: hidden;
+          clip: rect(0, 0, 0, 0);
+          white-space: nowrap;
+          border: 0;
+        }
+
+        @keyframes fashion-skeleton-shimmer {
+          100% {
+            transform: translateX(100%);
           }
         }
 
@@ -1168,6 +1345,33 @@ export default function FashionPage() {
             padding-left: 13px;
           }
 
+          .fashion-skeleton-collection {
+            margin-top: 19px;
+          }
+
+          .fashion-skeleton-track {
+            padding-right: 0;
+            padding-left: 0;
+          }
+
+          .fashion-skeleton-card {
+            flex-basis: min(350px, calc(100vw - 30px));
+            width: min(350px, calc(100vw - 30px));
+          }
+
+          .fashion-skeleton-info {
+            padding: 9px 11px 10px;
+          }
+
+          .fashion-skeleton-action-row {
+            gap: 6px;
+          }
+
+          .fashion-skeleton-shop {
+            width: 148px;
+            height: 38px;
+          }
+
           .fashion-footer {
             flex-direction: column;
             padding: 20px 16px;
@@ -1192,6 +1396,22 @@ export default function FashionPage() {
 
           .fashion-original-price {
             font-size: 9px;
+          }
+
+          .fashion-skeleton-action-row {
+            gap: 5px;
+          }
+
+          .fashion-skeleton-shop {
+            width: 128px;
+          }
+
+          .fashion-skeleton-price {
+            width: 55px;
+          }
+
+          .fashion-skeleton-original-price {
+            width: 35px;
           }
         }
 
