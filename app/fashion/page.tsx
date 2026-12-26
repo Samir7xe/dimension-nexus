@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -510,7 +511,18 @@ function FashionCarousel({
                         <img
                           src={product.image}
                           alt={product.imageAlt || product.name}
-                          loading="lazy"
+                          loading={
+                            copyIndex === 1 &&
+                            index >= products.length &&
+                            index < products.length + 3
+                              ? "eager"
+                              : "lazy"
+                          }
+                          fetchPriority={
+                            copyIndex === 1 && index === products.length
+                              ? "high"
+                              : "auto"
+                          }
                           decoding="async"
                         />
                       ) : (
