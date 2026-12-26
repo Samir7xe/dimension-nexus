@@ -294,7 +294,7 @@ export default function FashionCollectionListingPage() {
           </div>
         ) : (
           <div className="product-grid">
-            {collection.products.map((product) => {
+            {collection.products.map((product, index) => {
               const currency = product.currency || "INR";
 
               const sellingPrice = formatPrice(
@@ -331,7 +331,9 @@ export default function FashionCollectionListingPage() {
                         <img
                           src={product.image}
                           alt={product.imageAlt || product.name}
-                          loading="lazy"
+                          loading={index < 4 ? "eager" : "lazy"}
+                          fetchPriority={index < 2 ? "high" : "auto"}
+                          decoding="async"
                         />
                       ) : (
                         <div className="image-placeholder">
