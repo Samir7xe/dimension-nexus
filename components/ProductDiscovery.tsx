@@ -858,7 +858,7 @@ export default function ProductDiscovery({
         </div>
       ) : (
         <div className="pd-grid">
-          {availableProducts.map((product) => {
+          {availableProducts.map((product, index) => {
             const sellingPrice = formatPrice(
               product.sellingPrice,
               product.currency
@@ -884,7 +884,9 @@ export default function ProductDiscovery({
                     className="pd-image"
                     src={image.fileUrl}
                     alt={image.altText || product.name}
-                    loading="lazy"
+                    loading={index < 6 ? "eager" : "lazy"}
+                    fetchPriority={index < 2 ? "high" : "auto"}
+                    decoding="async"
                   />
                 ) : (
                   <div className="pd-image-placeholder" aria-hidden="true">
