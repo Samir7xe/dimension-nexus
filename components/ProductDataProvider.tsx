@@ -1,3 +1,4 @@
+
 "use client";
 
 import {
@@ -32,6 +33,103 @@ type ProductDataContextValue = {
 
 const ProductDataContext =
   createContext<ProductDataContextValue | null>(null);
+
+// Prevent the same image from being scheduled more than once
+// while navigating between pages in the same browser session.
+const scheduledImagePreloads = new Set<string>();
+
+function collectImageUrls(
+  value: unknown,
+  key = "",
+  urls = new Set<string>()
+): Set<string> {
+  if (typeof value === "string") {
+    if (
+      /(image|logo|thumbnail|photo|picture|fileurl)/i.test(key) &&
+      value.trim()
+    ) {
+      try {
+        const url = new URL(value.trim(), window.location.origin);
+
+        if (
+          url.protocol === "https:" ||
+          url.origin === window.location.origin
+        ) {
+          urls.add(url.toString());
+        }
+      } catch {
+        // Ignore invalid image URLs.
+      }
+    }
+
+    return urls;
+  }
+
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      collectImageUrls(item, key, urls);
+    }
+
+    return urls;
+  }
+
+  if (value && typeof value === "object") {
+    for (const [childKey, childValue] of Object.entries(value)) {
+      collectImageUrls(childValue, childKey, urls);
+    }
+  }
+
+  return urls;
+}
+
+function preloadImagesInBackground(value: unknown) {
+  if (typeof window === "undefined") return;
+
+  const urls = Array.from(collectImageUrls(value)).filter(
+    (url) => !scheduledImagePreloads.has(url)
+  );
+
+  if (urls.length === 0) return;
+
+  for (const url of urls) {
+    scheduledImagePreloads.add(url);
+  }
+
+  let nextIndex = 0;
+  let activeCount = 0;
+
+  const maxConcurrentLoads = 3;
+
+  const loadNextImages = () => {
+    while (
+      activeCount < maxConcurrentLoads &&
+      nextIndex < urls.length
+    ) {
+      const url = urls[nextIndex];
+      nextIndex += 1;
+      activeCount += 1;
+
+      const image = new window.Image();
+
+      const finish = () => {
+        activeCount -= 1;
+        loadNextImages();
+      };
+
+      image.onload = finish;
+      image.onerror = finish;
+      image.decoding = "async";
+      image.src = url;
+
+      if (image.complete) {
+        finish();
+      }
+    }
+  };
+
+  // Let the initial page render before background image downloads begin.
+  window.setTimeout(loadNextImages, 1500);
+}
 
 async function fetchAllProducts(
   signal?: AbortSignal
@@ -172,6 +270,8 @@ export function ProductDataProvider({
       if (productResult.status === "fulfilled") {
         setProducts(productResult.value);
         setProductsReady(true);
+
+        preloadImagesInBackground(productResult.value);
       } else {
         setProductsError(true);
         setProductsReady(false);
@@ -180,6 +280,8 @@ export function ProductDataProvider({
       if (fashionResult.status === "fulfilled") {
         setFashionData(fashionResult.value);
         setFashionReady(true);
+
+        preloadImagesInBackground(fashionResult.value);
       } else {
         setFashionError(true);
         setFashionReady(false);
