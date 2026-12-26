@@ -181,6 +181,39 @@ function formatPrice(
   }
 }
 
+function CollectionProductSkeleton() {
+  return (
+    <article className="product-card skeleton-card" aria-hidden="true">
+      <div className="product-image skeleton-shimmer" />
+
+      <div className="product-info">
+        <div className="skeleton-line skeleton-title skeleton-shimmer" />
+
+        <div className="skeleton-price-row">
+          <div className="skeleton-line skeleton-price skeleton-shimmer" />
+          <div className="skeleton-line skeleton-old-price skeleton-shimmer" />
+        </div>
+      </div>
+
+      <div className="skeleton-shop skeleton-shimmer" />
+    </article>
+  );
+}
+
+function CollectionLoadingSkeleton() {
+  return (
+    <div
+      className="product-grid skeleton-grid"
+      role="status"
+      aria-label="Loading fashion products"
+    >
+      {Array.from({ length: 6 }).map((_, index) => (
+        <CollectionProductSkeleton key={index} />
+      ))}
+    </div>
+  );
+}
+
 export default function FashionCollectionListingPage() {
   const { language } = useLanguage();
   const t = COLLECTION_TRANSLATIONS[language];
@@ -245,7 +278,7 @@ export default function FashionCollectionListingPage() {
         </span>
 
         {loading ? (
-          <h1>{t.loadingTitle}</h1>
+          <div className="heading-skeleton skeleton-shimmer" aria-hidden="true" />
         ) : collection ? (
           <>
             <h1>{collection.name}</h1>
@@ -265,9 +298,7 @@ export default function FashionCollectionListingPage() {
 
       <section className="collection-content">
         {loading ? (
-          <div className="message">
-            {t.loadingProducts}
-          </div>
+          <CollectionLoadingSkeleton />
         ) : error ? (
           <div className="message error" role="alert">
             <p>{error}</p>
@@ -453,6 +484,13 @@ export default function FashionCollectionListingPage() {
           letter-spacing: 2px;
         }
 
+        .heading-skeleton {
+          width: min(340px, 72%);
+          height: 34px;
+          margin: 16px auto 8px;
+          border-radius: 9px;
+        }
+
         .collection-content {
           width: min(1250px, 100%);
           min-height: 40vh;
@@ -620,6 +658,77 @@ export default function FashionCollectionListingPage() {
           cursor: pointer;
         }
 
+        .skeleton-card {
+          pointer-events: none;
+        }
+
+        .skeleton-shimmer {
+          background: linear-gradient(
+            100deg,
+            var(--panel, #142337) 20%,
+            rgba(120, 190, 220, .16) 38%,
+            var(--panel, #142337) 56%
+          );
+          background-size: 200% 100%;
+          animation: collection-shimmer 1.7s ease-in-out infinite;
+        }
+
+        .skeleton-card .product-image {
+          border: 0;
+        }
+
+        .skeleton-card .product-info {
+          padding: 13px;
+        }
+
+        .skeleton-line {
+          height: 12px;
+          border-radius: 6px;
+        }
+
+        .skeleton-title {
+          width: 82%;
+          height: 14px;
+        }
+
+        .skeleton-price-row {
+          display: flex;
+          align-items: center;
+          gap: 9px;
+          margin-top: 12px;
+        }
+
+        .skeleton-price {
+          width: 35%;
+          height: 13px;
+        }
+
+        .skeleton-old-price {
+          width: 23%;
+          height: 10px;
+        }
+
+        .skeleton-shop {
+          position: absolute;
+          top: calc((100% - 90px) / 2);
+          left: 12px;
+          right: 12px;
+          z-index: 3;
+          height: 40px;
+          transform: translateY(-50%);
+          border-radius: 8px;
+        }
+
+        @keyframes collection-shimmer {
+          0% {
+            background-position: 100% 0;
+          }
+
+          100% {
+            background-position: -100% 0;
+          }
+        }
+
         .collection-footer {
           display: flex;
           justify-content: space-between;
@@ -671,6 +780,16 @@ export default function FashionCollectionListingPage() {
             font-size: 11px;
           }
 
+          .skeleton-card .product-info {
+            padding: 10px;
+          }
+
+          .skeleton-shop {
+            left: 8px;
+            right: 8px;
+            height: 36px;
+          }
+
           .collection-footer {
             flex-direction: column;
             padding: 20px 14px;
@@ -679,8 +798,10 @@ export default function FashionCollectionListingPage() {
 
         @media (prefers-reduced-motion: reduce) {
           .product-card,
-          .product-image img {
+          .product-image img,
+          .skeleton-shimmer {
             transition: none;
+            animation: none;
           }
         }
       `}</style>
