@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import {
@@ -203,9 +203,20 @@ function FashionCarousel({
   const resetTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const physicalIndexRef = useRef(0);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [orderedProducts, setOrderedProducts] = useState(
-    collection.products
-  );
+  const [orderedProducts] = useState(() => {
+    const sourceProducts = collection.products;
+
+    if (sourceProducts.length <= 1) return sourceProducts;
+
+    const randomStart = Math.floor(
+      Math.random() * sourceProducts.length
+    );
+
+    return [
+      ...sourceProducts.slice(randomStart),
+      ...sourceProducts.slice(0, randomStart),
+    ];
+  });
   const [shopLoading, setShopLoading] = useState(false);
   const shopRedirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const products = orderedProducts;
@@ -266,39 +277,27 @@ function FashionCarousel({
     [clearLoopReset, getCardPosition, products.length]
   );
 
-  useEffect(() => {
-    const sourceProducts = collection.products;
+  useLayoutEffect(() => {
+    const track = trackRef.current;
+    const startIndex = products.length > 1 ? products.length : 0;
+    const position = getCardPosition(startIndex);
 
-    if (sourceProducts.length <= 1) {
-      setOrderedProducts(sourceProducts);
-      setActiveIndex(0);
-      physicalIndexRef.current = 0;
-      return;
-    }
+    if (!track || position === null) return;
 
-    const randomStart = Math.floor(
-      Math.random() * sourceProducts.length
-    );
+    const previousScrollBehavior = track.style.scrollBehavior;
+    const previousScrollSnapType = track.style.scrollSnapType;
 
-    const randomizedProducts = [
-      ...sourceProducts.slice(randomStart),
-      ...sourceProducts.slice(0, randomStart),
-    ];
+    physicalIndexRef.current = startIndex;
 
-    setOrderedProducts(randomizedProducts);
-    setActiveIndex(0);
-  }, [collection.id, collection.products]);
+    // Set the initial carousel position before the browser paints.
+    // Temporarily disable smooth scrolling and snap animation.
+    track.style.scrollBehavior = "auto";
+    track.style.scrollSnapType = "none";
+    track.scrollLeft = position;
 
-  useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
-      const track = trackRef.current;
-      const startIndex = products.length > 1 ? products.length : 0;
-      const position = getCardPosition(startIndex);
-
-      if (track && position !== null) {
-        physicalIndexRef.current = startIndex;
-        track.scrollTo({ left: position, behavior: "auto" });
-      }
+      track.style.scrollSnapType = previousScrollSnapType;
+      track.style.scrollBehavior = previousScrollBehavior;
     });
 
     return () => window.cancelAnimationFrame(frame);
@@ -381,7 +380,7 @@ function FashionCarousel({
           const equivalentIndex = closestIndex - products.length;
 
           clearLoopReset();
-          
+
           resetTimeoutRef.current = setTimeout(() => {
             const currentPosition = getCardPosition(equivalentIndex);
             const activeTrack = trackRef.current;
