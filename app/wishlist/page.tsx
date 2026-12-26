@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -64,6 +65,47 @@ function formatDate(value: string) {
     month: "short",
     day: "numeric",
   });
+}
+
+function WishlistSkeleton() {
+  return (
+    <section
+      className="wishlist-grid"
+      aria-label="Loading saved products"
+      aria-busy="true"
+    >
+      {Array.from({ length: 6 }).map((_, index) => (
+        <article className="product-card skeleton-card" key={index}>
+          <div className="skeleton-top">
+            <span className="skeleton-shimmer skeleton-type" />
+            <span className="skeleton-shimmer skeleton-verified" />
+          </div>
+
+          <div className="skeleton-shimmer skeleton-title" />
+          <div className="skeleton-shimmer skeleton-category" />
+
+          <div className="skeleton-description">
+            <span className="skeleton-shimmer" />
+            <span className="skeleton-shimmer" />
+            <span className="skeleton-shimmer short-line" />
+          </div>
+
+          <div className="skeleton-tags">
+            <span className="skeleton-shimmer" />
+            <span className="skeleton-shimmer" />
+            <span className="skeleton-shimmer" />
+          </div>
+
+          <div className="skeleton-shimmer skeleton-date" />
+
+          <div className="skeleton-actions">
+            <span className="skeleton-shimmer" />
+            <span className="skeleton-shimmer" />
+          </div>
+        </article>
+      ))}
+    </section>
+  );
 }
 
 export default function WishlistPage() {
@@ -188,10 +230,7 @@ export default function WishlistPage() {
         )}
 
         {loading ? (
-          <div className="empty-state">
-            <div className="loader" />
-            <p>Loading your saved products...</p>
-          </div>
+          <WishlistSkeleton />
         ) : items.length === 0 ? (
           <div className="empty-state">
             <div className="empty-icon">♡</div>
@@ -505,17 +544,130 @@ export default function WishlistPage() {
           background: #432333;
         }
 
-        .loader {
-          width: 28px;
-          height: 28px;
-          border: 3px solid #31536e;
-          border-top-color: #35d5e9;
-          border-radius: 50%;
-          animation: spin 0.8s linear infinite;
+        /* Wishlist content skeleton */
+        .skeleton-card {
+          overflow: hidden;
         }
 
-        @keyframes spin {
-          to { transform: rotate(360deg); }
+        .skeleton-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+        }
+
+        .skeleton-shimmer {
+          position: relative;
+          display: block;
+          overflow: hidden;
+          border-radius: 6px;
+          background: #19364c;
+        }
+
+        .skeleton-shimmer::after {
+          position: absolute;
+          inset: 0;
+          content: "";
+          transform: translateX(-100%);
+          background: linear-gradient(
+            90deg,
+            transparent,
+            rgba(105, 218, 235, 0.13),
+            transparent
+          );
+          animation: skeleton-shimmer 1.5s ease-in-out infinite;
+        }
+
+        .skeleton-type {
+          width: 85px;
+          height: 22px;
+        }
+
+        .skeleton-verified {
+          width: 72px;
+          height: 22px;
+        }
+
+        .skeleton-title {
+          width: 72%;
+          height: 25px;
+          margin: 17px 0 10px;
+        }
+
+        .skeleton-category {
+          width: 35%;
+          height: 13px;
+        }
+
+        .skeleton-description {
+          display: grid;
+          gap: 9px;
+          margin: 17px 0;
+        }
+
+        .skeleton-description span {
+          width: 100%;
+          height: 11px;
+        }
+
+        .skeleton-description .short-line {
+          width: 62%;
+        }
+
+        .skeleton-tags {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px;
+        }
+
+        .skeleton-tags span {
+          width: 52px;
+          height: 22px;
+        }
+
+        .skeleton-tags span:nth-child(2) {
+          width: 68px;
+        }
+
+        .skeleton-tags span:nth-child(3) {
+          width: 45px;
+        }
+
+        .skeleton-date {
+          width: 55%;
+          height: 12px;
+          margin: 20px 0 15px;
+        }
+
+        .skeleton-actions {
+          display: grid;
+          grid-template-columns: 1fr auto;
+          gap: 8px;
+        }
+
+        .skeleton-actions span {
+          height: 40px;
+          border-radius: 8px;
+        }
+
+        .skeleton-actions span:first-child {
+          width: 100%;
+        }
+
+        .skeleton-actions span:last-child {
+          width: 88px;
+        }
+
+        @keyframes skeleton-shimmer {
+          100% {
+            transform: translateX(100%);
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .skeleton-shimmer::after {
+            animation: none;
+          }
         }
 
         @media (max-width: 850px) {
