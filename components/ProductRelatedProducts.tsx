@@ -45,6 +45,43 @@ function getTypeLabel(type: string) {
   return labels[type] || "Digital Product";
 }
 
+function RelatedProductsSkeleton() {
+  return (
+    <div
+      className="related-products-grid related-skeleton-grid"
+      aria-hidden="true"
+    >
+      {[0, 1, 2].map((item) => (
+        <article
+          className="related-product-card related-skeleton-card"
+          key={item}
+        >
+          <div className="related-skeleton-top">
+            <span className="related-skeleton related-skeleton-badge" />
+            <span className="related-skeleton related-skeleton-badge small" />
+          </div>
+
+          <span className="related-skeleton related-skeleton-title" />
+          <span className="related-skeleton related-skeleton-category" />
+
+          <div className="related-skeleton-description">
+            <span className="related-skeleton" />
+            <span className="related-skeleton" />
+            <span className="related-skeleton short" />
+          </div>
+
+          <div className="related-skeleton-meta">
+            <span className="related-skeleton related-skeleton-meta-item" />
+            <span className="related-skeleton related-skeleton-meta-item" />
+          </div>
+
+          <span className="related-skeleton related-skeleton-link" />
+        </article>
+      ))}
+    </div>
+  );
+}
+
 export default function ProductRelatedProducts({
   slug,
 }: {
@@ -90,90 +127,110 @@ export default function ProductRelatedProducts({
     };
   }, [slug]);
 
-  if (loading || products.length === 0) {
-    return null;
-  }
-
   return (
-    <section className="related-products-section">
-      <div className="related-heading">
-        <span className="related-eyebrow">
-          DISCOVER MORE
-        </span>
+    <>
+      {loading ? (
+        <section
+          className="related-products-section"
+          aria-label="Loading related products"
+          aria-busy="true"
+        >
+          <div className="related-heading">
+            <span className="related-eyebrow">
+              DISCOVER MORE
+            </span>
 
-        <h2>Related & Alternative Products</h2>
+            <h2>Related & Alternative Products</h2>
 
-        <p>
-          Explore other products selected for this product.
-        </p>
-      </div>
+            <p>
+              Explore other products selected for this product.
+            </p>
+          </div>
 
-      <div className="related-products-grid">
-        {products.map((product) => (
-          <article
-            className="related-product-card"
-            key={product.id}
-          >
-            <div className="related-card-top">
-              <span className="related-type">
-                {getTypeLabel(product.type)}
-              </span>
+          <RelatedProductsSkeleton />
+        </section>
+      ) : products.length === 0 ? null : (
+        <section className="related-products-section">
+          <div className="related-heading">
+            <span className="related-eyebrow">
+              DISCOVER MORE
+            </span>
 
-              {product.isVerified && (
-                <span className="verified-label">
-                  ✓ Verified
-                </span>
-              )}
-            </div>
+            <h2>Related & Alternative Products</h2>
 
-            <h3>
-              <Link href={`/products/${encodeURIComponent(product.slug)}`}>
-                {product.name}
-              </Link>
-            </h3>
+            <p>
+              Explore other products selected for this product.
+            </p>
+          </div>
 
-            {product.category?.name && (
-              <span className="related-category">
-                {product.category.name}
-              </span>
-            )}
+          <div className="related-products-grid">
+            {products.map((product) => (
+              <article
+                className="related-product-card"
+                key={product.id}
+              >
+                <div className="related-card-top">
+                  <span className="related-type">
+                    {getTypeLabel(product.type)}
+                  </span>
 
-            {product.shortDescription && (
-              <p className="related-description">
-                {product.shortDescription}
-              </p>
-            )}
+                  {product.isVerified && (
+                    <span className="verified-label">
+                      ✓ Verified
+                    </span>
+                  )}
+                </div>
 
-            <div className="related-meta">
-              {product.averageRating !== null && (
-                <span>
-                  ★ {product.averageRating.toFixed(1)}
-                  {" "}({product.totalRatings})
-                </span>
-              )}
+                <h3>
+                  <Link href={`/products/${encodeURIComponent(product.slug)}`}>
+                    {product.name}
+                  </Link>
+                </h3>
 
-              {product.pricingModel && (
-                <span>{product.pricingModel}</span>
-              )}
-            </div>
+                {product.category?.name && (
+                  <span className="related-category">
+                    {product.category.name}
+                  </span>
+                )}
 
-            {product.platforms.length > 0 && (
-              <div className="related-platforms">
-                {product.platforms.slice(0, 4).map((platform) => (
-                  <span key={platform}>{platform}</span>
-                ))}
-              </div>
-            )}
+                {product.shortDescription && (
+                  <p className="related-description">
+                    {product.shortDescription}
+                  </p>
+                )}
 
-            <Link
-              className="related-view-link"
-              href={`/products/${encodeURIComponent(product.slug)}`}
-            >
-              View Product →
-            </Link>
-          </article>
-        ))}
-      </div>
+                <div className="related-meta">
+                  {product.averageRating !== null && (
+                    <span>
+                      ★ {product.averageRating.toFixed(1)}
+                      {" "}({product.totalRatings})
+                    </span>
+                  )}
+
+                  {product.pricingModel && (
+                    <span>{product.pricingModel}</span>
+                  )}
+                </div>
+
+                {product.platforms.length > 0 && (
+                  <div className="related-platforms">
+                    {product.platforms.slice(0, 4).map((platform) => (
+                      <span key={platform}>{platform}</span>
+                    ))}
+                  </div>
+                )}
+
+                <Link
+                  className="related-view-link"
+                  href={`/products/${encodeURIComponent(product.slug)}`}
+                >
+                  View Product →
+                </Link>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
       <style jsx>{`
         .related-products-section {
@@ -315,7 +372,112 @@ export default function ProductRelatedProducts({
         .related-view-link:hover {
           text-decoration: underline;
         }
-      `}</style>
-    </section>
-  );
+
+        /* Related Products Skeleton */
+        .related-skeleton-card {
+          min-height: 225px;
         }
+
+        .related-skeleton-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+        }
+
+        .related-skeleton {
+          position: relative;
+          display: block;
+          overflow: hidden;
+          border-radius: 6px;
+          background: #18364d;
+          isolation: isolate;
+        }
+
+        .related-skeleton::after {
+          position: absolute;
+          inset: 0;
+          content: "";
+          transform: translateX(-100%);
+          background: linear-gradient(
+            90deg,
+            transparent,
+            rgba(95, 205, 225, 0.15),
+            transparent
+          );
+          animation: related-skeleton-shimmer 1.5s ease-in-out infinite;
+        }
+
+        .related-skeleton-badge {
+          width: 92px;
+          height: 23px;
+          border-radius: 6px;
+        }
+
+        .related-skeleton-badge.small {
+          width: 67px;
+        }
+
+        .related-skeleton-title {
+          width: 76%;
+          height: 21px;
+          margin-top: 18px;
+        }
+
+        .related-skeleton-category {
+          width: 38%;
+          height: 12px;
+          margin-top: 10px;
+        }
+
+        .related-skeleton-description {
+          display: grid;
+          gap: 8px;
+          margin: 18px 0;
+        }
+
+        .related-skeleton-description span {
+          width: 100%;
+          height: 10px;
+        }
+
+        .related-skeleton-description span.short {
+          width: 63%;
+        }
+
+        .related-skeleton-meta {
+          display: flex;
+          gap: 12px;
+          margin-top: auto;
+        }
+
+        .related-skeleton-meta-item {
+          width: 75px;
+          height: 12px;
+        }
+
+        .related-skeleton-link {
+          width: 105px;
+          height: 13px;
+          margin-top: 18px;
+        }
+
+        @keyframes related-skeleton-shimmer {
+          100% {
+            transform: translateX(100%);
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .related-skeleton::after {
+            animation: none;
+          }
+        }
+
+        .related-view-link:hover {
+          text-decoration: underline;
+        }
+      `}</style>
+    </>
+  );
+}
