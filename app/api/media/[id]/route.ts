@@ -8,7 +8,9 @@ export const dynamic = "force-dynamic";
 
 const BUCKET = "product-media";
 const SIGNED_URL_EXPIRES_IN = 60 * 60;
-const REDIRECT_CACHE_SECONDS = 300;
+
+// Keep cached redirects shorter than the signed URL lifetime.
+const REDIRECT_CACHE_SECONDS = 50 * 60;
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -197,7 +199,7 @@ export async function GET(
       return notFound();
     }
 
-    // New Cloudflare R2 image delivery.
+    // Cloudflare R2 image delivery.
     if (
       media.folder === BUCKET &&
       media.storageKey &&
