@@ -380,15 +380,29 @@ function FashionCarousel({
           const equivalentIndex = closestIndex - products.length;
 
           clearLoopReset();
+          
           resetTimeoutRef.current = setTimeout(() => {
             const currentPosition = getCardPosition(equivalentIndex);
             const activeTrack = trackRef.current;
 
             if (activeTrack && currentPosition !== null) {
+              const previousScrollBehavior =
+                activeTrack.style.scrollBehavior;
+              const previousScrollSnapType =
+                activeTrack.style.scrollSnapType;
+
               physicalIndexRef.current = equivalentIndex;
-              activeTrack.scrollTo({
-                left: currentPosition,
-                behavior: "auto",
+
+              activeTrack.style.scrollBehavior = "auto";
+              activeTrack.style.scrollSnapType = "none";
+
+              activeTrack.scrollLeft = currentPosition;
+
+              window.requestAnimationFrame(() => {
+                activeTrack.style.scrollSnapType =
+                  previousScrollSnapType;
+                activeTrack.style.scrollBehavior =
+                  previousScrollBehavior;
               });
             }
 
