@@ -1,10 +1,12 @@
 
+import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
   Prisma,
   ProductType,
 } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { redisGet, redisSet } from "@/lib/redis";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,6 +33,8 @@ const PUBLIC_CACHE_CONTROL =
   "no-store, no-cache, must-revalidate, max-age=0";
 
 const ERROR_CACHE_CONTROL = "no-store, max-age=0";
+
+const REDIS_CACHE_TTL_SECONDS = 30;
 
 type ProductTypeValue = (typeof PRODUCT_TYPES)[number];
 
@@ -105,6 +109,27 @@ function getDiscountPercent(
   return Math.round(
     ((original - selling) / original) * 100
   );
+}
+
+function getProductsCacheKey(params: URLSearchParams) {
+  const normalizedEntries = Array.from(params.entries()).sort(
+    ([keyA, valueA], [keyB, valueB]) =>
+      keyA.localeCompare(keyB) || valueA.localeCompare(valueB)
+  );
+
+  const queryHash = createHash("sha256")
+    .update(JSON.stringify(normalizedEntries))
+    .digest("hex");
+
+  return `products:public:v1:${queryHash}`;
+}
+
+function getProductsResponseHeaders() {
+  return {
+    "Cache-Control": PUBLIC_CACHE_CONTROL,
+    "Pragma": "no-cache",
+    "Expires": "0",
+  };
 }
 
 async function getAssetUrl(asset: MediaAssetInput) {
@@ -242,10 +267,7 @@ export async function GET(request: NextRequest) {
       "type"
     ).toUpperCase();
 
-    const platform = getParam(
-      params,
-      "platform"
-    ).slice(0, 50);
+    const platform = getParam(params, "platform").slice(0, 50);
 
     const pricing = getParam(params, "pricing").toLowerCase();
 
@@ -287,6 +309,22 @@ export async function GET(request: NextRequest) {
     const selectedType = isValidProductType(requestedType)
       ? requestedType
       : null;
+
+    // Each distinct query gets its own Redis cache entry.
+    const cacheKey = getProductsCacheKey(params);
+
+    try {
+      const cachedResponse = await redisGet<unknown>(cacheKey);
+
+      if (cachedResponse !== null) {
+        return NextResponse.json(cachedResponse, {
+          status: 200,
+          headers: getProductsResponseHeaders(),
+        });
+      }
+    } catch {
+      // Redis failure must never prevent database loading.
+    }
 
     const where: Prisma.ProductWhereInput =
       getPublicProductFilter(selectedType || undefined);
@@ -703,45 +741,51 @@ export async function GET(request: NextRequest) {
       })
     );
 
-    return NextResponse.json(
-      {
-        success: true,
-        count: formattedProducts.length,
-        total,
-        page,
-        limit,
+    const responseData = {
+      success: true,
+      count: formattedProducts.length,
+      total,
+      page,
+      limit,
 
-        totalPages: Math.ceil(total / limit),
-        hasMore: page * limit < total,
+      totalPages: Math.ceil(total / limit),
+      hasMore: page * limit < total,
 
-        filters: {
-          q: search || null,
-          category: category || null,
-          subcategory: subcategory || null,
-          type: selectedType,
-          product: selectedProductSlug || null,
-          platform: platform || null,
-          pricing: pricing || null,
-          sort: sort || "default",
-        },
-
-        facets,
-
-        // All matching public products for the Product dropdown.
-        // Only id, name and slug are returned to keep this lightweight.
-        productOptions,
-
-        products: formattedProducts,
+      filters: {
+        q: search || null,
+        category: category || null,
+        subcategory: subcategory || null,
+        type: selectedType,
+        product: selectedProductSlug || null,
+        platform: platform || null,
+        pricing: pricing || null,
+        sort: sort || "default",
       },
-      {
-        status: 200,
-        headers: {
-          "Cache-Control": PUBLIC_CACHE_CONTROL,
-          "Pragma": "no-cache",
-          "Expires": "0",
-        },
-      }
-    );
+
+      facets,
+
+      // All matching public products for the Product dropdown.
+      // Only id, name and slug are returned to keep this lightweight.
+      productOptions,
+
+      products: formattedProducts,
+    };
+
+    // Redis is optional. A cache-write failure must not break the API.
+    try {
+      await redisSet(
+        cacheKey,
+        responseData,
+        REDIS_CACHE_TTL_SECONDS
+      );
+    } catch {
+      // Continue normally if Redis is unavailable.
+    }
+
+    return NextResponse.json(responseData, {
+      status: 200,
+      headers: getProductsResponseHeaders(),
+    });
   } catch (error) {
     console.error("Public products API failed:", error);
 
