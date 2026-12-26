@@ -135,6 +135,23 @@ function getProductImage(product: Product): ProductImage | null {
   return firstImage?.media || null;
 }
 
+function FashionProductSkeleton() {
+  return (
+    <div className="all-products-skeleton-card" aria-hidden="true">
+      <div className="all-products-skeleton-image">
+        <span className="all-products-skeleton-discount skeleton-shimmer" />
+        <span className="all-products-skeleton-type skeleton-shimmer" />
+        <span className="all-products-skeleton-price skeleton-shimmer" />
+      </div>
+
+      <div className="all-products-skeleton-info">
+        <span className="all-products-skeleton-name skeleton-shimmer" />
+        <span className="all-products-skeleton-name short skeleton-shimmer" />
+      </div>
+    </div>
+  );
+}
+
 export default function ProductsPage() {
   const { language } = useLanguage();
 
@@ -175,9 +192,15 @@ export default function ProductsPage() {
         </header>
 
         {loading ? (
-          <div className="all-products-state" role="status">
-            <span className="all-products-loader" />
-            {t.loading}
+          <div
+            className="all-products-grid"
+            role="status"
+            aria-busy="true"
+            aria-label={t.loading}
+          >
+            {Array.from({ length: 9 }).map((_, index) => (
+              <FashionProductSkeleton key={index} />
+            ))}
           </div>
         ) : error ? (
           <div className="all-products-state" role="alert">
@@ -466,6 +489,93 @@ export default function ProductsPage() {
           -webkit-box-orient: vertical;
         }
 
+        .all-products-skeleton-card {
+          min-width: 0;
+          overflow: hidden;
+          border: 1px solid var(--line);
+          border-radius: 11px;
+          background: var(--surface-card);
+        }
+
+        .all-products-skeleton-image {
+          position: relative;
+          width: 100%;
+          aspect-ratio: 3 / 4;
+          overflow: hidden;
+          background: var(--bg-soft);
+        }
+
+        .skeleton-shimmer {
+          position: relative;
+          display: block;
+          overflow: hidden;
+          background: rgba(125, 165, 180, .16);
+        }
+
+        .skeleton-shimmer::after {
+          content: "";
+          position: absolute;
+          inset: 0;
+          transform: translateX(-100%);
+          background: linear-gradient(
+            90deg,
+            transparent,
+            rgba(150, 220, 230, .15),
+            transparent
+          );
+          animation: fashionSkeletonShimmer 1.5s ease-in-out infinite;
+        }
+
+        .all-products-skeleton-discount {
+          position: absolute;
+          top: 8px;
+          left: 8px;
+          width: 43px;
+          height: 17px;
+          border-radius: 5px;
+        }
+
+        .all-products-skeleton-type {
+          position: absolute;
+          top: 8px;
+          right: 8px;
+          width: 48px;
+          height: 17px;
+          border-radius: 5px;
+        }
+
+        .all-products-skeleton-price {
+          position: absolute;
+          bottom: 7px;
+          left: 7px;
+          width: 83px;
+          height: 17px;
+          border-radius: 4px;
+        }
+
+        .all-products-skeleton-info {
+          display: flex;
+          flex-direction: column;
+          gap: 7px;
+          padding: 10px 10px 12px;
+        }
+
+        .all-products-skeleton-name {
+          width: 88%;
+          height: 10px;
+          border-radius: 5px;
+        }
+
+        .all-products-skeleton-name.short {
+          width: 54%;
+        }
+
+        @keyframes fashionSkeletonShimmer {
+          100% {
+            transform: translateX(100%);
+          }
+        }
+
         .all-products-state,
         .all-products-empty {
           padding: 48px 18px;
@@ -501,21 +611,6 @@ export default function ProductsPage() {
           font-size: 38px;
         }
 
-        .all-products-loader {
-          display: block;
-          width: 24px;
-          height: 24px;
-          margin: 0 auto 14px;
-          border: 2px solid var(--line);
-          border-top-color: var(--cyan);
-          border-radius: 50%;
-          animation: all-products-spin .8s linear infinite;
-        }
-
-        @keyframes all-products-spin {
-          to { transform: rotate(360deg); }
-        }
-
         .all-products-footer {
           display: flex;
           justify-content: space-between;
@@ -541,7 +636,8 @@ export default function ProductsPage() {
             gap: 8px;
           }
 
-          .all-products-card {
+          .all-products-card,
+          .all-products-skeleton-card {
             border-radius: 8px;
           }
 
@@ -580,6 +676,36 @@ export default function ProductsPage() {
 
           .all-products-original-price {
             font-size: 6px;
+          }
+
+          .all-products-skeleton-discount {
+            top: 5px;
+            left: 5px;
+            width: 35px;
+            height: 14px;
+          }
+
+          .all-products-skeleton-type {
+            top: 5px;
+            right: 5px;
+            width: 39px;
+            height: 14px;
+          }
+
+          .all-products-skeleton-price {
+            bottom: 5px;
+            left: 5px;
+            width: 68px;
+            height: 15px;
+          }
+
+          .all-products-skeleton-info {
+            gap: 6px;
+            padding: 8px 7px 10px;
+          }
+
+          .all-products-skeleton-name {
+            height: 8px;
           }
 
           .all-products-footer {
