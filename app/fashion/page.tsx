@@ -201,8 +201,11 @@ function FashionCarousel({
   const trackRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const resetTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const touchResumeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const physicalIndexRef = useRef(0);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [isTouching, setIsTouching] = useState(false);
+
   const [orderedProducts] = useState(() => {
     const sourceProducts = collection.products;
 
@@ -217,6 +220,7 @@ function FashionCarousel({
       ...sourceProducts.slice(0, randomStart),
     ];
   });
+
   const [shopLoading, setShopLoading] = useState(false);
   const shopRedirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const products = orderedProducts;
@@ -289,8 +293,6 @@ function FashionCarousel({
 
     physicalIndexRef.current = startIndex;
 
-    // Set the initial carousel position before the browser paints.
-    // Temporarily disable smooth scrolling and snap animation.
     track.style.scrollBehavior = "auto";
     track.style.scrollSnapType = "none";
     track.scrollLeft = position;
@@ -303,8 +305,35 @@ function FashionCarousel({
     return () => window.cancelAnimationFrame(frame);
   }, [products, getCardPosition]);
 
+  // Pause only this category's autoplay while the user is touching it.
+  const handleTouchStart = useCallback(() => {
+    if (touchResumeTimeoutRef.current) {
+      clearTimeout(touchResumeTimeoutRef.current);
+      touchResumeTimeoutRef.current = null;
+    }
+
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+
+    setIsTouching(true);
+  }, []);
+
+  // Resume this category's autoplay 500ms after touch ends.
+  const handleTouchEnd = useCallback(() => {
+    if (touchResumeTimeoutRef.current) {
+      clearTimeout(touchResumeTimeoutRef.current);
+    }
+
+    touchResumeTimeoutRef.current = setTimeout(() => {
+      setIsTouching(false);
+      touchResumeTimeoutRef.current = null;
+    }, 500);
+  }, []);
+
   useEffect(() => {
-    if (products.length <= 1) return;
+    if (products.length <= 1 || isTouching) return;
 
     const reducedMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
@@ -334,7 +363,7 @@ function FashionCarousel({
         timerRef.current = null;
       }
     };
-  }, [products, getCardPosition]);
+  }, [products, getCardPosition, isTouching]);
 
   useEffect(() => {
     const track = trackRef.current;
@@ -428,10 +457,17 @@ function FashionCarousel({
   useEffect(() => {
     return () => {
       clearLoopReset();
+
       if (timerRef.current) {
         clearInterval(timerRef.current);
         timerRef.current = null;
       }
+
+      if (touchResumeTimeoutRef.current) {
+        clearTimeout(touchResumeTimeoutRef.current);
+        touchResumeTimeoutRef.current = null;
+      }
+
       if (shopRedirectTimerRef.current) {
         clearTimeout(shopRedirectTimerRef.current);
         shopRedirectTimerRef.current = null;
@@ -449,6 +485,7 @@ function FashionCarousel({
   return (
     <>
       <FashionShopLoadingOverlay visible={shopLoading} />
+
       <section
         className="fashion-collection"
         id={`fashion-category-${collection.slug}`}
@@ -472,6 +509,9 @@ function FashionCarousel({
           <div
             className="fashion-carousel-track"
             ref={trackRef}
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
+            onTouchCancel={handleTouchEnd}
           >
             {displayProducts.map((product, index) => {
               const copyIndex = Math.floor(index / products.length);
