@@ -21,6 +21,35 @@ type Product = {
   } | null;
 };
 
+function ReleasesSkeleton() {
+  return (
+    <section
+      className="release-grid"
+      aria-label="Loading new releases"
+      aria-busy="true"
+    >
+      {Array.from({ length: 6 }).map((_, index) => (
+        <article className="release-card skeleton-card" key={index}>
+          <div className="card-top">
+            <span className="skeleton skeleton-type" />
+            <span className="skeleton skeleton-verified" />
+          </div>
+
+          <div className="skeleton skeleton-title" />
+          <div className="skeleton skeleton-category" />
+          <div className="skeleton skeleton-description" />
+          <div className="skeleton skeleton-description short" />
+
+          <div className="card-bottom">
+            <span className="skeleton skeleton-date" />
+            <span className="skeleton skeleton-link" />
+          </div>
+        </article>
+      ))}
+    </section>
+  );
+}
+
 export default function NewReleasesPage() {
   const {
     products: cachedProducts,
@@ -93,10 +122,7 @@ export default function NewReleasesPage() {
         </div>
 
         {loading ? (
-          <div className="state-box">
-            <div className="loader" />
-            <p>Finding the latest releases...</p>
-          </div>
+          <ReleasesSkeleton />
         ) : error ? (
           <div className="state-box error" role="alert">
             <h2>Unable to load releases</h2>
@@ -331,6 +357,81 @@ export default function NewReleasesPage() {
           text-decoration: underline;
         }
 
+        .skeleton-card {
+          pointer-events: none;
+        }
+
+        .skeleton {
+          position: relative;
+          display: block;
+          overflow: hidden;
+          border-radius: 7px;
+          background: #1b3b50;
+        }
+
+        .skeleton::after {
+          position: absolute;
+          inset: 0;
+          content: "";
+          transform: translateX(-100%);
+          background: linear-gradient(
+            90deg,
+            transparent,
+            rgba(91, 210, 230, 0.13),
+            transparent
+          );
+          animation: skeleton-shimmer 1.5s ease-in-out infinite;
+        }
+
+        .skeleton-type {
+          width: 90px;
+          height: 22px;
+        }
+
+        .skeleton-verified {
+          width: 65px;
+          height: 22px;
+        }
+
+        .skeleton-title {
+          width: 78%;
+          height: 22px;
+          margin: 18px 0 10px;
+        }
+
+        .skeleton-category {
+          width: 85px;
+          height: 11px;
+        }
+
+        .skeleton-description {
+          width: 100%;
+          height: 10px;
+          margin-top: 17px;
+        }
+
+        .skeleton-description.short {
+          width: 68%;
+          margin-top: 9px;
+          margin-bottom: 18px;
+        }
+
+        .skeleton-date {
+          width: 125px;
+          height: 11px;
+        }
+
+        .skeleton-link {
+          width: 75px;
+          height: 13px;
+        }
+
+        @keyframes skeleton-shimmer {
+          100% {
+            transform: translateX(100%);
+          }
+        }
+
         .state-box {
           display: grid;
           justify-items: center;
@@ -364,21 +465,6 @@ export default function NewReleasesPage() {
 
         .error {
           color: #ffb4b4;
-        }
-
-        .loader {
-          width: 28px;
-          height: 28px;
-          border: 3px solid #31536e;
-          border-top-color: #35d5e9;
-          border-radius: 50%;
-          animation: spin .8s linear infinite;
-        }
-
-        @keyframes spin {
-          to {
-            transform: rotate(360deg);
-          }
         }
 
         .browse-more {
