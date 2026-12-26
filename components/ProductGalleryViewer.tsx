@@ -85,7 +85,9 @@ export default function ProductGalleryViewer({
             <img
               src={item.url!}
               alt={item.altText || item.name || productName}
-              loading="lazy"
+              loading={index < 2 ? "eager" : "lazy"}
+              fetchPriority={index === 0 ? "high" : "auto"}
+              decoding="async"
             />
             <span>VIEW ↗</span>
           </button>
@@ -333,7 +335,4 @@ export default function ProductGalleryViewer({
             transition: none;
           }
         }
-      `}</style>
-    </>
-  );
-}
+      `}
