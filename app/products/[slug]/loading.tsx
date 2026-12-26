@@ -1,17 +1,18 @@
+
 export default function ProductDetailsLoading() {
   return (
-    <main className="product-loading">
+    <main className="product-loading" aria-label="Loading product details">
       <header className="loading-header">
-        <span className="loading-back" />
-        <span className="loading-brand" />
+        <span className="loading-back skeleton" />
+        <span className="loading-brand skeleton" />
       </header>
 
       <section className="loading-content">
-        <div className="loading-title" />
-        <div className="loading-image" />
-        <div className="loading-description" />
-        <div className="loading-description short" />
-        <div className="loading-action" />
+        <div className="loading-title skeleton" />
+        <div className="loading-image skeleton" />
+        <div className="loading-description skeleton" />
+        <div className="loading-description short skeleton" />
+        <div className="loading-action skeleton" />
       </section>
 
       <style>{`
@@ -42,14 +43,24 @@ export default function ProductDetailsLoading() {
           height: 68px;
         }
 
+        .skeleton {
+          background: linear-gradient(
+            100deg,
+            var(--panel, #142337) 20%,
+            rgba(120, 190, 220, .16) 38%,
+            var(--panel, #142337) 56%
+          );
+          background-size: 200% 100%;
+          animation: skeleton-shimmer 1.7s ease-in-out infinite;
+          border: 1px solid var(--line, rgba(255,255,255,.08));
+        }
+
         .loading-back,
         .loading-brand,
         .loading-title,
         .loading-image,
         .loading-description,
         .loading-action {
-          background: var(--panel, #142337);
-          border: 1px solid var(--line, rgba(255,255,255,.08));
           border-radius: 10px;
         }
 
@@ -63,7 +74,7 @@ export default function ProductDetailsLoading() {
           width: 145px;
           height: 16px;
           border: 0;
-          background: transparent;
+          border-radius: 6px;
         }
 
         .loading-content {
@@ -93,6 +104,7 @@ export default function ProductDetailsLoading() {
           width: 90%;
           height: 12px;
           border: 0;
+          border-radius: 6px;
         }
 
         .loading-description.short {
@@ -103,11 +115,28 @@ export default function ProductDetailsLoading() {
           width: 100%;
           height: 48px;
           margin-top: 8px;
+          border-radius: 10px;
+        }
+
+        @keyframes skeleton-shimmer {
+          0% {
+            background-position: 100% 0;
+          }
+
+          100% {
+            background-position: -100% 0;
+          }
         }
 
         @media (min-width: 700px) {
           .loading-image {
             max-height: 650px;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .skeleton {
+            animation: none;
           }
         }
       `}</style>
