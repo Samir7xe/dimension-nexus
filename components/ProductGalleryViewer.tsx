@@ -335,4 +335,7 @@ export default function ProductGalleryViewer({
             transition: none;
           }
         }
-      `}
+      `}</style>
+    </>
+  );
+}
