@@ -16,7 +16,28 @@ const SITE_URL = "https://dimension-nexus.vercel.app";
 
 function getPlainText(value: string | null | undefined) {
   if (!value) return "";
-  return value
+
+  let source = value;
+
+  try {
+    const parsed: unknown = JSON.parse(value);
+
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "format" in parsed &&
+      parsed.format === "dimension-nexus-description-v1"
+    ) {
+      source =
+        "html" in parsed && typeof parsed.html === "string"
+          ? parsed.html
+          : "";
+    }
+  } catch {
+    // Keep ordinary text/HTML descriptions unchanged.
+  }
+
+  return source
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
     .replace(/<[^>]*>/g, " ")
