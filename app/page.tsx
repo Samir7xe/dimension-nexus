@@ -253,6 +253,19 @@ function getProductTypeLabel(type: string) {
   return labels[type] || "DIGITAL PRODUCT";
 }
 
+function HomeProductSkeleton() {
+  return (
+    <div className="home-product-skeleton" aria-hidden="true">
+      <div className="home-skeleton-icon home-skeleton-shimmer" />
+      <div className="home-skeleton-copy">
+        <div className="home-skeleton-category home-skeleton-shimmer" />
+        <div className="home-skeleton-title home-skeleton-shimmer" />
+        <div className="home-skeleton-description home-skeleton-shimmer" />
+      </div>
+    </div>
+  );
+}
+
 export default function Home() {
   const { language } = useLanguage();
   const [introVisible, setIntroVisible] = useState(false);
@@ -269,8 +282,6 @@ export default function Home() {
 
   const productsLoading = !productsReady;
 
-  // Show the intro on every homepage load and refresh.
-  // The layout script has already prepared the initial state.
   useEffect(() => {
     const root = document.documentElement;
 
@@ -407,15 +418,14 @@ export default function Home() {
 
         {productsLoading ? (
           <div
-            className="product-grid"
+            className="product-grid home-product-skeleton-list"
             aria-live="polite"
-            style={{
-              display: "flex",
-              justifyContent: "center",
-              padding: 25,
-            }}
+            aria-busy="true"
+            aria-label={t.loading}
           >
-            <p>{t.loading}</p>
+            {Array.from({ length: 5 }).map((_, index) => (
+              <HomeProductSkeleton key={index} />
+            ))}
           </div>
         ) : productsError ? (
           <div
@@ -600,6 +610,107 @@ export default function Home() {
         <p>INNOVATING BEYOND DIMENSIONS</p>
 
         <style>{`
+          .home-product-skeleton-list {
+            width: 100%;
+            max-width: 720px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+          }
+
+          .home-product-skeleton {
+            width: 100%;
+            min-height: 112px;
+            padding: 13px 15px;
+            border: 1px solid rgba(130, 190, 205, .12);
+            border-radius: 17px;
+            background: rgba(12, 25, 39, .72);
+            display: grid;
+            grid-template-columns: 58px minmax(0, 1fr);
+            align-items: center;
+            gap: 13px;
+            overflow: hidden;
+          }
+
+          .home-skeleton-shimmer {
+            position: relative;
+            overflow: hidden;
+            background: rgba(125, 165, 180, .13);
+          }
+
+          .home-skeleton-shimmer::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            transform: translateX(-100%);
+            background: linear-gradient(
+              90deg,
+              transparent,
+              rgba(150, 220, 230, .13),
+              transparent
+            );
+            animation: homeSkeletonShimmer 1.5s ease-in-out infinite;
+          }
+
+          .home-skeleton-icon {
+            width: 54px;
+            height: 54px;
+            border-radius: 15px;
+          }
+
+          .home-skeleton-copy {
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 8px;
+          }
+
+          .home-skeleton-category {
+            width: 27%;
+            height: 7px;
+            border-radius: 5px;
+          }
+
+          .home-skeleton-title {
+            width: 58%;
+            height: 13px;
+            border-radius: 6px;
+          }
+
+          .home-skeleton-description {
+            width: 88%;
+            height: 8px;
+            border-radius: 5px;
+          }
+
+          @keyframes homeSkeletonShimmer {
+            100% {
+              transform: translateX(100%);
+            }
+          }
+
+          @media (prefers-reduced-motion: reduce) {
+            .home-skeleton-shimmer::after {
+              animation: none;
+              display: none;
+            }
+          }
+
+          @media (max-width: 420px) {
+            .home-product-skeleton {
+              grid-template-columns: 48px minmax(0, 1fr);
+              gap: 9px;
+              padding: 11px;
+            }
+
+            .home-skeleton-icon {
+              width: 46px;
+              height: 46px;
+            }
+          }
+
           .home-brand-loop {
             position: relative;
             min-height: 205px;
