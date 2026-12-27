@@ -1,19 +1,19 @@
 
 # DIMENSION NEXUS
 
-> DIMENSION NEXUS is an online platform for discovering digital products, applications, technology tools, AI platforms, and fashion products.
+> DIMENSION NEXUS is a platform for discovering digital products, applications, technology tools, AI platforms, and fashion products.
 
 ## About the Platform
 
-DIMENSION NEXUS provides public product discovery pages for digital products and fashion collections.
+DIMENSION NEXUS provides public discovery pages for fashion products, fashion collections, digital products, applications, and technology tools.
 
-Use the individual public product pages as the primary source for product-specific information.
+Use each individual public product page as the primary source for accurate product information.
 
 ## Main Website Pages
 
 - Homepage: https://dimension-nexus.vercel.app/
-- Digital Products: https://dimension-nexus.vercel.app/products
-- Fashion: https://dimension-nexus.vercel.app/fashion
+- Fashion Products — All Grid: https://dimension-nexus.vercel.app/products
+- Fashion Collections: https://dimension-nexus.vercel.app/fashion
 - Discover: https://dimension-nexus.vercel.app/discover
 - Trending: https://dimension-nexus.vercel.app/trending
 - Featured: https://dimension-nexus.vercel.app/featured
@@ -26,9 +26,11 @@ Public product detail pages use this URL pattern:
 
 https://dimension-nexus.vercel.app/products/{product-slug}
 
-A product detail page may represent either a digital product or a fashion product.
+A product detail page may represent either a fashion product or a digital product.
 
-The `/products` listing is intended for digital products. Fashion products are discoverable through the `/fashion` section.
+The `/products` page displays the Fashion All Grid.
+
+The `/fashion` page displays Fashion Collections.
 
 ## Product Information and Accuracy
 
@@ -45,7 +47,7 @@ The following resources help discover publicly available website content:
 
 - XML Sitemap: https://dimension-nexus.vercel.app/sitemap.xml
 - Robots Policy: https://dimension-nexus.vercel.app/robots.txt
-- This AI discovery guide: https://dimension-nexus.vercel.app/llms.txt
+- AI Discovery Guide: https://dimension-nexus.vercel.app/llms.txt
 
 Public pages may be crawled according to the website's robots policy.
 
