@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -73,6 +72,8 @@ type NavigationSession = {
   leftOrder: string[];
   rightOrder: string[];
   visited: string[];
+  trail: string[];
+  trailIndex: number;
 };
 
 function shuffleNavigationItems<T>(items: T[]): T[] {
@@ -310,8 +311,81 @@ export default function FashionProductDetails({
   useEffect(() => {
     let cancelled = false;
 
+    setNavigationReady(false);
+    navigationSessionRef.current = null;
+
+    const categoryStorageKey = (categoryId: string) =>
+      `${navigationSessionKey}:${categoryId}`;
+    const slugCategoryKey = (productSlug: string) =>
+      `${navigationSessionKey}:slug:${productSlug}`;
+
+    function readSession(categoryId: string): NavigationSession | null {
+      try {
+        const saved = sessionStorage.getItem(categoryStorageKey(categoryId));
+        if (!saved) return null;
+
+        const parsed = JSON.parse(saved) as Partial<NavigationSession>;
+        if (
+          parsed.categoryId !== categoryId ||
+          !Array.isArray(parsed.leftOrder) ||
+          !Array.isArray(parsed.rightOrder) ||
+          !Array.isArray(parsed.visited)
+        ) return null;
+
+        const trail = Array.isArray(parsed.trail)
+          ? parsed.trail.filter((item): item is string => typeof item === "string")
+          : [];
+        const existingIndex = trail.indexOf(slug);
+        const normalizedTrail = trail.length > 0 ? [...trail] : [slug];
+
+        if (existingIndex < 0 && normalizedTrail[normalizedTrail.length - 1] !== slug) {
+          normalizedTrail.push(slug);
+        }
+
+        return {
+          categoryId,
+          leftOrder: parsed.leftOrder,
+          rightOrder: parsed.rightOrder,
+          visited: [...new Set([...parsed.visited, slug])],
+          trail: normalizedTrail,
+          trailIndex: existingIndex >= 0 ? existingIndex : normalizedTrail.length - 1,
+        };
+      } catch {
+        return null;
+      }
+    }
+
+    function saveSession(session: NavigationSession) {
+      try {
+        sessionStorage.setItem(
+          categoryStorageKey(session.categoryId),
+          JSON.stringify(session)
+        );
+        sessionStorage.setItem(slugCategoryKey(slug), session.categoryId);
+      } catch {
+        // Navigation remains available if session storage is disabled.
+      }
+    }
+
     async function loadNavigation() {
       try {
+        let cachedCategoryId: string | null = null;
+        try {
+          cachedCategoryId = sessionStorage.getItem(slugCategoryKey(slug));
+        } catch {
+          cachedCategoryId = null;
+        }
+
+        if (cachedCategoryId) {
+          const cachedSession = readSession(cachedCategoryId);
+          if (cachedSession) {
+            navigationSessionRef.current = cachedSession;
+            saveSession(cachedSession);
+            setNavigationReady(true);
+            return;
+          }
+        }
+
         const response = await fetch(
           `/api/fashion/products/${encodeURIComponent(slug)}/navigation`,
           {
@@ -319,23 +393,18 @@ export default function FashionProductDetails({
             credentials: "same-origin",
           }
         );
-
         const data: NavigationResponse = await response.json();
 
         if (cancelled) return;
-
         if (!response.ok || !data.success || !data.current.categoryId) {
           setNavigationReady(true);
           return;
         }
 
         const categoryId = data.current.categoryId;
-        const storageKey = `${navigationSessionKey}:${categoryId}`;
-
         const sameSubcategory = data.products.filter(
           (item) => item.subcategoryId === data.current.subcategoryId
         );
-
         const otherSubcategories = data.products.filter(
           (item) => item.subcategoryId !== data.current.subcategoryId
         );
@@ -344,46 +413,34 @@ export default function FashionProductDetails({
           ...shuffleNavigationItems(sameSubcategory),
           ...shuffleNavigationItems(otherSubcategories),
         ].map((item) => item.slug);
-
         const rightPriority = [
           ...shuffleNavigationItems(sameSubcategory),
           ...shuffleNavigationItems(otherSubcategories),
         ].map((item) => item.slug);
 
-        let session: NavigationSession | null = null;
-
-        try {
-          const saved = sessionStorage.getItem(storageKey);
-          session = saved ? JSON.parse(saved) : null;
-        } catch {
-          session = null;
-        }
-
-        if (
-          !session ||
-          session.categoryId !== categoryId ||
-          !Array.isArray(session.leftOrder) ||
-          !Array.isArray(session.rightOrder) ||
-          !Array.isArray(session.visited)
-        ) {
+        let session = readSession(categoryId);
+        if (!session) {
           session = {
             categoryId,
             leftOrder: leftPriority,
             rightOrder: rightPriority,
             visited: [slug],
+            trail: [slug],
+            trailIndex: 0,
           };
-        } else {
-          session.visited = [...new Set([...session.visited, slug])];
+        }
+
+        try {
+          sessionStorage.setItem(slugCategoryKey(slug), categoryId);
+          for (const product of data.products) {
+            sessionStorage.setItem(slugCategoryKey(product.slug), categoryId);
+          }
+        } catch {
+          // The current navigation session still works without this cache.
         }
 
         navigationSessionRef.current = session;
-
-        try {
-          sessionStorage.setItem(storageKey, JSON.stringify(session));
-        } catch {
-          // Navigation can still work for the current page session.
-        }
-
+        saveSession(session);
         setNavigationReady(true);
       } catch {
         if (!cancelled) setNavigationReady(true);
@@ -391,13 +448,11 @@ export default function FashionProductDetails({
     }
 
     void loadNavigation();
-
     return () => {
       cancelled = true;
     };
   }, [slug]);
-
-  useEffect(() => {
+    useEffect(() => {
     let cancelled = false;
 
     async function loadLikes() {
@@ -488,27 +543,65 @@ export default function FashionProductDetails({
     const session = navigationSessionRef.current;
     if (!session) return;
 
-    const order =
-      direction === "left" ? session.leftOrder : session.rightOrder;
+    if (direction === "right") {
+      if (session.trailIndex <= 0) return;
 
-    const nextSlug = order.find(
+      session.trailIndex -= 1;
+      const previousSlug = session.trail[session.trailIndex];
+
+      try {
+        sessionStorage.setItem(
+          `${navigationSessionKey}:${session.categoryId}`,
+          JSON.stringify(session)
+        );
+      } catch {
+        // Continue navigation if session storage is unavailable.
+      }
+
+      router.replace(`/products/${encodeURIComponent(previousSlug)}`);
+      return;
+    }
+
+    if (session.trailIndex < session.trail.length - 1) {
+      session.trailIndex += 1;
+      const nextTrailSlug = session.trail[session.trailIndex];
+
+      try {
+        sessionStorage.setItem(
+          `${navigationSessionKey}:${session.categoryId}`,
+          JSON.stringify(session)
+        );
+      } catch {
+        // Continue navigation if session storage is unavailable.
+      }
+
+      router.replace(`/products/${encodeURIComponent(nextTrailSlug)}`);
+      return;
+    }
+
+    const nextSlug = session.leftOrder.find(
       (itemSlug) => !session.visited.includes(itemSlug)
     );
-
     if (!nextSlug) return;
 
-    session.visited = [...session.visited, nextSlug];
+    session.visited = [...new Set([...session.visited, nextSlug])];
+    session.trail = [...session.trail.slice(0, session.trailIndex + 1), nextSlug];
+    session.trailIndex = session.trail.length - 1;
 
     try {
       sessionStorage.setItem(
         `${navigationSessionKey}:${session.categoryId}`,
         JSON.stringify(session)
       );
+      sessionStorage.setItem(
+        `${navigationSessionKey}:slug:${nextSlug}`,
+        session.categoryId
+      );
     } catch {
-      // Continue navigation even if session storage is unavailable.
+      // Continue navigation if session storage is unavailable.
     }
 
-    router.push(`/products/${encodeURIComponent(nextSlug)}`);
+    router.replace(`/products/${encodeURIComponent(nextSlug)}`);
   }
 
   function handleTouchStart(event: React.TouchEvent<HTMLDivElement>) {
@@ -803,7 +896,7 @@ export default function FashionProductDetails({
               var(--aurora-two),
               transparent 36%
             ),
-            var(--bg);
+                        var(--bg);
           color: var(--text);
         }
 
@@ -915,6 +1008,7 @@ export default function FashionProductDetails({
         }
 
         .fashion-image-price strong {
+          color: var(--cyan);
           font-size: clamp(15px, 4vw, 21px);
           font-weight: 900;
         }
