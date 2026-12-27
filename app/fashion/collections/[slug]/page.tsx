@@ -507,21 +507,34 @@ export default function FashionCollectionListingPage() {
           gap: 20px;
         }
 
+        /* iPhone-style translucent glass product card */
         .product-card {
           position: relative;
           min-width: 0;
           overflow: hidden;
           border: 1px solid var(--line);
           border-radius: 14px;
-          background: var(--panel);
+          background: color-mix(
+            in srgb,
+            var(--panel) 48%,
+            transparent
+          );
+          -webkit-backdrop-filter: blur(18px) saturate(160%);
+          backdrop-filter: blur(18px) saturate(160%);
           transition:
             transform 180ms ease,
-            border-color 180ms ease;
+            border-color 180ms ease,
+            background 180ms ease;
         }
 
         .product-card:hover {
           transform: translateY(-3px);
           border-color: var(--cyan);
+          background: color-mix(
+            in srgb,
+            var(--panel) 58%,
+            transparent
+          );
         }
 
         .product-card-link {
@@ -563,6 +576,13 @@ export default function FashionCollectionListingPage() {
 
         .product-info {
           padding: 13px;
+          background: color-mix(
+            in srgb,
+            var(--panel) 28%,
+            transparent
+          );
+          -webkit-backdrop-filter: blur(14px) saturate(150%);
+          backdrop-filter: blur(14px) saturate(150%);
         }
 
         .product-info h2 {
