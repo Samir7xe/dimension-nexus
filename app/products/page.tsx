@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import {
@@ -22,6 +22,7 @@ type Product = {
   name: string;
   slug: string;
   type: string;
+  publishedAt?: string | null;
   sellingPrice: string | number | null;
   originalPrice: string | number | null;
   currency?: string | null;
@@ -135,6 +136,49 @@ function getProductImage(product: Product): ProductImage | null {
   return firstImage?.media || null;
 }
 
+/**
+ * Keep the three latest Fashion products at the beginning.
+ * Randomize only the remaining Fashion products.
+ */
+function getLatestAndRandomProducts(
+  products: Product[]
+): Product[] {
+  const sortedByLatest = [...products].sort((a, b) => {
+    const dateA = a.publishedAt
+      ? new Date(a.publishedAt).getTime()
+      : 0;
+
+    const dateB = b.publishedAt
+      ? new Date(b.publishedAt).getTime()
+      : 0;
+
+    const validDateA = Number.isFinite(dateA) ? dateA : 0;
+    const validDateB = Number.isFinite(dateB) ? dateB : 0;
+
+    return validDateB - validDateA;
+  });
+
+  const latestThree = sortedByLatest.slice(0, 3);
+  const remainingProducts = sortedByLatest.slice(3);
+
+  // Fisher-Yates shuffle for the remaining products.
+  for (let i = remainingProducts.length - 1; i > 0; i--) {
+    const randomIndex = Math.floor(
+      Math.random() * (i + 1)
+    );
+
+    [
+      remainingProducts[i],
+      remainingProducts[randomIndex],
+    ] = [
+      remainingProducts[randomIndex],
+      remainingProducts[i],
+    ];
+  }
+
+  return [...latestThree, ...remainingProducts];
+}
+
 function FashionProductSkeleton() {
   return (
     <div className="all-products-skeleton-card" aria-hidden="true">
@@ -163,9 +207,16 @@ export default function ProductsPage() {
   } = useProductData();
 
   // All Grid must contain Fashion products only.
-  const products = (cachedProducts as unknown as Product[]).filter(
-    (product) => product.type === "FASHION"
-  );
+  // The ordering is recalculated only when the product data changes.
+  const products = useMemo(() => {
+    const fashionProducts = (
+      cachedProducts as unknown as Product[]
+    ).filter(
+      (product) => product.type === "FASHION"
+    );
+
+    return getLatestAndRandomProducts(fashionProducts);
+  }, [cachedProducts]);
 
   const t =
     TRANSLATIONS[language] ||
