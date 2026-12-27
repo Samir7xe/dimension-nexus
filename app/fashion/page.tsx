@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -598,6 +597,16 @@ function FashionCarousel({
                     className="fashion-product-image-link"
                     aria-label={`${t.view} ${product.name}`}
                     tabIndex={isLoopClone ? -1 : undefined}
+                    onClick={() => {
+                      try {
+                        sessionStorage.setItem(
+                          "dimension-nexus-product-origin",
+                          "/fashion"
+                        );
+                      } catch {
+                        // Keep product navigation working if storage is unavailable.
+                      }
+                    }}
                   >
                     <span className="fashion-product-media">
                       {product.image ? (
@@ -632,6 +641,16 @@ function FashionCarousel({
                       href={productHref}
                       className="fashion-product-name"
                       tabIndex={isLoopClone ? -1 : undefined}
+                      onClick={() => {
+                        try {
+                          sessionStorage.setItem(
+                            "dimension-nexus-product-origin",
+                            "/fashion"
+                          );
+                        } catch {
+                          // Keep product navigation working if storage is unavailable.
+                        }
+                      }}
                     >
                       {product.name}
                     </Link>
