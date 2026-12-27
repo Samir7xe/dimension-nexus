@@ -978,7 +978,7 @@ export default function FashionPage() {
           font-size: 48px;
         }
 
-                         .fashion-product-info {
+         .fashion-product-info {
           box-sizing: border-box;
           width: 100%;
           min-height: 0;
@@ -989,10 +989,7 @@ export default function FashionPage() {
           gap: 7px;
           padding: 9px 13px 11px;
           overflow: visible;
-          background: rgba(8, 43, 45, .58);
-          -webkit-backdrop-filter: blur(18px) saturate(160%);
-          backdrop-filter: blur(18px) saturate(160%);
-          border-top: 1px solid rgba(120, 220, 205, .16);
+          background: transparent;
         }
 
         .fashion-product-name {
