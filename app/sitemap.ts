@@ -35,20 +35,51 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   );
 
   try {
-    const products = await prisma.product.findMany({
-      where: {
-        publishStatus: "published",
-        isVisible: true,
-      },
-      select: {
-        slug: true,
-        updatedAt: true,
-        publishedAt: true,
-      },
-      orderBy: {
-        publishedAt: "desc",
-      },
-    });
+    const [products, fashionCollections] = await Promise.all([
+      prisma.product.findMany({
+        where: {
+          publishStatus: "published",
+          isVisible: true,
+        },
+        select: {
+          slug: true,
+          updatedAt: true,
+        },
+        orderBy: {
+          publishedAt: "desc",
+        },
+      }),
+
+      prisma.fashionCollection.findMany({
+        where: {
+          isActive: true,
+          products: {
+            some: {
+              product: {
+                is: {
+                  publishStatus: "published",
+                  isVisible: true,
+                  category: {
+                    is: {
+                      scope: "FASHION",
+                      isVisible: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        select: {
+          slug: true,
+          updatedAt: true,
+        },
+        orderBy: [
+          { displayOrder: "asc" },
+          { createdAt: "asc" },
+        ],
+      }),
+    ]);
 
     const productEntries: MetadataRoute.Sitemap = products.map(
       (product) => ({
@@ -59,7 +90,21 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       })
     );
 
-    return [...staticEntries, ...productEntries];
+    const collectionEntries: MetadataRoute.Sitemap =
+      fashionCollections.map((collection) => ({
+        url: `${BASE_URL}/fashion/collections/${encodeURIComponent(
+          collection.slug
+        )}`,
+        lastModified: collection.updatedAt,
+        changeFrequency: "weekly",
+        priority: 0.75,
+      }));
+
+    return [
+      ...staticEntries,
+      ...collectionEntries,
+      ...productEntries,
+    ];
   } catch (error) {
     console.error("Sitemap generation failed:", error);
     return staticEntries;
