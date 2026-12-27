@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -293,6 +294,25 @@ export default function FashionProductDetails({
   const [shareMessage, setShareMessage] = useState("");
   const [shopLoading, setShopLoading] = useState(false);
 
+  // Restore the listing page from which this product was opened.
+  const [productOrigin, setProductOrigin] = useState<
+    "/fashion" | "/products"
+  >("/fashion");
+
+  useEffect(() => {
+    try {
+      const origin = sessionStorage.getItem(
+        "dimension-nexus-product-origin"
+      );
+
+      if (origin === "/products" || origin === "/fashion") {
+        setProductOrigin(origin);
+      }
+    } catch {
+      // Keep the default Fashion destination if storage is unavailable.
+    }
+  }, []);
+
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
   const shopRedirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -452,7 +472,8 @@ export default function FashionProductDetails({
       cancelled = true;
     };
   }, [slug]);
-    useEffect(() => {
+
+  useEffect(() => {
     let cancelled = false;
 
     async function loadLikes() {
@@ -689,7 +710,7 @@ export default function FashionProductDetails({
 
       <main className="fashion-product-detail">
         <div className="fashion-detail-header">
-          <SiteHeader variant="back" backHref="/fashion" />
+          <SiteHeader variant="back" backHref={productOrigin} />
         </div>
 
         <section className="fashion-detail-main">
