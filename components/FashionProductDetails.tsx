@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import SiteHeader from "@/components/SiteHeader";
 import { useLanguage, type SiteLanguage } from "@/components/LanguageProvider";
 import FashionShopLoadingOverlay from "@/components/FashionShopLoadingOverlay";
@@ -51,6 +52,40 @@ type LikeResponse = {
   message?: string;
 };
 
+type NavigationProduct = {
+  id: string;
+  slug: string;
+  subcategoryId: string | null;
+};
+
+type NavigationResponse = {
+  success: boolean;
+  current: {
+    id: string;
+    categoryId: string | null;
+    subcategoryId: string | null;
+  };
+  products: NavigationProduct[];
+};
+
+type NavigationSession = {
+  categoryId: string;
+  leftOrder: string[];
+  rightOrder: string[];
+  visited: string[];
+};
+
+function shuffleNavigationItems<T>(items: T[]): T[] {
+  const shuffled = [...items];
+
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+
+  return shuffled;
+}
+
 function formatFashionPrice(value: number, currency: string) {
   try {
     return new Intl.NumberFormat("en-IN", {
@@ -79,6 +114,7 @@ export default function FashionProductDetails({
   currency = "INR",
   discountPercent = null,
 }: Props) {
+  const router = useRouter();
   const { language } = useLanguage();
 
   const ui: Record<
@@ -259,6 +295,9 @@ export default function FashionProductDetails({
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
   const shopRedirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const navigationSessionRef = useRef<NavigationSession | null>(null);
+  const [navigationReady, setNavigationReady] = useState(false);
+  const navigationSessionKey = "dimension-nexus-fashion-navigation-v1";
 
   const likeEndpoint =
     `/api/fashion/products/${encodeURIComponent(slug)}/like`;
@@ -267,6 +306,96 @@ export default function FashionProductDetails({
     `/api/fashion/products/${encodeURIComponent(slug)}/go`;
 
   const canShop = Boolean(actionUrl) && !comingSoon;
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadNavigation() {
+      try {
+        const response = await fetch(
+          `/api/fashion/products/${encodeURIComponent(slug)}/navigation`,
+          {
+            cache: "no-store",
+            credentials: "same-origin",
+          }
+        );
+
+        const data: NavigationResponse = await response.json();
+
+        if (cancelled) return;
+
+        if (!response.ok || !data.success || !data.current.categoryId) {
+          setNavigationReady(true);
+          return;
+        }
+
+        const categoryId = data.current.categoryId;
+        const storageKey = `${navigationSessionKey}:${categoryId}`;
+
+        const sameSubcategory = data.products.filter(
+          (item) => item.subcategoryId === data.current.subcategoryId
+        );
+
+        const otherSubcategories = data.products.filter(
+          (item) => item.subcategoryId !== data.current.subcategoryId
+        );
+
+        const leftPriority = [
+          ...shuffleNavigationItems(sameSubcategory),
+          ...shuffleNavigationItems(otherSubcategories),
+        ].map((item) => item.slug);
+
+        const rightPriority = [
+          ...shuffleNavigationItems(sameSubcategory),
+          ...shuffleNavigationItems(otherSubcategories),
+        ].map((item) => item.slug);
+
+        let session: NavigationSession | null = null;
+
+        try {
+          const saved = sessionStorage.getItem(storageKey);
+          session = saved ? JSON.parse(saved) : null;
+        } catch {
+          session = null;
+        }
+
+        if (
+          !session ||
+          session.categoryId !== categoryId ||
+          !Array.isArray(session.leftOrder) ||
+          !Array.isArray(session.rightOrder) ||
+          !Array.isArray(session.visited)
+        ) {
+          session = {
+            categoryId,
+            leftOrder: leftPriority,
+            rightOrder: rightPriority,
+            visited: [slug],
+          };
+        } else {
+          session.visited = [...new Set([...session.visited, slug])];
+        }
+
+        navigationSessionRef.current = session;
+
+        try {
+          sessionStorage.setItem(storageKey, JSON.stringify(session));
+        } catch {
+          // Navigation can still work for the current page session.
+        }
+
+        setNavigationReady(true);
+      } catch {
+        if (!cancelled) setNavigationReady(true);
+      }
+    }
+
+    void loadNavigation();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [slug]);
 
   useEffect(() => {
     let cancelled = false;
@@ -353,6 +482,35 @@ export default function FashionProductDetails({
     );
   }
 
+  function navigateFashionProduct(direction: "left" | "right") {
+    if (!navigationReady) return;
+
+    const session = navigationSessionRef.current;
+    if (!session) return;
+
+    const order =
+      direction === "left" ? session.leftOrder : session.rightOrder;
+
+    const nextSlug = order.find(
+      (itemSlug) => !session.visited.includes(itemSlug)
+    );
+
+    if (!nextSlug) return;
+
+    session.visited = [...session.visited, nextSlug];
+
+    try {
+      sessionStorage.setItem(
+        `${navigationSessionKey}:${session.categoryId}`,
+        JSON.stringify(session)
+      );
+    } catch {
+      // Continue navigation even if session storage is unavailable.
+    }
+
+    router.push(`/products/${encodeURIComponent(nextSlug)}`);
+  }
+
   function handleTouchStart(event: React.TouchEvent<HTMLDivElement>) {
     touchStartX.current = event.touches[0]?.clientX ?? null;
     touchStartY.current = event.touches[0]?.clientY ?? null;
@@ -372,12 +530,12 @@ export default function FashionProductDetails({
     touchStartX.current = null;
     touchStartY.current = null;
 
-    if (Math.abs(deltaX) < 45 || Math.abs(deltaX) < Math.abs(deltaY)) return;
+    if (Math.abs(deltaX) < 55 || Math.abs(deltaX) < Math.abs(deltaY)) return;
 
     if (deltaX < 0) {
-      showNextImage();
+      navigateFashionProduct("left");
     } else {
-      showPreviousImage();
+      navigateFashionProduct("right");
     }
   }
 
