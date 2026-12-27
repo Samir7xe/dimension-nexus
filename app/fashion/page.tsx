@@ -1024,7 +1024,7 @@ export default function FashionPage() {
         }
 
         .fashion-selling-price {
-          color: var(--line);
+          color: var(--cyan);
           font-size: 13px;
           font-weight: 900;
           white-space: nowrap;
@@ -1052,7 +1052,7 @@ export default function FashionPage() {
           align-items: center;
           justify-content: center;
           gap: 8px;
-          border: 1px solid var(--line);
+          border: 1px solid var(--cyan);
           border-radius: 8px;
           background: var(--bg-soft);
           color: var(--text);
