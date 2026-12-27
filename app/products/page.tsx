@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useMemo } from "react";
@@ -297,6 +296,16 @@ export default function ProductsPage() {
                   href={`/products/${encodeURIComponent(product.slug)}`}
                   className="all-products-card"
                   aria-label={product.name}
+                  onClick={() => {
+                    try {
+                      sessionStorage.setItem(
+                        "dimension-nexus-product-origin",
+                        "/products"
+                      );
+                    } catch {
+                      // Keep product navigation working if storage is unavailable.
+                    }
+                  }}
                 >
                   <div className="all-products-image-wrap">
                     {image?.fileUrl ? (
