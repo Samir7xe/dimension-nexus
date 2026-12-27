@@ -978,13 +978,8 @@ export default function FashionPage() {
           font-size: 48px;
         }
 
-                 .fashion-product-info {
+                         .fashion-product-info {
           box-sizing: border-box;
-          position: absolute;
-          left: 0;
-          right: 0;
-          bottom: 0;
-          z-index: 2;
           width: 100%;
           min-height: 0;
           height: auto;
@@ -994,10 +989,10 @@ export default function FashionPage() {
           gap: 7px;
           padding: 9px 13px 11px;
           overflow: visible;
-          background: rgba(10, 16, 20, .16);
-          -webkit-backdrop-filter: blur(14px) saturate(140%);
-          backdrop-filter: blur(14px) saturate(140%);
-          border-top: 1px solid rgba(255, 255, 255, .16);
+          background: rgba(8, 43, 45, .58);
+          -webkit-backdrop-filter: blur(18px) saturate(160%);
+          backdrop-filter: blur(18px) saturate(160%);
+          border-top: 1px solid rgba(120, 220, 205, .16);
         }
 
         .fashion-product-name {
