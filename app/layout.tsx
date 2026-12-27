@@ -27,6 +27,7 @@ const websiteStructuredData = {
       "@type": "WebSite",
       "@id": `${siteUrl}/#website`,
       name: siteName,
+      alternateName: "Dimension Nexus",
       url: siteUrl,
       description: siteDescription,
       publisher: {
@@ -48,6 +49,16 @@ export const metadata: Metadata = {
   description: siteDescription,
 
   applicationName: siteName,
+
+  icons: {
+    icon: [
+      {
+        url: "/favicon-512.png",
+        type: "image/png",
+        sizes: "512x512",
+      },
+    ],
+  },
 
   verification: {
     google: "yHfK18KsH27BGUWiKzAQpP_-QVNkVBCe4mfVfmtKhxk",
