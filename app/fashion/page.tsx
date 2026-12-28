@@ -763,19 +763,19 @@ export default function FashionPage() {
       </div>
 
       <section className="fashion-main">
-        <header className="fashion-page-heading">
-          <span className="fashion-eyebrow">
-            {t.discover}
-          </span>
-          <h1>{t.heading}</h1>
-        </header>
-
                 <Link
           href="/fashion/getups"
           className="all-getups-link"
         >
           All Getup sets is Here <span aria-hidden="true">→</span>
         </Link>
+
+        <header className="fashion-page-heading">
+          <span className="fashion-eyebrow">
+            {t.discover}
+          </span>
+          <h1>{t.heading}</h1>
+        </header>
         
         {loading ? (
           <FashionLoadingSkeleton loadingText={t.loading} />
