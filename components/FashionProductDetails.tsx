@@ -294,25 +294,68 @@ export default function FashionProductDetails({
   const [shareMessage, setShareMessage] = useState("");
   const [shopLoading, setShopLoading] = useState(false);
 
-  // Restore the listing page from which this product was opened.
+  // Keep the website Back arrow and mobile Back action consistent.
   const [productOrigin, setProductOrigin] = useState<
     "/fashion" | "/products"
   >("/fashion");
 
   useEffect(() => {
-    try {
-      const origin = sessionStorage.getItem(
-        "dimension-nexus-product-origin"
-      );
+    let destination: "/fashion" | "/products" = "/fashion";
 
-      if (origin === "/products" || origin === "/fashion") {
-        setProductOrigin(origin);
+    try {
+      const referrer = document.referrer;
+      let cameFromSameWebsite = false;
+
+      if (referrer) {
+        try {
+          cameFromSameWebsite =
+            new URL(referrer).origin === window.location.origin;
+        } catch {
+          cameFromSameWebsite = false;
+        }
+      }
+
+      if (cameFromSameWebsite) {
+        const origin = sessionStorage.getItem(
+          "dimension-nexus-product-origin"
+        );
+
+        if (origin === "/products" || origin === "/fashion") {
+          destination = origin;
+        }
       }
     } catch {
-      // Keep the default Fashion destination if storage is unavailable.
+      destination = "/fashion";
     }
-  }, []);
 
+    setProductOrigin(destination);
+
+    // Add a same-page history entry for mobile Back handling.
+    const currentState = window.history.state;
+
+    if (!currentState?.dimensionNexusProductBack) {
+      window.history.pushState(
+        {
+          ...(currentState ?? {}),
+          dimensionNexusProductBack: true,
+        },
+        "",
+        window.location.href
+      );
+    }
+
+    function handleMobileBack() {
+      // Follow the exact destination used by the website Back arrow.
+      router.replace(destination);
+    }
+
+    window.addEventListener("popstate", handleMobileBack);
+
+    return () => {
+      window.removeEventListener("popstate", handleMobileBack);
+    };
+  }, [router, slug]);
+  
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
   const shopRedirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
