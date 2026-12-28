@@ -14,6 +14,7 @@ type AdminShellProps = {
   title: string;
   description?: string;
   children: ReactNode;
+  showBrandHeader?: boolean;
 };
 
 const navigation = [
@@ -45,36 +46,39 @@ export function AdminShell({
   title,
   description,
   children,
+  showBrandHeader = true,
 }: AdminShellProps) {
   return (
     <div className="nx-admin">
-      <header className="nx-header">
-        <Link
-          href="/creator-room-7f3c/dashboard"
-          className="nx-brand"
-          aria-label="Dimension Nexus Home"
-        >
-          <BrandLogo size={43} className="nx-logo" />
-          <span className="nx-brand-name">
-            <BrandWordmark className="nx-wordmark" />
-            <small>ADMIN CONTROL CENTER</small>
-          </span>
-        </Link>
+            {showBrandHeader && (
+        <header className="nx-header">
+          <Link
+            href="/creator-room-7f3c/dashboard"
+            className="nx-brand"
+            aria-label="Dimension Nexus Home"
+          >
+            <BrandLogo size={43} className="nx-logo" />
+            <span className="nx-brand-name">
+              <BrandWordmark className="nx-wordmark" />
+              <small>ADMIN CONTROL CENTER</small>
+            </span>
+          </Link>
 
-        <div className="nx-header-actions">
-          <div className="nx-security">
-            <span className="nx-security-dot" />
-            <span>SECURE SESSION</span>
+          <div className="nx-header-actions">
+            <div className="nx-security">
+              <span className="nx-security-dot" />
+              <span>SECURE SESSION</span>
+            </div>
+
+            <form action={logoutAdmin}>
+              <button type="submit" className="nx-logout">
+                <span aria-hidden="true">⇥</span>
+                <span>Logout</span>
+              </button>
+            </form>
           </div>
-
-          <form action={logoutAdmin}>
-            <button type="submit" className="nx-logout">
-              <span aria-hidden="true">⇥</span>
-              <span>Logout</span>
-            </button>
-          </form>
-        </div>
-      </header>
+        </header>
+      )}
 
       <main className="nx-main">
         <div className="nx-breadcrumb">
