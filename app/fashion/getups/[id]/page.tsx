@@ -1,7 +1,9 @@
+
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import SiteHeader from "@/components/SiteHeader";
+import ShareGetupButton from "./ShareGetupButton";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -198,9 +200,13 @@ export default async function FashionGetupDetailPage({
 
       <section className="getup-detail-main">
         <header className="getup-detail-heading">
-          <span>DIMENSION NEXUS / FASHION / GETUP</span>
-          <h1>Complete Getup</h1>
-          <p>Explore the selected products in this getup.</p>
+          <div className="getup-detail-heading-content">
+            <span>DIMENSION NEXUS / FASHION / GETUP</span>
+            <h1>Complete Getup</h1>
+            <p>Explore the selected products in this getup.</p>
+          </div>
+
+          <ShareGetupButton />
         </header>
 
         {products.length === 0 ? (
@@ -321,10 +327,18 @@ export default async function FashionGetupDetailPage({
         }
 
         .getup-detail-heading {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 14px;
           margin-bottom: 20px;
         }
 
-        .getup-detail-heading > span {
+        .getup-detail-heading-content {
+          min-width: 0;
+        }
+
+        .getup-detail-heading-content > span {
           color: var(--cyan);
           font-size: 9px;
           font-weight: 900;
@@ -430,54 +444,54 @@ export default async function FashionGetupDetailPage({
         }
 
         .getup-shop-link {
-  position: relative;
-  display: flex;
-  min-height: 38px;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  overflow: hidden;
-  border: 1px solid var(--cyan);
-  border-radius: 7px;
-  background: rgba(56, 223, 245, .08);
-  color: var(--cyan);
-  font-size: 11px;
-  font-weight: 850;
-  text-decoration: none;
-  transition:
-    background .22s ease,
-    transform .22s ease,
-    box-shadow .22s ease,
-    border-color .22s ease;
-  -webkit-tap-highlight-color: transparent;
-}
+          position: relative;
+          display: flex;
+          min-height: 38px;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          overflow: hidden;
+          border: 1px solid var(--cyan);
+          border-radius: 7px;
+          background: rgba(56, 223, 245, .08);
+          color: var(--cyan);
+          font-size: 11px;
+          font-weight: 850;
+          text-decoration: none;
+          transition:
+            background .22s ease,
+            transform .22s ease,
+            box-shadow .22s ease,
+            border-color .22s ease;
+          -webkit-tap-highlight-color: transparent;
+        }
 
-.getup-shop-link span {
-  display: inline-block;
-  transition: transform .22s ease;
-}
+        .getup-shop-link span {
+          display: inline-block;
+          transition: transform .22s ease;
+        }
 
-.getup-shop-link:hover {
-  border-color: var(--cyan);
-  background: rgba(56, 223, 245, .17);
-  box-shadow: 0 0 14px rgba(56, 223, 245, .2);
-  transform: translateY(-2px);
-}
+        .getup-shop-link:hover {
+          border-color: var(--cyan);
+          background: rgba(56, 223, 245, .17);
+          box-shadow: 0 0 14px rgba(56, 223, 245, .2);
+          transform: translateY(-2px);
+        }
 
-.getup-shop-link:hover span {
-  transform: translate(3px, -3px);
-}
+        .getup-shop-link:hover span {
+          transform: translate(3px, -3px);
+        }
 
-.getup-shop-link:active {
-  background: rgba(56, 223, 245, .24);
-  box-shadow: 0 0 8px rgba(56, 223, 245, .16);
-  transform: scale(.97);
-}
+        .getup-shop-link:active {
+          background: rgba(56, 223, 245, .24);
+          box-shadow: 0 0 8px rgba(56, 223, 245, .16);
+          transform: scale(.97);
+        }
 
-.getup-shop-link:focus-visible {
-  outline: 2px solid var(--cyan);
-  outline-offset: 3px;
-}
+        .getup-shop-link:focus-visible {
+          outline: 2px solid var(--cyan);
+          outline-offset: 3px;
+        }
 
         .getup-shop-unavailable {
           color: var(--muted);
@@ -525,6 +539,27 @@ export default async function FashionGetupDetailPage({
         @media (max-width: 600px) {
           .getup-detail-main {
             padding: 13px 12px 50px;
+          }
+
+          .getup-detail-heading {
+            gap: 9px;
+          }
+
+          .getup-detail-heading-content {
+            flex: 1;
+          }
+
+          .getup-detail-heading-content > span {
+            font-size: 8px;
+            letter-spacing: .12em;
+          }
+
+          .getup-detail-heading h1 {
+            font-size: 25px;
+          }
+
+          .getup-detail-heading p {
+            font-size: 11px;
           }
 
           .getup-products-grid {
