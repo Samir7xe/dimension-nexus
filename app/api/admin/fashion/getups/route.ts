@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
@@ -81,13 +82,17 @@ async function readJsonBody(request: NextRequest) {
   }
 }
 
+/**
+ * Use the same Fashion category rule as the public Fashion API.
+ * Only published and visible products belonging to visible
+ * Fashion-scope categories can be selected.
+ */
 const publishedFashionFilter = {
-  type: "FASHION" as const,
   publishStatus: "published" as const,
   isVisible: true,
   category: {
     is: {
-      slug: "fashion",
+      scope: "FASHION" as const,
       isVisible: true,
     },
   },
