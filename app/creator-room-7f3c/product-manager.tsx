@@ -118,6 +118,7 @@ type ProductManagerProps = {
   showProductList?: boolean;
   showOrganization?: boolean;
   productId?: string;
+  hideHeader?: boolean;
 };
 type FormState = {
   name: string;
@@ -348,6 +349,7 @@ export default function ProductManager({
   showProductList = true,
   showOrganization = true,
   productId,
+  hideHeader = false,
 }: ProductManagerProps) {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -1527,30 +1529,32 @@ export default function ProductManager({
 
   return (
     <section className="pm-root">
-      <div className="pm-heading">
-        <div>
-          <span className="pm-eyebrow">PRODUCT DATABASE</span>
-          <h2>
-            {isFashionDepartment
-              ? "Fashion Management"
-              : "Product Management"}
-          </h2>
-          <p>
-            {isFashionDepartment
-  ? "আপনার Fashion Product তালিকা এবং প্রকাশনার অবস্থা পরিচালনা করুন।"
-  : "আপনার Application ও Digital Product এক জায়গা থেকে পরিচালনা করুন।"}
-          </p>
-        </div>
+            {!hideHeader && (
+        <div className="pm-heading">
+          <div>
+            <span className="pm-eyebrow">PRODUCT DATABASE</span>
+            <h2>
+              {isFashionDepartment
+                ? "Fashion Management"
+                : "Product Management"}
+            </h2>
+            <p>
+              {isFashionDepartment
+                ? "আপনার Fashion Product তালিকা এবং প্রকাশনার অবস্থা পরিচালনা করুন।"
+                : "আপনার Application ও Digital Product এক জায়গা থেকে পরিচালনা করুন।"}
+            </p>
+          </div>
 
-        <button
-          type="button"
-          className="pm-refresh"
-          onClick={() => void loadProducts()}
-          disabled={loading || uploading}
-        >
-          {loading ? "Loading..." : "Refresh Products"}
-        </button>
-      </div>
+          <button
+            type="button"
+            className="pm-refresh"
+            onClick={() => void loadProducts()}
+            disabled={loading || uploading}
+          >
+            {loading ? "Loading..." : "Refresh Products"}
+          </button>
+        </div>
+      )}
       
       {message && (
         <div className={`pm-message ${messageType}`} role="status">
