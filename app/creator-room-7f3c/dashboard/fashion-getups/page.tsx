@@ -1,8 +1,19 @@
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import AdminShell from "../../admin-shell";
+
+const MAX_PRODUCTS = 10;
+const MAX_FILE_SIZE = 6 * 1024 * 1024;
+
+const ALLOWED_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+];
 
 type MediaImage = {
   id: string;
@@ -12,7 +23,6 @@ type MediaImage = {
   altText: string | null;
   mimeType: string | null;
   mediaType?: string;
-  createdAt?: string;
 };
 
 type FashionProduct = {
@@ -53,11 +63,18 @@ type ApiResponse = {
   message?: string;
   getups?: FashionGetup[];
   fashionProducts?: FashionProduct[];
-  mediaImages?: MediaImage[];
   previewUrls?: Record<string, string>;
 };
 
-const MAX_PRODUCTS = 10;
+type SignResponse = {
+  success?: boolean;
+  message?: string;
+  signedUrl?: string;
+  token?: string;
+  storageKey?: string;
+  storageProvider?: "supabase" | "r2";
+  uploadHeaders?: Record<string, string>;
+};
 
 function formatPrice(
   value: string | number | null,
@@ -84,15 +101,28 @@ function formatPrice(
   }
 }
 
+async function readJson(response: Response) {
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
 export default function FashionGetupsPage() {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const objectUrlRef = useRef<string | null>(null);
+
   const [getups, setGetups] = useState<FashionGetup[]>([]);
   const [products, setProducts] = useState<FashionProduct[]>([]);
-  const [images, setImages] = useState<MediaImage[]>([]);
   const [previewUrls, setPreviewUrls] = useState<
     Record<string, string>
   >({});
 
   const [selectedImageId, setSelectedImageId] = useState("");
+  const [uploadedPreviewUrl, setUploadedPreviewUrl] = useState("");
+  const [uploadedFileName, setUploadedFileName] = useState("");
+
   const [selectedProductIds, setSelectedProductIds] = useState<
     string[]
   >([]);
@@ -101,8 +131,19 @@ export default function FashionGetupsPage() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState("");
+
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    return () => {
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+      }
+    };
+  }, []);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -139,7 +180,6 @@ export default function FashionGetupsPage() {
       }
 
       const nextGetups = data.getups ?? [];
-      const nextImages = data.mediaImages ?? [];
 
       const adminProductMap = new Map(
         (adminData.products ?? []).map((product) => [
@@ -157,11 +197,9 @@ export default function FashionGetupsPage() {
 
       setGetups(nextGetups);
       setProducts(nextProducts);
-      setImages(nextImages);
 
       const mediaIds = [
         ...new Set([
-          ...nextImages.map((image) => image.id),
           ...nextGetups.map((getup) => getup.imageMediaId),
           ...nextProducts.flatMap((product) =>
             product.logo ? [product.logo.id] : []
@@ -220,10 +258,25 @@ export default function FashionGetupsPage() {
     void loadData();
   }, [loadData]);
 
+  function clearUploadedPreview() {
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = null;
+    }
+
+    setUploadedPreviewUrl("");
+    setUploadedFileName("");
+  }
+
   function resetForm() {
     setSelectedImageId("");
     setSelectedProductIds([]);
     setEditingId(null);
+    clearUploadedPreview();
+
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
   }
 
   function toggleProduct(productId: string) {
@@ -244,6 +297,8 @@ export default function FashionGetupsPage() {
   }
 
   function startEditing(getup: FashionGetup) {
+    clearUploadedPreview();
+
     setEditingId(getup.id);
     setSelectedImageId(getup.imageMediaId);
     setSelectedProductIds(
@@ -253,10 +308,152 @@ export default function FashionGetupsPage() {
     setError("");
     setNotice("");
 
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+
     window.scrollTo({
       top: 0,
       behavior: "smooth",
     });
+  }
+
+  async function uploadCoverImage(file: File) {
+    setError("");
+    setNotice("");
+
+    if (!ALLOWED_TYPES.includes(file.type)) {
+      setError(
+        "শুধু JPEG, PNG, WebP, GIF এবং AVIF Image অনুমোদিত।"
+      );
+      return;
+    }
+
+    if (file.size <= 0 || file.size > MAX_FILE_SIZE) {
+      setError("Image-এর Size 6 MB-এর মধ্যে হতে হবে।");
+      return;
+    }
+
+    setUploading(true);
+    setUploadProgress("Upload URL তৈরি করা হচ্ছে...");
+
+    try {
+      const signResponse = await fetch("/api/admin/media", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          action: "sign",
+          fileName: file.name,
+          mimeType: file.type,
+          fileSize: file.size,
+        }),
+      });
+
+      const signData = (await readJson(signResponse)) as
+        | SignResponse
+        | null;
+
+      const provider = signData?.storageProvider ?? "supabase";
+
+      if (
+        !signResponse.ok ||
+        !signData?.success ||
+        typeof signData.signedUrl !== "string" ||
+        typeof signData.storageKey !== "string" ||
+        (provider === "supabase" &&
+          typeof signData.token !== "string")
+      ) {
+        throw new Error(
+          signData?.message || "Upload URL তৈরি করা যায়নি।"
+        );
+      }
+
+      let uploadUrl = signData.signedUrl;
+
+      if (provider === "supabase") {
+        const url = new URL(uploadUrl);
+        url.searchParams.set("token", signData.token!);
+        uploadUrl = url.toString();
+      }
+
+      setUploadProgress("Image Storage-এ Upload হচ্ছে...");
+
+      const storageResponse = await fetch(uploadUrl, {
+        method: "PUT",
+        headers: {
+          "Content-Type": file.type,
+          ...(signData.uploadHeaders ?? {}),
+        },
+        body: file,
+      });
+
+      if (!storageResponse.ok) {
+        throw new Error(
+          `${provider.toUpperCase()} Storage Upload ব্যর্থ হয়েছে।`
+        );
+      }
+
+      setUploadProgress("Image Media Library-তে সংরক্ষণ হচ্ছে...");
+
+      const completeResponse = await fetch("/api/admin/media", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          action: "complete",
+          storageKey: signData.storageKey,
+          storageProvider: provider,
+          fileName: file.name,
+          mimeType: file.type,
+          fileSize: file.size,
+          altText: file.name.replace(/\.[^/.]+$/, ""),
+        }),
+      });
+
+      const completeData = await readJson(completeResponse);
+
+      if (
+        !completeResponse.ok ||
+        !completeData?.success ||
+        !completeData.media?.id
+      ) {
+        throw new Error(
+          completeData?.message ||
+            "Image Media Library-তে সংরক্ষণ করা যায়নি।"
+        );
+      }
+
+      const newPreviewUrl = URL.createObjectURL(file);
+
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+      }
+
+      objectUrlRef.current = newPreviewUrl;
+
+      setUploadedPreviewUrl(newPreviewUrl);
+      setUploadedFileName(file.name);
+
+      // Upload সফল হলেই নতুন ছবিটি Getup Cover হিসেবে নির্বাচিত হবে।
+      setSelectedImageId(completeData.media.id);
+
+      setNotice("Cover Image সফলভাবে Upload হয়েছে এবং Select হয়েছে।");
+      setError("");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Image Upload সম্পন্ন হয়নি।"
+      );
+    } finally {
+      setUploading(false);
+      setUploadProgress("");
+    }
   }
 
   async function saveGetup() {
@@ -264,7 +461,7 @@ export default function FashionGetupsPage() {
     setNotice("");
 
     if (!selectedImageId) {
-      setError("Media Library থেকে একটি Getup Image নির্বাচন করুন।");
+      setError("প্রথমে Device থেকে একটি Cover Image Upload করুন।");
       return;
     }
 
@@ -424,11 +621,27 @@ export default function FashionGetupsPage() {
     }
   }
 
+  const editingGetup = editingId
+    ? getups.find((getup) => getup.id === editingId)
+    : null;
+
+  const currentCoverPreview =
+    uploadedPreviewUrl ||
+    (selectedImageId
+      ? previewUrls[selectedImageId] || ""
+      : "");
+
+  const currentCoverName =
+    uploadedFileName ||
+    editingGetup?.image?.name ||
+    editingGetup?.image?.fileName ||
+    "";
+
   return (
     <AdminShell
       activeGroup="home"
       title="Fashion Full Getup"
-      description="Create and manage complete Fashion Getups using your existing Media Library and Published Fashion Products."
+      description="Create and manage complete Fashion Getups using direct device image uploads and Published Fashion Products."
     >
       <main className="getup-admin">
         <div className="top-navigation">
@@ -454,8 +667,8 @@ export default function FashionGetupsPage() {
             <h2>Fashion Full Getup</h2>
 
             <p>
-              একটি Getup Image নির্বাচন করুন এবং তার সঙ্গে
-              সর্বোচ্চ ১০টি Published Fashion Product যুক্ত করুন।
+              Device থেকে একটি Getup Cover Image Upload করুন এবং
+              তার সঙ্গে সর্বোচ্চ ১০টি Published Fashion Product যুক্ত করুন।
             </p>
           </div>
 
@@ -495,6 +708,7 @@ export default function FashionGetupsPage() {
                 type="button"
                 className="cancel-button"
                 onClick={resetForm}
+                disabled={uploading || saving}
               >
                 Cancel Edit
               </button>
@@ -504,9 +718,10 @@ export default function FashionGetupsPage() {
           <div className="field-section">
             <div className="field-heading">
               <div>
-                <h4>01. Select Getup Cover Image</h4>
+                <h4>01. Upload Getup Cover Image</h4>
                 <p>
-                  শুধু Media Library থেকে একটি Cover Image নির্বাচন করুন।
+                  আপনার Mobile Gallery বা Device থেকে একটি Image
+                  নির্বাচন করুন। Upload হলেই সেটি Cover হিসেবে Select হবে।
                 </p>
               </div>
 
@@ -515,54 +730,80 @@ export default function FashionGetupsPage() {
               </span>
             </div>
 
-            {images.length === 0 ? (
-              <div className="empty-state">
-                কোনো Image পাওয়া যায়নি। আগে Media Library-তে
-                Image Upload করুন।
+            <div className="upload-rules">
+              <span>JPEG</span>
+              <span>PNG</span>
+              <span>WebP</span>
+              <span>GIF</span>
+              <span>AVIF</span>
+              <strong>Maximum 6 MB</strong>
+            </div>
+
+            <input
+              ref={fileInputRef}
+              className="file-input"
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+              disabled={uploading || saving}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+
+                if (file) {
+                  void uploadCoverImage(file);
+                }
+
+                event.target.value = "";
+              }}
+            />
+
+            <button
+              type="button"
+              className="upload-button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploading || saving}
+            >
+              <span className="upload-symbol">↑</span>
+              <strong>
+                {uploading
+                  ? "Uploading Image..."
+                  : selectedImageId
+                    ? "Upload Another Cover Image"
+                    : "Choose Image from Device"}
+              </strong>
+              <small>
+                Mobile Gallery / Device থেকে একটি ছবি বেছে নিন
+              </small>
+            </button>
+
+            {uploading && (
+              <div className="upload-progress" role="status">
+                <span className="spinner" />
+                {uploadProgress}
               </div>
-            ) : (
-              <div className="image-grid">
-                {images.map((image) => {
-                  const selected =
-                    selectedImageId === image.id;
+            )}
 
-                  const preview = previewUrls[image.id];
+            {selectedImageId && (
+              <div className="selected-cover">
+                <div className="cover-preview">
+                  {currentCoverPreview ? (
+                    <img
+                      src={currentCoverPreview}
+                      alt="Selected Getup Cover"
+                    />
+                  ) : (
+                    <span>Preview loading...</span>
+                  )}
+                </div>
 
-                  return (
-                    <button
-                      type="button"
-                      key={image.id}
-                      className={`image-option ${
-                        selected ? "selected" : ""
-                      }`}
-                      onClick={() =>
-                        setSelectedImageId(image.id)
-                      }
-                      aria-pressed={selected}
-                    >
-                      <div className="image-preview">
-                        {preview ? (
-                          <img
-                            src={preview}
-                            alt={image.altText || image.name}
-                          />
-                        ) : (
-                          <span>Preview unavailable</span>
-                        )}
-
-                        {selected && (
-                          <span className="selected-check">
-                            ✓
-                          </span>
-                        )}
-                      </div>
-
-                      <span className="image-name">
-                        {image.name || image.fileName}
-                      </span>
-                    </button>
-                  );
-                })}
+                <div className="cover-information">
+                  <strong>Selected Getup Cover</strong>
+                  <small>
+                    {currentCoverName || "Cover Image selected"}
+                  </small>
+                  <span>
+                    <i /> Automatically selected
+                  </span>
+                </div>
               </div>
             )}
           </div>
@@ -633,7 +874,7 @@ export default function FashionGetupsPage() {
                           toggleProduct(product.id);
                         }
                       }}
-                      disabled={limitReached}
+                      disabled={limitReached || uploading || saving}
                       aria-pressed={selected}
                       aria-label={`${
                         selected ? "Deselect" : "Select"
@@ -684,6 +925,7 @@ export default function FashionGetupsPage() {
             onClick={saveGetup}
             disabled={
               saving ||
+              uploading ||
               loading ||
               !selectedImageId ||
               selectedProductIds.length === 0
@@ -741,9 +983,7 @@ export default function FashionGetupsPage() {
 
                     <div className="getup-information">
                       <div className="getup-title-row">
-                        <strong>
-                          Fashion Getup
-                        </strong>
+                        <strong>Fashion Getup</strong>
 
                         <span
                           className={`status-pill ${
@@ -967,6 +1207,11 @@ export default function FashionGetupsPage() {
           cursor: pointer;
         }
 
+        .cancel-button:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
+        }
+
         .field-section {
           margin-top: 23px;
         }
@@ -1005,35 +1250,114 @@ export default function FashionGetupsPage() {
           font-weight: 850;
         }
 
-        .image-grid {
-          display: grid;
-          grid-template-columns: repeat(
-            auto-fill,
-            minmax(105px, 1fr)
-          );
-          gap: 11px;
+        .upload-rules {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 7px;
+          margin-bottom: 12px;
         }
 
-        .image-option {
-          min-width: 0;
-          padding: 6px;
-          border: 1px solid #2b4057;
-          border-radius: 11px;
-          background: #101f32;
-          color: #dbe8f5;
-          text-align: left;
+        .upload-rules span,
+        .upload-rules strong {
+          padding: 6px 8px;
+          border: 1px solid #29445d;
+          border-radius: 7px;
+          background: #10243a;
+          color: #a9cce0;
+          font-size: 9px;
+        }
+
+        .upload-rules strong {
+          border-color: #286b61;
+          color: #8af0c9;
+        }
+
+        .file-input {
+          display: none;
+        }
+
+        .upload-button {
+          width: 100%;
+          min-height: 135px;
+          display: grid;
+          justify-items: center;
+          align-content: center;
+          gap: 8px;
+          padding: 20px 14px;
+          border: 1px dashed #36718a;
+          border-radius: 12px;
+          background: #0b2030;
+          color: #e5f4ff;
+          text-align: center;
           cursor: pointer;
         }
 
-        .image-option.selected {
-          border-color: #40d7d4;
-          background: #123340;
-          box-shadow: 0 0 0 1px #40d7d433;
+        .upload-button:disabled {
+          opacity: 0.55;
+          cursor: not-allowed;
         }
 
-        .image-preview {
-          position: relative;
-          aspect-ratio: 1 / 1;
+        .upload-symbol {
+          width: 42px;
+          height: 42px;
+          display: grid;
+          place-items: center;
+          border: 1px solid #39849a;
+          border-radius: 13px;
+          color: #81f1ed;
+          font-size: 27px;
+        }
+
+        .upload-button strong {
+          font-size: 13px;
+        }
+
+        .upload-button small {
+          color: #91a8c2;
+          font-size: 10px;
+          line-height: 1.6;
+        }
+
+        .upload-progress {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          margin-top: 10px;
+          padding: 11px;
+          border: 1px solid #28516a;
+          border-radius: 9px;
+          background: #0b2639;
+          color: #8be9f2;
+          font-size: 10px;
+          overflow-wrap: anywhere;
+        }
+
+        .spinner {
+          width: 15px;
+          height: 15px;
+          flex-shrink: 0;
+          border: 2px solid #31566b;
+          border-top-color: #71dfdc;
+          border-radius: 50%;
+          animation: spin 0.8s linear infinite;
+        }
+
+        .selected-cover {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          margin-top: 13px;
+          padding: 10px;
+          border: 1px solid #286b61;
+          border-radius: 10px;
+          background: #102b30;
+        }
+
+        .cover-preview {
+          width: 76px;
+          height: 88px;
+          flex-shrink: 0;
           display: grid;
           place-items: center;
           overflow: hidden;
@@ -1041,38 +1365,47 @@ export default function FashionGetupsPage() {
           background: #071321;
           color: #8199af;
           font-size: 9px;
-          text-align: center;
         }
 
-        .image-preview img {
+        .cover-preview img {
           width: 100%;
           height: 100%;
           object-fit: cover;
         }
 
-        .selected-check {
-          position: absolute;
-          top: 6px;
-          right: 6px;
-          width: 22px;
-          height: 22px;
+        .cover-information {
+          min-width: 0;
           display: grid;
-          place-items: center;
-          border-radius: 50%;
-          background: #25bcae;
-          color: #062a2b;
-          font-size: 13px;
-          font-weight: 900;
+          gap: 6px;
         }
 
-        .image-name {
-          display: block;
+        .cover-information strong {
+          color: #dff9f1;
+          font-size: 11px;
+        }
+
+        .cover-information small {
           overflow: hidden;
-          margin-top: 7px;
-          color: #b9cbdc;
+          color: #a4bdc9;
           font-size: 9px;
           text-overflow: ellipsis;
           white-space: nowrap;
+        }
+
+        .cover-information span {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          color: #8af0c9;
+          font-size: 9px;
+          font-weight: 750;
+        }
+
+        .cover-information i {
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: #4bd6a8;
         }
 
         .selection-progress {
@@ -1379,6 +1712,12 @@ export default function FashionGetupsPage() {
           text-align: center;
         }
 
+        @keyframes spin {
+          to {
+            transform: rotate(360deg);
+          }
+        }
+
         @media (max-width: 520px) {
           .intro-panel {
             padding: 17px;
@@ -1396,14 +1735,6 @@ export default function FashionGetupsPage() {
           .existing-section {
             padding: 13px;
             border-radius: 13px;
-          }
-
-          .image-grid {
-            grid-template-columns: repeat(
-              auto-fill,
-              minmax(88px, 1fr)
-            );
-            gap: 8px;
           }
 
           .product-option {
@@ -1427,8 +1758,10 @@ export default function FashionGetupsPage() {
 
         @media (prefers-reduced-motion: reduce) {
           .selection-progress span,
-          .product-option {
+          .product-option,
+          .spinner {
             transition: none;
+            animation: none;
           }
         }
       `}</style>
