@@ -430,24 +430,54 @@ export default async function FashionGetupDetailPage({
         }
 
         .getup-shop-link {
-          display: flex;
-          min-height: 36px;
-          align-items: center;
-          justify-content: center;
-          gap: 7px;
-          border: 1px solid var(--cyan);
-          border-radius: 7px;
-          background: rgba(56, 223, 245, .08);
-          color: var(--cyan);
-          font-size: 11px;
-          font-weight: 850;
-          text-decoration: none;
-          transition: background .2s ease;
-        }
+  position: relative;
+  display: flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  overflow: hidden;
+  border: 1px solid var(--cyan);
+  border-radius: 7px;
+  background: rgba(56, 223, 245, .08);
+  color: var(--cyan);
+  font-size: 11px;
+  font-weight: 850;
+  text-decoration: none;
+  transition:
+    background .22s ease,
+    transform .22s ease,
+    box-shadow .22s ease,
+    border-color .22s ease;
+  -webkit-tap-highlight-color: transparent;
+}
 
-        .getup-shop-link:hover {
-          background: rgba(56, 223, 245, .16);
-        }
+.getup-shop-link span {
+  display: inline-block;
+  transition: transform .22s ease;
+}
+
+.getup-shop-link:hover {
+  border-color: var(--cyan);
+  background: rgba(56, 223, 245, .17);
+  box-shadow: 0 0 14px rgba(56, 223, 245, .2);
+  transform: translateY(-2px);
+}
+
+.getup-shop-link:hover span {
+  transform: translate(3px, -3px);
+}
+
+.getup-shop-link:active {
+  background: rgba(56, 223, 245, .24);
+  box-shadow: 0 0 8px rgba(56, 223, 245, .16);
+  transform: scale(.97);
+}
+
+.getup-shop-link:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
+}
 
         .getup-shop-unavailable {
           color: var(--muted);
