@@ -1,3 +1,4 @@
+
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import SiteHeader from "@/components/SiteHeader";
@@ -116,6 +117,7 @@ export default async function FashionGetupsPage() {
               <Link
                 key={getup.id}
                 href={`/fashion/getups/${encodeURIComponent(getup.id)}`}
+                prefetch={true}
                 className="getup-card"
                 aria-label={`View Fashion Getup ${index + 1}`}
               >
@@ -127,6 +129,12 @@ export default async function FashionGetupsPage() {
                     loading={index < 4 ? "eager" : "lazy"}
                     decoding="async"
                   />
+
+                  <div className="getup-image-overlay">
+                    <span>DIMENSION NEXUS / STYLE EDIT</span>
+                    <strong>COMPLETE THE LOOK</strong>
+                    <small>Explore This Getup <span aria-hidden="true">↗</span></small>
+                  </div>
                 </div>
               </Link>
             ))}
@@ -220,6 +228,7 @@ export default async function FashionGetupsPage() {
         }
 
         .getup-image-wrap {
+          position: relative;
           width: 100%;
           aspect-ratio: 3 / 4;
           overflow: hidden;
@@ -231,11 +240,54 @@ export default async function FashionGetupsPage() {
           width: 100%;
           height: 100%;
           object-fit: cover;
-          transition: transform .3s ease;
+          transition: transform .35s ease;
         }
 
         .getup-card:hover .getup-image-wrap img {
-          transform: scale(1.035);
+          transform: scale(1.045);
+        }
+
+        .getup-image-overlay {
+          position: absolute;
+          right: 0;
+          bottom: 0;
+          left: 0;
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 5px;
+          padding: 38px 13px 13px;
+          background: linear-gradient(
+            0deg,
+            rgba(5, 10, 20, .82) 0%,
+            rgba(5, 10, 20, .48) 55%,
+            transparent 100%
+          );
+          color: #fff;
+          pointer-events: none;
+        }
+
+        .getup-image-overlay > span {
+          color: rgba(255, 255, 255, .78);
+          font-size: 8px;
+          font-weight: 800;
+          letter-spacing: .15em;
+        }
+
+        .getup-image-overlay strong {
+          color: #fff;
+          font-size: clamp(11px, 2vw, 15px);
+          font-weight: 900;
+          letter-spacing: .045em;
+        }
+
+        .getup-image-overlay small {
+          display: flex;
+          align-items: center;
+          gap: 5px;
+          color: var(--cyan);
+          font-size: 9px;
+          font-weight: 800;
         }
 
         .getups-empty {
@@ -286,6 +338,23 @@ export default async function FashionGetupsPage() {
 
           .getup-card {
             border-radius: 8px;
+          }
+
+          .getup-image-overlay {
+            gap: 4px;
+            padding: 29px 8px 9px;
+          }
+
+          .getup-image-overlay > span {
+            font-size: 6px;
+          }
+
+          .getup-image-overlay strong {
+            font-size: 10px;
+          }
+
+          .getup-image-overlay small {
+            font-size: 8px;
           }
 
           .getups-footer {
