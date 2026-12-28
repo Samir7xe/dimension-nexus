@@ -992,27 +992,52 @@ function FashionPublishingForm({ productId }: { productId?: string }) {
           </p>
         )}
 
-        <button
-          className="create-button"
-          type="submit"
-          disabled={
-            saving || uploading || loadingCategories || loadingProduct
-          }
-        >
-          {loadingProduct
-            ? "Loading Product..."
-            : uploading
-              ? "Uploading Image..."
-              : saving
-                ? productId
-                  ? "Updating..."
-                  : "Creating..."
-                : productId
-                  ? "Update Product"
-                  : "Create"}
-        </button>
-        </fieldset>
-      </form>
+<button
+  className="create-button"
+  type="submit"
+  disabled={
+    saving || uploading || loadingCategories || loadingProduct
+  }
+  aria-busy={saving || uploading}
+>
+  {loadingProduct ? (
+    "Loading Product..."
+  ) : uploading ? (
+    <>
+      <span className="button-spinner" />
+      Uploading Image...
+    </>
+  ) : saving ? (
+    <>
+      <span className="button-spinner" />
+      {productId ? "Updating..." : "Publishing..."}
+    </>
+  ) : productId ? (
+    "Update Product"
+  ) : (
+    "Create & Publish"
+  )}
+</button>
+
+<style jsx>{`
+  .button-spinner {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-top-color: #ffffff;
+    border-radius: 50%;
+    animation: button-spin 0.7s linear infinite;
+    vertical-align: middle;
+    margin-right: 9px;
+  }
+
+  @keyframes button-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+`}</style>
 
       {success && (
         <div className="success-popup" role="status">
