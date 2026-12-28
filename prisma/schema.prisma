@@ -422,7 +422,7 @@ model ProductWishlist {
 
   @@unique([productId, visitorId])
   @@index([userId, createdAt])
-  @@index([visitorId])
+  @@index([visitorId, createdAt])
 }
 
 model ProductReport {
@@ -453,7 +453,7 @@ model ProductAlternative {
   createdAt       DateTime @default(now())
 
   sourceProduct   Product  @relation("AlternativeSource", fields: [sourceProductId], references: [id], onDelete: Cascade)
-  targetProduct   Product  @relation(fields: [targetProductId], references: [id], onDelete: Cascade)
+  targetProduct   Product  @relation("AlternativeTarget", fields: [targetProductId], references: [id], onDelete: Cascade)
 
   @@unique([sourceProductId, targetProductId])
   @@index([sourceProductId, displayOrder])
