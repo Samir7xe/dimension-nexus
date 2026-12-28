@@ -236,18 +236,18 @@ export default function ProductsPage() {
       </div>
 
       <section className="all-products-main">
-        <header className="all-products-heading">
-          <span className="all-products-eyebrow">
-            {t.eyebrow}
-          </span>
-        </header>
-
-        <Link
+                <Link
           href="/fashion/getups"
           className="all-getups-link"
         >
           All Getup sets is Here <span aria-hidden="true">→</span>
         </Link>
+
+        <header className="all-products-heading">
+          <span className="all-products-eyebrow">
+            {t.eyebrow}
+          </span>
+        </header>
 
         {loading ? (
           <div
