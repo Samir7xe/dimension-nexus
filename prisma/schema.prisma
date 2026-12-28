@@ -217,6 +217,7 @@ model Product {
   fashionLikes           FashionProductLike[]
   fashionColorImages     FashionProductColorImage[]
   fashionGoClicks        FashionGoClick[]
+  fashionGetupItems      FashionGetupProduct[]
 
   @@index([publishStatus, isVisible])
   @@index([categoryId])
@@ -301,6 +302,7 @@ model MediaAsset {
   uploadedBy         AdminAccount? @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
 
   fashionColorImages FashionProductColorImage[]
+  fashionGetups      FashionGetup[]
 
   @@index([mediaType])
   @@index([folder])
@@ -420,7 +422,7 @@ model ProductWishlist {
 
   @@unique([productId, visitorId])
   @@index([userId, createdAt])
-  @@index([visitorId, createdAt])
+  @@index([visitorId])
 }
 
 model ProductReport {
@@ -451,7 +453,7 @@ model ProductAlternative {
   createdAt       DateTime @default(now())
 
   sourceProduct   Product  @relation("AlternativeSource", fields: [sourceProductId], references: [id], onDelete: Cascade)
-  targetProduct   Product  @relation("AlternativeTarget", fields: [targetProductId], references: [id], onDelete: Cascade)
+  targetProduct   Product  @relation(fields: [targetProductId], references: [id], onDelete: Cascade)
 
   @@unique([sourceProductId, targetProductId])
   @@index([sourceProductId, displayOrder])
@@ -520,6 +522,37 @@ model FashionCollectionProduct {
 
   @@unique([collectionId, productId])
   @@index([collectionId, displayOrder])
+  @@index([productId])
+}
+
+model FashionGetup {
+  id           String   @id @default(cuid())
+  imageMediaId String
+  displayOrder Int      @default(0)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  image        MediaAsset              @relation(fields: [imageMediaId], references: [id], onDelete: Restrict)
+  products     FashionGetupProduct[]
+
+  @@index([isActive, displayOrder])
+  @@index([createdAt])
+}
+
+model FashionGetupProduct {
+  id           String   @id @default(cuid())
+  getupId      String
+  productId    String
+  displayOrder Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  getup        FashionGetup @relation(fields: [getupId], references: [id], onDelete: Cascade)
+  product      Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([getupId, productId])
+  @@index([getupId, displayOrder])
   @@index([productId])
 }
 
