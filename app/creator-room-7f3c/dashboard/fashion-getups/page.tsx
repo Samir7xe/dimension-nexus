@@ -229,6 +229,7 @@ export default function FashionGetupsPage() {
   function toggleProduct(productId: string) {
     setSelectedProductIds((current) => {
       if (current.includes(productId)) {
+        setError("");
         return current.filter((id) => id !== productId);
       }
 
@@ -503,9 +504,9 @@ export default function FashionGetupsPage() {
           <div className="field-section">
             <div className="field-heading">
               <div>
-                <h4>01. Select Getup Image</h4>
+                <h4>01. Select Getup Cover Image</h4>
                 <p>
-                  আপনার Media Library থেকে একটি Image নির্বাচন করুন।
+                  শুধু Media Library থেকে একটি Cover Image নির্বাচন করুন।
                 </p>
               </div>
 
@@ -572,6 +573,7 @@ export default function FashionGetupsPage() {
                 <h4>02. Select Fashion Products</h4>
                 <p>
                   শুধু Published Fashion Products দেখানো হচ্ছে।
+                  পুরো Product Row-তে ক্লিক করে Select করুন।
                 </p>
               </div>
 
@@ -618,36 +620,31 @@ export default function FashionGetupsPage() {
                       : null;
 
                   return (
-                    <label
+                    <button
+                      type="button"
                       key={product.id}
                       className={`product-option ${
                         selected ? "product-selected" : ""
                       } ${
                         limitReached ? "product-disabled" : ""
                       }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selected}
-                        disabled={limitReached}
-                        onChange={() =>
-                          toggleProduct(product.id)
+                      onClick={() => {
+                        if (!limitReached) {
+                          toggleProduct(product.id);
                         }
-                      />
-
-                      <span className="custom-checkbox">
-                        {selected ? "✓" : ""}
-                      </span>
-
+                      }}
+                      disabled={limitReached}
+                      aria-pressed={selected}
+                      aria-label={`${
+                        selected ? "Deselect" : "Select"
+                      } ${product.name}`}
+                    >
                       <span className="product-thumb">
                         {productImage &&
                         previewUrls[productImage.id] ? (
                           <img
                             src={previewUrls[productImage.id]}
-                            alt={
-                              productImage.altText ||
-                              product.name
-                            }
+                            alt={productImage.altText || product.name}
                           />
                         ) : (
                           <span>F</span>
@@ -665,7 +662,16 @@ export default function FashionGetupsPage() {
                           product.currency
                         )}
                       </span>
-                    </label>
+
+                      <span
+                        className={`selection-mark ${
+                          selected ? "marked" : ""
+                        }`}
+                        aria-hidden="true"
+                      >
+                        {selected ? "✓" : ""}
+                      </span>
+                    </button>
                   );
                 })}
               </div>
@@ -1096,6 +1102,7 @@ export default function FashionGetupsPage() {
 
         .product-option {
           position: relative;
+          width: 100%;
           min-width: 0;
           display: flex;
           align-items: center;
@@ -1104,15 +1111,27 @@ export default function FashionGetupsPage() {
           border: 1px solid #263d55;
           border-radius: 10px;
           background: #101f32;
+          color: inherit;
+          text-align: left;
           cursor: pointer;
+          transition:
+            border-color 150ms ease,
+            background 150ms ease;
+        }
+
+        .product-option:hover:not(:disabled) {
+          border-color: #43849a;
+          background: #142a3d;
         }
 
         .product-option.product-selected {
           border-color: #36c9c5;
           background: #102d39;
+          box-shadow: 0 0 0 1px #36c9c533;
         }
 
         .product-thumb {
+          position: relative;
           width: 54px;
           height: 66px;
           flex: 0 0 54px;
@@ -1137,29 +1156,8 @@ export default function FashionGetupsPage() {
           cursor: not-allowed;
         }
 
-        .product-option input {
-          position: absolute;
-          width: 1px;
-          height: 1px;
-          opacity: 0;
-        }
-
-        .custom-checkbox {
-          width: 19px;
-          height: 19px;
-          flex-shrink: 0;
-          display: grid;
-          place-items: center;
-          border: 1px solid #60758a;
-          border-radius: 5px;
-          color: #052b2c;
-          font-size: 12px;
-          font-weight: 900;
-        }
-
-        .product-selected .custom-checkbox {
-          border-color: #43d9d1;
-          background: #43d9d1;
+        .product-option:disabled {
+          cursor: not-allowed;
         }
 
         .product-copy {
@@ -1193,6 +1191,25 @@ export default function FashionGetupsPage() {
           font-size: 10px;
           font-weight: 800;
           text-align: right;
+        }
+
+        .selection-mark {
+          width: 21px;
+          height: 21px;
+          flex: 0 0 21px;
+          display: grid;
+          place-items: center;
+          border: 1px solid #52677c;
+          border-radius: 50%;
+          color: transparent;
+          font-size: 12px;
+          font-weight: 900;
+        }
+
+        .selection-mark.marked {
+          border-color: #43d9d1;
+          background: #43d9d1;
+          color: #052b2c;
         }
 
         .save-button {
@@ -1409,7 +1426,8 @@ export default function FashionGetupsPage() {
         }
 
         @media (prefers-reduced-motion: reduce) {
-          .selection-progress span {
+          .selection-progress span,
+          .product-option {
             transition: none;
           }
         }
