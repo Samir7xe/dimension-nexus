@@ -11,6 +11,7 @@ type MediaImage = {
   fileUrl: string;
   altText: string | null;
   mimeType: string | null;
+  mediaType?: string;
   createdAt?: string;
 };
 
@@ -21,6 +22,16 @@ type FashionProduct = {
   sellingPrice: string | number | null;
   originalPrice: string | number | null;
   currency: string;
+  logo?: MediaImage | null;
+};
+
+type AdminProductsResponse = {
+  success: boolean;
+  message?: string;
+  products?: {
+    id: string;
+    logo: MediaImage | null;
+  }[];
 };
 
 type GetupProduct = {
@@ -86,7 +97,6 @@ export default function FashionGetupsPage() {
     string[]
   >([]);
 
-  const [displayOrder, setDisplayOrder] = useState("0");
   const [editingId, setEditingId] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
@@ -99,16 +109,22 @@ export default function FashionGetupsPage() {
     setError("");
 
     try {
-      const response = await fetch(
-        "/api/admin/fashion/getups",
-        {
+      const [response, productsResponse] = await Promise.all([
+        fetch("/api/admin/fashion/getups", {
           method: "GET",
           cache: "no-store",
           credentials: "same-origin",
-        }
-      );
+        }),
+        fetch("/api/admin/products", {
+          method: "GET",
+          cache: "no-store",
+          credentials: "same-origin",
+        }),
+      ]);
 
       const data = (await response.json()) as ApiResponse;
+      const adminData =
+        (await productsResponse.json()) as AdminProductsResponse;
 
       if (!response.ok || !data.success) {
         throw new Error(
@@ -116,9 +132,28 @@ export default function FashionGetupsPage() {
         );
       }
 
+      if (!productsResponse.ok || !adminData.success) {
+        throw new Error(
+          adminData.message || "Product Images লোড করা যায়নি।"
+        );
+      }
+
       const nextGetups = data.getups ?? [];
-      const nextProducts = data.fashionProducts ?? [];
       const nextImages = data.mediaImages ?? [];
+
+      const adminProductMap = new Map(
+        (adminData.products ?? []).map((product) => [
+          product.id,
+          product,
+        ])
+      );
+
+      const nextProducts = (data.fashionProducts ?? []).map(
+        (product) => ({
+          ...product,
+          logo: adminProductMap.get(product.id)?.logo ?? null,
+        })
+      );
 
       setGetups(nextGetups);
       setProducts(nextProducts);
@@ -128,10 +163,21 @@ export default function FashionGetupsPage() {
         ...new Set([
           ...nextImages.map((image) => image.id),
           ...nextGetups.map((getup) => getup.imageMediaId),
+          ...nextProducts.flatMap((product) =>
+            product.logo ? [product.logo.id] : []
+          ),
         ]),
       ];
 
-      if (mediaIds.length > 0) {
+      const collectedPreviewUrls: Record<string, string> = {};
+
+      for (
+        let index = 0;
+        index < mediaIds.length;
+        index += 100
+      ) {
+        const batch = mediaIds.slice(index, index + 100);
+
         const previewResponse = await fetch(
           "/api/admin/media",
           {
@@ -142,7 +188,7 @@ export default function FashionGetupsPage() {
             },
             body: JSON.stringify({
               action: "preview",
-              mediaIds,
+              mediaIds: batch,
             }),
           }
         );
@@ -151,13 +197,14 @@ export default function FashionGetupsPage() {
           (await previewResponse.json()) as ApiResponse;
 
         if (previewResponse.ok && previewData.success) {
-          setPreviewUrls(previewData.previewUrls ?? {});
-        } else {
-          setPreviewUrls({});
+          Object.assign(
+            collectedPreviewUrls,
+            previewData.previewUrls ?? {}
+          );
         }
-      } else {
-        setPreviewUrls({});
       }
+
+      setPreviewUrls(collectedPreviewUrls);
     } catch (err) {
       setError(
         err instanceof Error
@@ -176,7 +223,6 @@ export default function FashionGetupsPage() {
   function resetForm() {
     setSelectedImageId("");
     setSelectedProductIds([]);
-    setDisplayOrder("0");
     setEditingId(null);
   }
 
@@ -202,7 +248,6 @@ export default function FashionGetupsPage() {
     setSelectedProductIds(
       getup.products.map((item) => item.productId)
     );
-    setDisplayOrder(String(getup.displayOrder));
 
     setError("");
     setNotice("");
@@ -230,17 +275,6 @@ export default function FashionGetupsPage() {
       return;
     }
 
-    const order = Number(displayOrder);
-
-    if (
-      !Number.isInteger(order) ||
-      order < 0 ||
-      order > 100000
-    ) {
-      setError("সঠিক Display Order লিখুন।");
-      return;
-    }
-
     setSaving(true);
 
     try {
@@ -259,12 +293,10 @@ export default function FashionGetupsPage() {
                   id: editingId,
                   imageMediaId: selectedImageId,
                   productIds: selectedProductIds,
-                  displayOrder: order,
                 }
               : {
                   imageMediaId: selectedImageId,
                   productIds: selectedProductIds,
-                  displayOrder: order,
                   isActive: true,
                 }
           ),
@@ -572,6 +604,19 @@ export default function FashionGetupsPage() {
                     selectedProductIds.length >= MAX_PRODUCTS &&
                     !selected;
 
+                  const productImage =
+                    product.logo &&
+                    (
+                      product.logo.mediaType === "IMAGE" ||
+                      Boolean(
+                        product.logo.mimeType
+                          ?.toLowerCase()
+                          .startsWith("image/")
+                      )
+                    )
+                      ? product.logo
+                      : null;
+
                   return (
                     <label
                       key={product.id}
@@ -594,11 +639,24 @@ export default function FashionGetupsPage() {
                         {selected ? "✓" : ""}
                       </span>
 
+                      <span className="product-thumb">
+                        {productImage &&
+                        previewUrls[productImage.id] ? (
+                          <img
+                            src={previewUrls[productImage.id]}
+                            alt={
+                              productImage.altText ||
+                              product.name
+                            }
+                          />
+                        ) : (
+                          <span>F</span>
+                        )}
+                      </span>
+
                       <span className="product-copy">
                         <strong>{product.name}</strong>
-                        <small>
-                          {product.slug}
-                        </small>
+                        <small>{product.slug}</small>
                       </span>
 
                       <span className="product-price">
@@ -612,28 +670,6 @@ export default function FashionGetupsPage() {
                 })}
               </div>
             )}
-          </div>
-
-          <div className="field-section order-field">
-            <label htmlFor="getup-order">
-              03. Display Order
-            </label>
-
-            <input
-              id="getup-order"
-              type="number"
-              min="0"
-              max="100000"
-              step="1"
-              value={displayOrder}
-              onChange={(event) =>
-                setDisplayOrder(event.target.value)
-              }
-            />
-
-            <small>
-              All Getup Page-এ Getup-এর অবস্থান নির্ধারণ করবে।
-            </small>
           </div>
 
           <button
@@ -718,8 +754,6 @@ export default function FashionGetupsPage() {
 
                       <span className="getup-meta">
                         {getup.products.length} Products
-                        {" · "}
-                        Order {getup.displayOrder}
                       </span>
 
                       <div className="assigned-products">
@@ -1054,6 +1088,10 @@ export default function FashionGetupsPage() {
         .product-selection-list {
           display: grid;
           gap: 8px;
+          max-height: 350px;
+          overflow-y: auto;
+          overscroll-behavior: contain;
+          padding-right: 5px;
         }
 
         .product-option {
@@ -1072,6 +1110,26 @@ export default function FashionGetupsPage() {
         .product-option.product-selected {
           border-color: #36c9c5;
           background: #102d39;
+        }
+
+        .product-thumb {
+          width: 54px;
+          height: 66px;
+          flex: 0 0 54px;
+          display: grid;
+          place-items: center;
+          overflow: hidden;
+          border-radius: 7px;
+          background: #071321;
+          color: #8fa8bd;
+          font-size: 17px;
+          font-weight: 850;
+        }
+
+        .product-thumb img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
         }
 
         .product-option.product-disabled {
@@ -1135,42 +1193,6 @@ export default function FashionGetupsPage() {
           font-size: 10px;
           font-weight: 800;
           text-align: right;
-        }
-
-        .order-field {
-          display: grid;
-          grid-template-columns: 1fr minmax(100px, 150px);
-          align-items: center;
-          gap: 10px;
-        }
-
-        .order-field label {
-          color: #dce9f5;
-          font-size: 11px;
-          font-weight: 800;
-        }
-
-        .order-field input {
-          width: 100%;
-          min-height: 38px;
-          padding: 0 10px;
-          border: 1px solid #344b64;
-          border-radius: 8px;
-          outline: none;
-          background: #071626;
-          color: #edf5ff;
-          font: inherit;
-          font-size: 12px;
-        }
-
-        .order-field input:focus {
-          border-color: #35cbd1;
-        }
-
-        .order-field small {
-          grid-column: 1 / -1;
-          color: #8199af;
-          font-size: 9px;
         }
 
         .save-button {
