@@ -294,48 +294,22 @@ export default function FashionProductDetails({
   const [shareMessage, setShareMessage] = useState("");
   const [shopLoading, setShopLoading] = useState(false);
 
-   // Restore the correct listing page only for
-  // products opened through the website itself.
-  // External/shared product links always return to Fashion.
+  // Restore the listing page from which this product was opened.
   const [productOrigin, setProductOrigin] = useState<
     "/fashion" | "/products"
   >("/fashion");
 
   useEffect(() => {
     try {
-      const referrer = document.referrer;
-
-      let cameFromSameWebsite = false;
-
-      if (referrer) {
-        try {
-          cameFromSameWebsite =
-            new URL(referrer).origin === window.location.origin;
-        } catch {
-          cameFromSameWebsite = false;
-        }
-      }
-
-      // Direct external/shared link:
-      // Always return to the Fashion category page.
-      if (!cameFromSameWebsite) {
-        setProductOrigin("/fashion");
-        return;
-      }
-
-      // Internal website navigation:
-      // Preserve the existing All Grid / Fashion behaviour.
       const origin = sessionStorage.getItem(
         "dimension-nexus-product-origin"
       );
 
       if (origin === "/products" || origin === "/fashion") {
         setProductOrigin(origin);
-      } else {
-        setProductOrigin("/fashion");
       }
     } catch {
-      setProductOrigin("/fashion");
+      // Keep the default Fashion destination if storage is unavailable.
     }
   }, []);
 
