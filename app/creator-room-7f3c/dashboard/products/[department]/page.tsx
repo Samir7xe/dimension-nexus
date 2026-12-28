@@ -62,64 +62,67 @@ export default async function ProductDepartmentPage({
   const config = DEPARTMENTS[department];
 
   return (
-    <AdminShell
+        <AdminShell
       activeGroup="home"
       title={config.title}
       description={config.description}
+      showBrandHeader={department !== "FASHION"}
     >
-      <main className="product-department-page">
-        <div className="department-navigation">
-          <Link
-            href="/creator-room-7f3c/dashboard"
-            className="back-link"
-          >
-            <span aria-hidden="true">←</span>
-            <span>Back to Control Center</span>
-          </Link>
+            <main className="product-department-page">
+        {department === "FASHION" ? (
+          <ProductManager
+            department="FASHION"
+            showForm={false}
+            hideHeader
+          />
+        ) : (
+          <>
+            <div className="department-navigation">
+              <Link
+                href="/creator-room-7f3c/dashboard"
+                className="back-link"
+              >
+                <span aria-hidden="true">←</span>
+                <span>Back to Control Center</span>
+              </Link>
 
-          <span className="workspace-label">
-            <i />
-            ADMIN WORKSPACE
-          </span>
-        </div>
-
-        <section className="department-heading">
-          <div className="heading-copy">
-            <span className="eyebrow">{config.eyebrow}</span>
-
-            <h2>{config.title}</h2>
-
-            <p>{config.description}</p>
-          </div>
-
-          <div className="department-mark" aria-hidden="true">
-            {department === "FASHION" ? "◇" : "▣"}
-          </div>
-        </section>
-
-        <section className="manager-container">
-          <div className="manager-topline">
-            <div>
-              <span className="eyebrow">PRODUCT DIRECTORY</span>
-              <h3>
-                {department === "FASHION"
-                  ? "Fashion Products"
-                  : "Application Products"}
-              </h3>
+              <span className="workspace-label">
+                <i />
+                ADMIN WORKSPACE
+              </span>
             </div>
 
-            <span className="scope-label">
-              {department === "FASHION"
-                ? "FASHION ONLY"
-                : "APPLICATION ONLY"}
-            </span>
-          </div>
+            <section className="department-heading">
+              <div className="heading-copy">
+                <span className="eyebrow">{config.eyebrow}</span>
+                <h2>{config.title}</h2>
+                <p>{config.description}</p>
+              </div>
 
-                    <ProductManager
-            department={config.managerDepartment}
-            showForm={false}
-          />
-        </section>
+              <div className="department-mark" aria-hidden="true">
+                ▣
+              </div>
+            </section>
+
+            <section className="manager-container">
+              <div className="manager-topline">
+                <div>
+                  <span className="eyebrow">PRODUCT DIRECTORY</span>
+                  <h3>Application Products</h3>
+                </div>
+
+                <span className="scope-label">
+                  APPLICATION ONLY
+                </span>
+              </div>
+
+              <ProductManager
+                department="APPLICATION_PRODUCT"
+                showForm={false}
+              />
+            </section>
+          </>
+        )}
       </main>
 
       <style>{`
