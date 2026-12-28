@@ -1018,8 +1018,10 @@ function FashionPublishingForm({ productId }: { productId?: string }) {
     "Create & Publish"
   )}
 </button>
+        </fieldset>
+      </form>
 
-<style jsx>{`
+      <style jsx>{`
   .button-spinner {
     display: inline-block;
     width: 16px;
