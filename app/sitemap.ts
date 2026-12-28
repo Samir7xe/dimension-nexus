@@ -12,6 +12,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes = [
     "",
     "/fashion",
+    "/fashion/getups",
     "/products",
     "/discover",
     "/trending",
@@ -30,24 +31,58 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           ? 1
           : route === "/fashion"
             ? 0.9
-            : 0.8,
+            : route === "/fashion/getups"
+              ? 0.85
+              : 0.8,
     })
   );
 
   try {
-    const products = await prisma.product.findMany({
-      where: {
-        publishStatus: "published",
-        isVisible: true,
-      },
-      select: {
-        slug: true,
-        updatedAt: true,
-      },
-      orderBy: {
-        publishedAt: "desc",
-      },
-    });
+    const [products, getups] = await Promise.all([
+      prisma.product.findMany({
+        where: {
+          publishStatus: "published",
+          isVisible: true,
+        },
+        select: {
+          slug: true,
+          updatedAt: true,
+        },
+        orderBy: {
+          publishedAt: "desc",
+        },
+      }),
+
+      prisma.fashionGetup.findMany({
+        where: {
+          isActive: true,
+          products: {
+            some: {
+              product: {
+                is: {
+                  type: "FASHION",
+                  publishStatus: "published",
+                  isVisible: true,
+                  category: {
+                    is: {
+                      scope: "FASHION",
+                      isVisible: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        select: {
+          id: true,
+          updatedAt: true,
+        },
+        orderBy: {
+          updatedAt: "desc",
+        },
+      }),
+    ]);
 
     const productEntries: MetadataRoute.Sitemap = products.map(
       (product) => ({
@@ -58,9 +93,19 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       })
     );
 
+    const getupEntries: MetadataRoute.Sitemap = getups.map(
+      (getup) => ({
+        url: `${BASE_URL}/fashion/getups/${encodeURIComponent(getup.id)}`,
+        lastModified: getup.updatedAt,
+        changeFrequency: "weekly",
+        priority: 0.75,
+      })
+    );
+
     return [
       ...staticEntries,
       ...productEntries,
+      ...getupEntries,
     ];
   } catch (error) {
     console.error("Sitemap generation failed:", error);
