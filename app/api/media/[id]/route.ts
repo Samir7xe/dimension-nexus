@@ -157,7 +157,7 @@ export async function GET(
       where: {
         id,
         mediaType: "IMAGE",
-                OR: [
+                        OR: [
           {
             logoProducts: {
               some: publicProductFilter,
@@ -185,6 +185,7 @@ export async function GET(
             },
           },
         ],
+      },
       select: {
         id: true,
         fileUrl: true,
