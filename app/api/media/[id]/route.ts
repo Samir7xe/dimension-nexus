@@ -158,27 +158,13 @@ export async function GET(
         id,
         mediaType: "IMAGE",
         OR: [
-          {
-            logoProducts: {
-              some: publicProductFilter,
-            },
-          },
-          {
-            productLinks: {
+                    {
+            fashionGetups: {
               some: {
-                product: publicProductFilter,
+                isActive: true,
               },
             },
           },
-          {
-            fashionColorImages: {
-              some: {
-                product: publicProductFilter,
-              },
-            },
-          },
-        ],
-      },
       select: {
         id: true,
         fileUrl: true,
