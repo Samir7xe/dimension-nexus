@@ -180,6 +180,12 @@ export default function AdminDashboardPage() {
               href="/creator-room-7f3c/dashboard/products/application_product"
               icon="▣"
             />
+            <DashboardCard
+  title="Fashion Full Getup"
+  subtitle="Manage complete fashion getups"
+  href="/creator-room-7f3c/dashboard/fashion-getups"
+  icon="✦"
+/>
           </div>
         </section>
 
