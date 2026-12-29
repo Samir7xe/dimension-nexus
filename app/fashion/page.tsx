@@ -764,9 +764,10 @@ export default function FashionPage() {
 
       <section className="fashion-main">
                 <Link
-          href="/fashion/getups"
-          className="all-getups-link"
-        >
+  href="/fashion/getups"
+  prefetch={true}
+  className="all-getups-link"
+>
           All Getup sets is Here <span aria-hidden="true">→</span>
         </Link>
 
