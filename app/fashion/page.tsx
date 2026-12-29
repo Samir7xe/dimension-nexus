@@ -536,6 +536,18 @@ function FashionCarousel({
       ? [...products, ...products, ...products]
       : products;
 
+    const visibleDotCount = Math.min(5, products.length);
+
+  const dotStartIndex = Math.min(
+    Math.max(activeIndex - 2, 0),
+    products.length - visibleDotCount
+  );
+
+  const visibleDotProducts = products.slice(
+    dotStartIndex,
+    dotStartIndex + visibleDotCount
+  );
+  
   return (
     <>
       <FashionShopLoadingOverlay visible={shopLoading} />
@@ -702,20 +714,27 @@ function FashionCarousel({
           </div>
         </div>
 
-        {products.length > 1 && (
+                {products.length > 1 && (
           <div className="fashion-carousel-controls">
-            <div className="fashion-carousel-dots">
-              {products.map((product, index) => (
-                <button
-                  type="button"
-                  key={product.id}
-                  className={
-                    activeIndex === index ? "active" : ""
-                  }
-                  onClick={() => scrollToProduct(index)}
-                  aria-label={`${t.showProduct} ${index + 1}`}
-                />
-              ))}
+            <div
+              className="fashion-carousel-dots"
+              aria-label="Product slider navigation"
+            >
+              {visibleDotProducts.map((product, index) => {
+                const productIndex = dotStartIndex + index;
+                const isActive = activeIndex === productIndex;
+
+                return (
+                  <button
+                    type="button"
+                    key={product.id}
+                    className={isActive ? "active" : ""}
+                    onClick={() => scrollToProduct(productIndex)}
+                    aria-label={`${t.showProduct} ${productIndex + 1}`}
+                    aria-current={isActive ? "true" : undefined}
+                  />
+                );
+              })}
             </div>
           </div>
         )}
