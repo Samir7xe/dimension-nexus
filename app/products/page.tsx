@@ -9,6 +9,7 @@ import {
   type SiteLanguage,
 } from "@/components/LanguageProvider";
 import { useProductData } from "@/components/ProductDataProvider";
+import OfferRibbon from "@/components/OfferRibbon";
 
 type ProductImage = {
   id: string;
@@ -162,7 +163,6 @@ function getLatestAndRandomProducts(
   const latestThree = sortedByLatest.slice(0, 3);
   const remainingProducts = sortedByLatest.slice(3);
 
-  // Fisher-Yates shuffle for the remaining products.
   for (let i = remainingProducts.length - 1; i > 0; i--) {
     const randomIndex = Math.floor(
       Math.random() * (i + 1)
@@ -207,8 +207,6 @@ export default function ProductsPage() {
     refreshAll,
   } = useProductData();
 
-  // All Grid must contain Fashion products only.
-  // The ordering is recalculated only when the product data changes.
   const products = useMemo(() => {
     const fashionProducts = (
       cachedProducts as unknown as Product[]
@@ -343,13 +341,7 @@ export default function ProductsPage() {
                     </span>
 
                     {product.weeklyOfferActive === true && (
-                      <span
-                        className="all-products-weekly-offer-star"
-                        aria-label="Weekly Best Deal"
-                        title="Weekly Best Deal"
-                      >
-                        ★
-                      </span>
+                      <OfferRibbon />
                     )}
 
                     {(sellingPrice || originalPrice) && (
@@ -541,27 +533,6 @@ export default function ProductsPage() {
           text-overflow: ellipsis;
           white-space: nowrap;
           backdrop-filter: blur(8px);
-        }
-
-        .all-products-weekly-offer-star {
-          position: absolute;
-          top: 35px;
-          right: 8px;
-          z-index: 3;
-          display: grid;
-          width: 25px;
-          height: 25px;
-          place-items: center;
-          border: 1px solid rgba(255, 211, 92, .65);
-          border-radius: 7px;
-          background: rgba(4, 19, 27, .88);
-          color: #ffd45e;
-          font-size: 17px;
-          line-height: 1;
-          text-shadow: 0 0 9px rgba(255, 205, 75, .65);
-          box-shadow: 0 2px 10px rgba(0, 0, 0, .2);
-          backdrop-filter: blur(8px);
-          pointer-events: none;
         }
 
         .all-products-pricing-overlay {
@@ -790,15 +761,6 @@ export default function ProductsPage() {
             right: 5px;
             padding: 4px 5px;
             font-size: 7px;
-          }
-
-          .all-products-weekly-offer-star {
-            top: 29px;
-            right: 5px;
-            width: 22px;
-            height: 22px;
-            border-radius: 6px;
-            font-size: 15px;
           }
 
           .all-products-pricing-overlay {
