@@ -38,8 +38,9 @@ export default function WeeklyDealActions() {
 
         .weekly-home-button {
           position: relative;
+          box-sizing: border-box;
           min-width: 0;
-          min-height: 49px;
+          height: 49px;
           display: flex;
           align-items: center;
           justify-content: center;
@@ -56,27 +57,47 @@ export default function WeeklyDealActions() {
         }
 
         .weekly-home-best {
-          overflow: visible;
-          border: none;
-          background: transparent;
-          box-shadow: none;
-          padding: 0;
+          overflow: hidden;
+          border: 1px solid rgba(255, 190, 75, .75);
+          background:
+            radial-gradient(
+              ellipse at 50% 0%,
+              rgba(255, 177, 58, .16),
+              transparent 72%
+            ),
+            linear-gradient(
+              120deg,
+              #49301a,
+              #34251b 55%,
+              #49301a
+            );
+          box-shadow:
+            inset 0 0 15px rgba(255, 177, 58, .08),
+            0 3px 13px rgba(255, 159, 47, .1);
         }
 
         .weekly-home-offer-shell {
           position: relative;
           display: block;
-          width: 125px;
-          height: 58px;
-          flex: 0 0 125px;
+          width: 100%;
+          height: 100%;
+          flex: 1 1 auto;
         }
 
         .weekly-home-offer-shell :global(.offer-ribbon) {
-          transform: scale(1.2);
-          transform-origin: top right;
+          top: 3px;
+          right: 50%;
+          width: 104px;
+          height: 43px;
+          transform: translateX(50%) scale(1.08);
+          transform-origin: center center;
         }
 
         .weekly-home-best:hover {
+          border-color: #ffe1a0;
+          box-shadow:
+            inset 0 0 18px rgba(255, 177, 58, .13),
+            0 0 17px rgba(255, 159, 47, .2);
           transform: translateY(-2px);
         }
 
@@ -133,13 +154,13 @@ export default function WeeklyDealActions() {
 
           .weekly-home-button {
             gap: 5px;
-            min-height: 46px;
+            height: 46px;
             padding: 8px 4px;
             font-size: 11px;
           }
 
-          .weekly-home-best {
-            padding: 0;
+          .weekly-home-offer-shell :global(.offer-ribbon) {
+            transform: translateX(50%) scale(1);
           }
         }
 
