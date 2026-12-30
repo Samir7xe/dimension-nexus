@@ -1,5 +1,5 @@
-
 import Link from "next/link";
+import OfferRibbon from "./OfferRibbon";
 
 export default function WeeklyDealActions() {
   return (
@@ -7,23 +7,10 @@ export default function WeeklyDealActions() {
       <Link
         href="/weekly-best-deals"
         className="weekly-home-button weekly-home-best"
+        aria-label="Weekly Offer"
       >
-        <span className="best-offer-thread thread-left" aria-hidden="true" />
-        <span className="best-offer-thread thread-right" aria-hidden="true" />
-        <span className="best-offer-knot" aria-hidden="true" />
-
-        <span className="best-offer-sparkle sparkle-left" aria-hidden="true">
-          ✦
-        </span>
-
-        <span className="weekly-home-best-icon" aria-hidden="true">
-          ✧
-        </span>
-
-        <span className="weekly-home-label">Best Offer</span>
-
-        <span className="best-offer-sparkle sparkle-right" aria-hidden="true">
-          ✦
+        <span className="weekly-home-offer-shell">
+          <OfferRibbon />
         </span>
       </Link>
 
@@ -34,7 +21,9 @@ export default function WeeklyDealActions() {
         <span className="weekly-home-getup-icon" aria-hidden="true">
           ✧
         </span>
+
         <span className="weekly-home-label">All Getup</span>
+
         <span className="weekly-home-arrow" aria-hidden="true">
           ↗
         </span>
@@ -51,7 +40,6 @@ export default function WeeklyDealActions() {
 
         .weekly-home-button {
           position: relative;
-          isolation: isolate;
           min-width: 0;
           min-height: 49px;
           display: flex;
@@ -59,154 +47,36 @@ export default function WeeklyDealActions() {
           justify-content: center;
           gap: 7px;
           padding: 9px 7px;
-          overflow: hidden;
           border-radius: 12px;
           font: inherit;
           font-size: 12px;
           font-weight: 900;
-          letter-spacing: .025em;
           text-align: center;
           text-decoration: none;
           -webkit-tap-highlight-color: transparent;
-          transition:
-            transform .22s ease,
-            border-color .22s ease,
-            box-shadow .22s ease;
+          transition: transform .22s ease, box-shadow .22s ease;
         }
 
-        /* Weekly Offer tag-inspired Best Offer button */
         .weekly-home-best {
-          border: 1px solid #ffe8a5;
-          background:
-            radial-gradient(
-              ellipse at 50% 0%,
-              rgba(255,255,220,.42),
-              transparent 68%
-            ),
-            linear-gradient(
-              110deg,
-              #ffbd42,
-              #f07819 52%,
-              #dc3c27
-            );
-          color: #351405;
-          box-shadow:
-            0 3px 10px rgba(0,0,0,.25),
-            0 0 12px rgba(255,159,47,.38),
-            inset 0 1px 3px rgba(255,255,255,.55);
+          overflow: visible;
+          border: none;
+          background: transparent;
+          box-shadow: none;
+          padding: 0;
         }
 
-        .weekly-home-best::before {
-          content: "";
-          position: absolute;
-          inset: 3px;
-          z-index: -1;
-          border: 1px solid rgba(255,245,205,.45);
-          border-radius: 9px;
-          pointer-events: none;
-        }
-
-        .weekly-home-best::after {
-          content: "";
-          position: absolute;
-          top: 0;
-          left: 15%;
-          width: 70%;
-          height: 1px;
-          background: linear-gradient(
-            90deg,
-            transparent,
-            #fff5c9,
-            transparent
-          );
-          opacity: .95;
-        }
-
-        /* Decorative tied thread */
-        .best-offer-thread {
-          position: absolute;
-          top: 1px;
-          width: 25px;
-          height: 13px;
-          border-top: 2px solid #fff0b7;
-          border-radius: 50% 50% 0 0;
-          filter: drop-shadow(0 0 3px rgba(255,215,130,.95));
-          pointer-events: none;
-        }
-
-        .thread-left {
-          left: calc(50% - 24px);
-          transform: rotate(24deg);
-        }
-
-        .thread-right {
-          right: calc(50% - 24px);
-          transform: rotate(-24deg);
-        }
-
-        .best-offer-knot {
-          position: absolute;
-          top: 8px;
-          left: calc(50% - 4px);
-          z-index: 2;
-          width: 8px;
-          height: 8px;
-          border: 1.5px solid #fff2c5;
-          border-radius: 50%;
-          background: radial-gradient(
-            circle at 35% 30%,
-            #fff1b7,
-            #d18a25 70%
-          );
-          box-shadow: 0 0 7px rgba(255,213,115,.9);
-          pointer-events: none;
-        }
-
-        .weekly-home-best-icon {
+        .weekly-home-offer-shell {
           position: relative;
-          z-index: 2;
-          color: #4b1b08;
-          font-size: 19px;
-          line-height: 1;
-          text-shadow: 0 1px 0 rgba(255,255,255,.3);
-        }
-
-        .weekly-home-label {
-          position: relative;
-          z-index: 2;
-          white-space: nowrap;
-        }
-
-        .best-offer-sparkle {
-          position: absolute;
-          z-index: 2;
-          color: #fff5c9;
-          font-size: 10px;
-          text-shadow: 0 0 8px currentColor;
-          pointer-events: none;
-        }
-
-        .sparkle-left {
-          bottom: 6px;
-          left: 9px;
-        }
-
-        .sparkle-right {
-          right: 9px;
-          bottom: 6px;
-          color: #fff1b7;
+          display: block;
+          width: 114px;
+          height: 53px;
+          flex: 0 0 114px;
         }
 
         .weekly-home-best:hover {
-          border-color: #fff5c9;
-          box-shadow:
-            0 4px 14px rgba(0,0,0,.3),
-            0 0 19px rgba(255,159,47,.55),
-            inset 0 1px 4px rgba(255,255,255,.65);
           transform: translateY(-2px);
         }
 
-        /* All Getup button remains unchanged */
         .weekly-home-getup {
           border: 1px solid rgba(92,218,210,.65);
           background:
@@ -242,6 +112,11 @@ export default function WeeklyDealActions() {
           text-shadow: 0 0 9px rgba(91,224,213,.7);
         }
 
+        .weekly-home-label {
+          position: relative;
+          white-space: nowrap;
+        }
+
         .weekly-home-arrow {
           color: #9df2e5;
           font-size: 14px;
@@ -260,8 +135,8 @@ export default function WeeklyDealActions() {
             font-size: 11px;
           }
 
-          .best-offer-sparkle {
-            font-size: 8px;
+          .weekly-home-best {
+            padding: 0;
           }
         }
 
