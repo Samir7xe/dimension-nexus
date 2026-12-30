@@ -10,6 +10,7 @@ import {
 } from "@/components/LanguageProvider";
 import { useProductData } from "@/components/ProductDataProvider";
 import OfferRibbon from "@/components/OfferRibbon";
+import WeeklyDealActions from "@/components/WeeklyDealActions";
 
 type ProductImage = {
   id: string;
@@ -235,12 +236,7 @@ export default function ProductsPage() {
       </div>
 
       <section className="all-products-main">
-        <Link
-          href="/fashion/getups"
-          className="all-getups-link"
-        >
-          All Getup sets is Here <span aria-hidden="true">→</span>
-        </Link>
+        <WeeklyDealActions />
 
         <header className="all-products-heading">
           <span className="all-products-eyebrow">
@@ -425,35 +421,6 @@ export default function ProductsPage() {
           font-size: 9px;
           font-weight: 900;
           letter-spacing: .19em;
-        }
-
-        .all-getups-link {
-          width: 360px;
-          max-width: 100%;
-          height: 50px;
-          box-sizing: border-box;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 9px;
-          margin: 0 auto 22px;
-          border: 1px solid var(--cyan);
-          border-radius: 10px;
-          background: var(--panel);
-          color: var(--text);
-          font-size: 13px;
-          font-weight: 850;
-          text-decoration: none;
-          transition:
-            background .2s ease,
-            border-color .2s ease,
-            color .2s ease;
-        }
-
-        .all-getups-link:hover {
-          border-color: var(--cyan);
-          background: rgba(56, 223, 245, .1);
-          color: var(--cyan);
         }
 
         .all-products-grid {
