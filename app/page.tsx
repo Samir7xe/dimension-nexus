@@ -13,6 +13,7 @@ import {
   type SiteLanguage,
 } from "@/components/LanguageProvider";
 import { useProductData } from "@/components/ProductDataProvider";
+import WeeklyDealActions from "@/components/WeeklyDealActions";
 
 type Language = SiteLanguage;
 
@@ -383,6 +384,7 @@ export default function Home() {
                 {t.explore}
                 <span aria-hidden="true"> ↗</span>
               </a>
+             <WeeklyDealActions />
             </div>
           </div>
         </div>
