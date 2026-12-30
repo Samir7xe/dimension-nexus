@@ -26,6 +26,7 @@ type Product = {
   sellingPrice: string | number | null;
   originalPrice: string | number | null;
   currency?: string | null;
+  weeklyOfferActive?: boolean;
   logo: ProductImage | null;
   mediaItems: {
     id: string;
@@ -236,7 +237,7 @@ export default function ProductsPage() {
       </div>
 
       <section className="all-products-main">
-                <Link
+        <Link
           href="/fashion/getups"
           className="all-getups-link"
         >
@@ -340,6 +341,16 @@ export default function ProductsPage() {
                     <span className="all-products-type">
                       FASHION
                     </span>
+
+                    {product.weeklyOfferActive === true && (
+                      <span
+                        className="all-products-weekly-offer-star"
+                        aria-label="Weekly Best Deal"
+                        title="Weekly Best Deal"
+                      >
+                        ★
+                      </span>
+                    )}
 
                     {(sellingPrice || originalPrice) && (
                       <span className="all-products-pricing-overlay">
@@ -530,6 +541,27 @@ export default function ProductsPage() {
           text-overflow: ellipsis;
           white-space: nowrap;
           backdrop-filter: blur(8px);
+        }
+
+        .all-products-weekly-offer-star {
+          position: absolute;
+          top: 35px;
+          right: 8px;
+          z-index: 3;
+          display: grid;
+          width: 25px;
+          height: 25px;
+          place-items: center;
+          border: 1px solid rgba(255, 211, 92, .65);
+          border-radius: 7px;
+          background: rgba(4, 19, 27, .88);
+          color: #ffd45e;
+          font-size: 17px;
+          line-height: 1;
+          text-shadow: 0 0 9px rgba(255, 205, 75, .65);
+          box-shadow: 0 2px 10px rgba(0, 0, 0, .2);
+          backdrop-filter: blur(8px);
+          pointer-events: none;
         }
 
         .all-products-pricing-overlay {
@@ -758,6 +790,15 @@ export default function ProductsPage() {
             right: 5px;
             padding: 4px 5px;
             font-size: 7px;
+          }
+
+          .all-products-weekly-offer-star {
+            top: 29px;
+            right: 5px;
+            width: 22px;
+            height: 22px;
+            border-radius: 6px;
+            font-size: 15px;
           }
 
           .all-products-pricing-overlay {
