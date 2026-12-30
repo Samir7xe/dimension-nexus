@@ -9,6 +9,7 @@ import {
 } from "@/components/LanguageProvider";
 import { useProductData } from "@/components/ProductDataProvider";
 import FashionShopLoadingOverlay from "@/components/FashionShopLoadingOverlay";
+import WeeklyDealActions from "@/components/WeeklyDealActions";
 
 type FashionProduct = {
   id: string;
@@ -782,14 +783,7 @@ export default function FashionPage() {
       </div>
 
       <section className="fashion-main">
-                <Link
-  href="/fashion/getups"
-  prefetch={true}
-  className="all-getups-link"
->
-          All Getup sets is Here <span aria-hidden="true">→</span>
-        </Link>
-
+        <WeeklyDealActions />
         <header className="fashion-page-heading">
           <span className="fashion-eyebrow">
             {t.discover}
@@ -876,35 +870,6 @@ export default function FashionPage() {
           margin: 0 0 19px;
         }
 
-        .all-getups-link {
-          width: 360px;
-          max-width: 100%;
-          height: 50px;
-          box-sizing: border-box;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 9px;
-          margin: 0 auto 22px;
-          border: 1px solid var(--cyan);
-          border-radius: 10px;
-          background: var(--panel);
-          color: var(--text);
-          font-size: 13px;
-          font-weight: 850;
-          text-decoration: none;
-          transition:
-            background .2s ease,
-            border-color .2s ease,
-            color .2s ease;
-        }
-
-        .all-getups-link:hover {
-          border-color: var(--cyan);
-          background: rgba(56, 223, 245, .1);
-          color: var(--cyan);
-        }
-        
         .fashion-eyebrow {
           color: var(--cyan);
           font-size: 9px;
