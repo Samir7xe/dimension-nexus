@@ -21,9 +21,7 @@ export default function WeeklyDealActions() {
         <span className="weekly-home-getup-icon" aria-hidden="true">
           ✧
         </span>
-
         <span className="weekly-home-label">All Getup</span>
-
         <span className="weekly-home-arrow" aria-hidden="true">
           ↗
         </span>
@@ -68,9 +66,14 @@ export default function WeeklyDealActions() {
         .weekly-home-offer-shell {
           position: relative;
           display: block;
-          width: 114px;
-          height: 53px;
-          flex: 0 0 114px;
+          width: 125px;
+          height: 58px;
+          flex: 0 0 125px;
+        }
+
+        .weekly-home-offer-shell :global(.offer-ribbon) {
+          transform: scale(1.2);
+          transform-origin: top right;
         }
 
         .weekly-home-best:hover {
