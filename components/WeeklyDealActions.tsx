@@ -8,27 +8,21 @@ export default function WeeklyDealActions() {
         href="/weekly-best-deals"
         className="weekly-home-button weekly-home-best"
       >
-        <span className="rakhi-corner rakhi-tl" aria-hidden="true">
-          <i />
-        </span>
-        <span className="rakhi-corner rakhi-tr" aria-hidden="true">
-          <i />
-        </span>
-        <span className="rakhi-corner rakhi-bl" aria-hidden="true">
-          <i />
-        </span>
-        <span className="rakhi-corner rakhi-br" aria-hidden="true">
-          <i />
-        </span>
+        <span className="best-offer-thread thread-left" aria-hidden="true" />
+        <span className="best-offer-thread thread-right" aria-hidden="true" />
+        <span className="best-offer-knot" aria-hidden="true" />
 
-        <span className="weekly-home-sparkle sparkle-left" aria-hidden="true">
+        <span className="best-offer-sparkle sparkle-left" aria-hidden="true">
           ✦
         </span>
+
         <span className="weekly-home-best-icon" aria-hidden="true">
           ✧
         </span>
+
         <span className="weekly-home-label">Best Offer</span>
-        <span className="weekly-home-sparkle sparkle-right" aria-hidden="true">
+
+        <span className="best-offer-sparkle sparkle-right" aria-hidden="true">
           ✦
         </span>
       </Link>
@@ -80,34 +74,36 @@ export default function WeeklyDealActions() {
             box-shadow .22s ease;
         }
 
-        .weekly-home-button::before {
+        /* Weekly Offer tag-inspired Best Offer button */
+        .weekly-home-best {
+          border: 1px solid #ffe8a5;
+          background:
+            radial-gradient(
+              ellipse at 50% 0%,
+              rgba(255,255,220,.42),
+              transparent 68%
+            ),
+            linear-gradient(
+              110deg,
+              #ffbd42,
+              #f07819 52%,
+              #dc3c27
+            );
+          color: #351405;
+          box-shadow:
+            0 3px 10px rgba(0,0,0,.25),
+            0 0 12px rgba(255,159,47,.38),
+            inset 0 1px 3px rgba(255,255,255,.55);
+        }
+
+        .weekly-home-best::before {
           content: "";
           position: absolute;
           inset: 3px;
           z-index: -1;
-          border: 1px solid rgba(255,255,255,.12);
+          border: 1px solid rgba(255,245,205,.45);
           border-radius: 9px;
           pointer-events: none;
-        }
-
-        .weekly-home-best {
-          border: 1px solid rgba(238,195,105,.75);
-          background:
-            radial-gradient(
-              ellipse at 50% 0%,
-              rgba(255,211,125,.2),
-              transparent 72%
-            ),
-            linear-gradient(
-              120deg,
-              #173b43,
-              #142b38 52%,
-              #352b1d
-            );
-          color: #ffe4a4;
-          box-shadow:
-            inset 0 0 15px rgba(255,204,108,.08),
-            0 3px 13px rgba(198,145,57,.12);
         }
 
         .weekly-home-best::after {
@@ -120,123 +116,59 @@ export default function WeeklyDealActions() {
           background: linear-gradient(
             90deg,
             transparent,
-            #ffe3a0,
+            #fff5c9,
             transparent
           );
-          opacity: .8;
+          opacity: .95;
         }
 
-        /* Small rakhi-style corner decorations */
-        .rakhi-corner {
+        /* Decorative tied thread */
+        .best-offer-thread {
           position: absolute;
-          z-index: 3;
-          width: 17px;
-          height: 15px;
+          top: 1px;
+          width: 25px;
+          height: 13px;
+          border-top: 2px solid #fff0b7;
+          border-radius: 50% 50% 0 0;
+          filter: drop-shadow(0 0 3px rgba(255,215,130,.95));
           pointer-events: none;
         }
 
-        .rakhi-corner::before {
-          content: "";
+        .thread-left {
+          left: calc(50% - 24px);
+          transform: rotate(24deg);
+        }
+
+        .thread-right {
+          right: calc(50% - 24px);
+          transform: rotate(-24deg);
+        }
+
+        .best-offer-knot {
           position: absolute;
-          width: 11px;
-          height: 7px;
-          border: 1px solid #f6d58c;
-          border-radius: 50%;
-          opacity: .9;
-        }
-
-        .rakhi-corner i {
-          position: absolute;
-          display: block;
-          width: 5px;
-          height: 5px;
-          border: 1px solid #fff0bd;
-          border-radius: 50%;
-          background: radial-gradient(circle, #ffe9a8, #b77b35);
-          box-shadow: 0 0 5px rgba(255,218,139,.45);
-        }
-
-        .rakhi-tl {
-          top: 3px;
-          left: 3px;
-          transform: rotate(-28deg);
-        }
-
-        .rakhi-tl::before {
-          top: 2px;
-          left: 1px;
-          border-right-color: transparent;
-        }
-
-        .rakhi-tl i {
           top: 8px;
-          left: 8px;
-        }
-
-        .rakhi-tr {
-          top: 3px;
-          right: 3px;
-          transform: rotate(28deg);
-        }
-
-        .rakhi-tr::before {
-          top: 2px;
-          right: 1px;
-          border-left-color: transparent;
-        }
-
-        .rakhi-tr i {
-          top: 8px;
-          right: 8px;
-        }
-
-        .rakhi-bl {
-          bottom: 3px;
-          left: 3px;
-          transform: rotate(28deg);
-        }
-
-        .rakhi-bl::before {
-          bottom: 2px;
-          left: 1px;
-          border-right-color: transparent;
-        }
-
-        .rakhi-bl i {
-          bottom: 8px;
-          left: 8px;
-        }
-
-        .rakhi-br {
-          right: 3px;
-          bottom: 3px;
-          transform: rotate(-28deg);
-        }
-
-        .rakhi-br::before {
-          right: 1px;
-          bottom: 2px;
-          border-left-color: transparent;
-        }
-
-        .rakhi-br i {
-          right: 8px;
-          bottom: 8px;
-        }
-
-        .weekly-home-best:hover {
-          border-color: #ffe2a0;
-          box-shadow:
-            inset 0 0 18px rgba(255,204,108,.12),
-            0 0 17px rgba(229,173,67,.2);
-          transform: translateY(-2px);
+          left: calc(50% - 4px);
+          z-index: 2;
+          width: 8px;
+          height: 8px;
+          border: 1.5px solid #fff2c5;
+          border-radius: 50%;
+          background: radial-gradient(
+            circle at 35% 30%,
+            #fff1b7,
+            #d18a25 70%
+          );
+          box-shadow: 0 0 7px rgba(255,213,115,.9);
+          pointer-events: none;
         }
 
         .weekly-home-best-icon {
-          color: #ffe3a0;
+          position: relative;
+          z-index: 2;
+          color: #4b1b08;
           font-size: 19px;
           line-height: 1;
-          text-shadow: 0 0 10px rgba(255,211,108,.7);
+          text-shadow: 0 1px 0 rgba(255,255,255,.3);
         }
 
         .weekly-home-label {
@@ -245,25 +177,36 @@ export default function WeeklyDealActions() {
           white-space: nowrap;
         }
 
-        .weekly-home-sparkle {
+        .best-offer-sparkle {
           position: absolute;
-          color: #ffe5a7;
+          z-index: 2;
+          color: #fff5c9;
           font-size: 10px;
           text-shadow: 0 0 8px currentColor;
           pointer-events: none;
         }
 
         .sparkle-left {
-          top: 6px;
+          bottom: 6px;
           left: 9px;
         }
 
         .sparkle-right {
           right: 9px;
           bottom: 6px;
-          color: #79e9dc;
+          color: #fff1b7;
         }
 
+        .weekly-home-best:hover {
+          border-color: #fff5c9;
+          box-shadow:
+            0 4px 14px rgba(0,0,0,.3),
+            0 0 19px rgba(255,159,47,.55),
+            inset 0 1px 4px rgba(255,255,255,.65);
+          transform: translateY(-2px);
+        }
+
+        /* All Getup button remains unchanged */
         .weekly-home-getup {
           border: 1px solid rgba(92,218,210,.65);
           background:
@@ -317,7 +260,7 @@ export default function WeeklyDealActions() {
             font-size: 11px;
           }
 
-          .weekly-home-sparkle {
+          .best-offer-sparkle {
             font-size: 8px;
           }
         }
