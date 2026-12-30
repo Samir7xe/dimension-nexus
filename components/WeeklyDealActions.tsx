@@ -8,17 +8,30 @@ export default function WeeklyDealActions() {
         href="/weekly-best-deals"
         className="weekly-home-button weekly-home-best"
       >
-        <span className="weekly-home-star" aria-hidden="true">★</span>
-        <span>Best Offer</span>
+        <span className="weekly-home-sparkle sparkle-left" aria-hidden="true">
+          ✦
+        </span>
+        <span className="weekly-home-best-icon" aria-hidden="true">
+          ✧
+        </span>
+        <span className="weekly-home-label">Best Offer</span>
+        <span className="weekly-home-sparkle sparkle-right" aria-hidden="true">
+          ✦
+        </span>
       </Link>
 
-      <button
-        type="button"
-        className="weekly-home-button weekly-home-placeholder"
-        aria-label="Coming soon"
+      <Link
+        href="/fashion/getups"
+        className="weekly-home-button weekly-home-getup"
       >
-        <span>Coming Soon</span>
-      </button>
+        <span className="weekly-home-getup-icon" aria-hidden="true">
+          ✧
+        </span>
+        <span className="weekly-home-label">All Getup</span>
+        <span className="weekly-home-arrow" aria-hidden="true">
+          ↗
+        </span>
+      </Link>
 
       <style>{`
         .weekly-home-actions {
@@ -31,52 +44,171 @@ export default function WeeklyDealActions() {
 
         .weekly-home-button {
           position: relative;
+          isolation: isolate;
           min-width: 0;
-          min-height: 46px;
+          min-height: 49px;
           display: flex;
           align-items: center;
           justify-content: center;
-          gap: 8px;
-          padding: 9px 8px;
-          border: 1px solid rgba(229,173,67,.48);
+          gap: 7px;
+          padding: 9px 7px;
+          overflow: hidden;
           border-radius: 12px;
-          background: linear-gradient(
-            135deg,
-            rgba(229,173,67,.15),
-            rgba(20,35,48,.92)
-          );
-          color: var(--text);
           font: inherit;
           font-size: 12px;
-          font-weight: 850;
+          font-weight: 900;
+          letter-spacing: .025em;
           text-align: center;
           text-decoration: none;
-          cursor: pointer;
-          transition: border-color .2s ease, transform .2s ease;
+          -webkit-tap-highlight-color: transparent;
+          transition:
+            transform .22s ease,
+            border-color .22s ease,
+            box-shadow .22s ease;
         }
 
-        .weekly-home-button:hover {
-          border-color: #e5ad43;
+        .weekly-home-button::before {
+          content: "";
+          position: absolute;
+          inset: 3px;
+          z-index: -1;
+          border: 1px solid rgba(255,255,255,.12);
+          border-radius: 9px;
+          pointer-events: none;
+        }
+
+        .weekly-home-best {
+          border: 1px solid rgba(238,195,105,.75);
+          background:
+            radial-gradient(
+              ellipse at 50% 0%,
+              rgba(255,211,125,.2),
+              transparent 72%
+            ),
+            linear-gradient(
+              120deg,
+              #173b43,
+              #142b38 52%,
+              #352b1d
+            );
+          color: #ffe4a4;
+          box-shadow:
+            inset 0 0 15px rgba(255,204,108,.08),
+            0 3px 13px rgba(198,145,57,.12);
+        }
+
+        .weekly-home-best::after {
+          content: "";
+          position: absolute;
+          top: 0;
+          left: 15%;
+          width: 70%;
+          height: 1px;
+          background: linear-gradient(
+            90deg,
+            transparent,
+            #ffe3a0,
+            transparent
+          );
+          opacity: .8;
+        }
+
+        .weekly-home-best:hover {
+          border-color: #ffe2a0;
+          box-shadow:
+            inset 0 0 18px rgba(255,204,108,.12),
+            0 0 17px rgba(229,173,67,.2);
           transform: translateY(-2px);
         }
 
-        .weekly-home-star {
-          color: #ffd36c;
-          font-size: 17px;
+        .weekly-home-best-icon {
+          color: #ffe3a0;
+          font-size: 19px;
           line-height: 1;
-          filter: drop-shadow(0 0 7px rgba(229,173,67,.65));
+          text-shadow: 0 0 10px rgba(255,211,108,.7);
         }
 
-        .weekly-home-placeholder {
-          border-color: var(--line);
-          background: var(--surface);
-          color: var(--muted);
-          cursor: default;
+        .weekly-home-label {
+          position: relative;
+          z-index: 2;
+          white-space: nowrap;
         }
 
-        .weekly-home-placeholder:hover {
-          border-color: var(--line);
-          transform: none;
+        .weekly-home-sparkle {
+          position: absolute;
+          color: #ffe5a7;
+          font-size: 10px;
+          text-shadow: 0 0 8px currentColor;
+          pointer-events: none;
+        }
+
+        .sparkle-left {
+          top: 6px;
+          left: 9px;
+        }
+
+        .sparkle-right {
+          right: 9px;
+          bottom: 6px;
+          color: #79e9dc;
+        }
+
+        .weekly-home-getup {
+          border: 1px solid rgba(92,218,210,.65);
+          background:
+            radial-gradient(
+              ellipse at 50% 0%,
+              rgba(91,224,213,.19),
+              transparent 72%
+            ),
+            linear-gradient(
+              120deg,
+              #103c49,
+              #102c3a 55%,
+              #153d3d
+            );
+          color: #c7fff3;
+          box-shadow:
+            inset 0 0 15px rgba(79,221,209,.08),
+            0 3px 13px rgba(51,192,183,.1);
+        }
+
+        .weekly-home-getup:hover {
+          border-color: #8af5e8;
+          box-shadow:
+            inset 0 0 18px rgba(79,221,209,.13),
+            0 0 17px rgba(51,192,183,.2);
+          transform: translateY(-2px);
+        }
+
+        .weekly-home-getup-icon {
+          color: #a1fff0;
+          font-size: 18px;
+          line-height: 1;
+          text-shadow: 0 0 9px rgba(91,224,213,.7);
+        }
+
+        .weekly-home-arrow {
+          color: #9df2e5;
+          font-size: 14px;
+          font-weight: 900;
+        }
+
+        @media(max-width: 360px) {
+          .weekly-home-actions {
+            gap: 7px;
+          }
+
+          .weekly-home-button {
+            gap: 5px;
+            min-height: 46px;
+            padding: 8px 4px;
+            font-size: 11px;
+          }
+
+          .weekly-home-sparkle {
+            font-size: 8px;
+          }
         }
 
         @media(prefers-reduced-motion:reduce) {
