@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
+import OfferRibbon from "@/components/OfferRibbon";
 
 type DealProduct = {
   id: string;
@@ -104,14 +105,17 @@ function getProductImage(product: DealProduct) {
 
 function ProductCard({ product }: { product: DealProduct }) {
   const image = getProductImage(product);
+
   const sellingPrice = formatPrice(
     product.sellingPrice,
     product.currency
   );
+
   const originalPrice = formatPrice(
     product.originalPrice,
     product.currency
   );
+
   const discount = getDiscount(
     product.sellingPrice,
     product.originalPrice
@@ -139,9 +143,7 @@ function ProductCard({ product }: { product: DealProduct }) {
           </div>
         )}
 
-        <span className="weekly-deal-star" aria-label="Weekly Best Deal">
-          ★
-        </span>
+        <OfferRibbon />
 
         {discount !== null && (
           <span className="weekly-deal-discount">
@@ -216,7 +218,7 @@ export default function WeeklyBestDealsPage() {
             (category) => category.products.length > 0
           )
         );
-      } catch (err) {
+      } catch {
         if (!controller.signal.aborted) {
           setError(true);
         }
@@ -297,7 +299,6 @@ export default function WeeklyBestDealsPage() {
             <p>
               New selected offers will appear here when available.
             </p>
-            <Link href="/products">Explore Products →</Link>
           </div>
         ) : (
           <div className="weekly-category-list">
@@ -519,23 +520,6 @@ export default function WeeklyBestDealsPage() {
           font-size: 34px;
         }
 
-        .weekly-deal-star {
-          position: absolute;
-          top: 8px;
-          right: 8px;
-          z-index: 2;
-          display: grid;
-          width: 27px;
-          height: 27px;
-          place-items: center;
-          border: 1px solid rgba(255,220,145,.65);
-          border-radius: 50%;
-          background: rgba(20,15,5,.78);
-          color: #ffd36c;
-          font-size: 15px;
-          filter: drop-shadow(0 0 7px rgba(229,173,67,.35));
-        }
-
         .weekly-deal-discount {
           position: absolute;
           top: 8px;
@@ -622,7 +606,6 @@ export default function WeeklyBestDealsPage() {
           font-size: 18px;
         }
 
-        .weekly-deals-state a,
         .weekly-deals-state button {
           display: inline-block;
           margin-top: 12px;
@@ -631,7 +614,6 @@ export default function WeeklyBestDealsPage() {
           border-radius: 8px;
           background: transparent;
           color: var(--cyan);
-          text-decoration: none;
           cursor: pointer;
           font-size: 11px;
           font-weight: 800;
@@ -734,14 +716,6 @@ export default function WeeklyBestDealsPage() {
             left: 5px;
             padding: 4px 5px;
             font-size: 7px;
-          }
-
-          .weekly-deal-star {
-            top: 5px;
-            right: 5px;
-            width: 23px;
-            height: 23px;
-            font-size: 13px;
           }
 
           .weekly-deal-pricing {
