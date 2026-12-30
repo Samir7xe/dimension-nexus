@@ -21,7 +21,7 @@ export default function WeeklyDealActions() {
         <span className="weekly-home-getup-icon" aria-hidden="true">
           ✧
         </span>
-        <span className="weekly-home-label">All Getup</span>
+        <span className="weekly-home-label">Outfit Combos</span>
         <span className="weekly-home-arrow" aria-hidden="true">
           ↗
         </span>
