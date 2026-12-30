@@ -8,6 +8,19 @@ export default function WeeklyDealActions() {
         href="/weekly-best-deals"
         className="weekly-home-button weekly-home-best"
       >
+        <span className="rakhi-corner rakhi-tl" aria-hidden="true">
+          <i />
+        </span>
+        <span className="rakhi-corner rakhi-tr" aria-hidden="true">
+          <i />
+        </span>
+        <span className="rakhi-corner rakhi-bl" aria-hidden="true">
+          <i />
+        </span>
+        <span className="rakhi-corner rakhi-br" aria-hidden="true">
+          <i />
+        </span>
+
         <span className="weekly-home-sparkle sparkle-left" aria-hidden="true">
           ✦
         </span>
@@ -111,6 +124,104 @@ export default function WeeklyDealActions() {
             transparent
           );
           opacity: .8;
+        }
+
+        /* Small rakhi-style corner decorations */
+        .rakhi-corner {
+          position: absolute;
+          z-index: 3;
+          width: 17px;
+          height: 15px;
+          pointer-events: none;
+        }
+
+        .rakhi-corner::before {
+          content: "";
+          position: absolute;
+          width: 11px;
+          height: 7px;
+          border: 1px solid #f6d58c;
+          border-radius: 50%;
+          opacity: .9;
+        }
+
+        .rakhi-corner i {
+          position: absolute;
+          display: block;
+          width: 5px;
+          height: 5px;
+          border: 1px solid #fff0bd;
+          border-radius: 50%;
+          background: radial-gradient(circle, #ffe9a8, #b77b35);
+          box-shadow: 0 0 5px rgba(255,218,139,.45);
+        }
+
+        .rakhi-tl {
+          top: 3px;
+          left: 3px;
+          transform: rotate(-28deg);
+        }
+
+        .rakhi-tl::before {
+          top: 2px;
+          left: 1px;
+          border-right-color: transparent;
+        }
+
+        .rakhi-tl i {
+          top: 8px;
+          left: 8px;
+        }
+
+        .rakhi-tr {
+          top: 3px;
+          right: 3px;
+          transform: rotate(28deg);
+        }
+
+        .rakhi-tr::before {
+          top: 2px;
+          right: 1px;
+          border-left-color: transparent;
+        }
+
+        .rakhi-tr i {
+          top: 8px;
+          right: 8px;
+        }
+
+        .rakhi-bl {
+          bottom: 3px;
+          left: 3px;
+          transform: rotate(28deg);
+        }
+
+        .rakhi-bl::before {
+          bottom: 2px;
+          left: 1px;
+          border-right-color: transparent;
+        }
+
+        .rakhi-bl i {
+          bottom: 8px;
+          left: 8px;
+        }
+
+        .rakhi-br {
+          right: 3px;
+          bottom: 3px;
+          transform: rotate(-28deg);
+        }
+
+        .rakhi-br::before {
+          right: 1px;
+          bottom: 2px;
+          border-left-color: transparent;
+        }
+
+        .rakhi-br i {
+          right: 8px;
+          bottom: 8px;
         }
 
         .weekly-home-best:hover {
