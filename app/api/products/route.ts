@@ -538,6 +538,13 @@ export async function GET(request: NextRequest) {
 
           publishedAt: true,
 
+          weeklyOffer: {
+            select: {
+              isEnabled: true,
+              endsAt: true,
+            },
+          },
+
           category: {
             select: {
               id: true,
@@ -719,6 +726,12 @@ export async function GET(request: NextRequest) {
 
         return {
           ...product,
+
+          weeklyOfferActive: Boolean(
+            product.weeklyOffer?.isEnabled &&
+            product.weeklyOffer.endsAt &&
+            product.weeklyOffer.endsAt.getTime() > Date.now()
+          ),
 
           sellingPrice,
           originalPrice,
