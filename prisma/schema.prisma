@@ -39,6 +39,7 @@ enum FashionAgeGroup {
 enum CategoryScope {
   FASHION
   APPLICATION_PRODUCT
+  WEEKLY_OFFER
 }
 
 enum DownloadMode {
@@ -168,8 +169,8 @@ model Product {
   subcategoryId       String?
 
   configuration       Json?
-  websiteUrl          String?
-  accessUrl           String?
+  websiteUrl           String?
+  accessUrl            String?
 
   // Fashion affiliate seller URL — separate from generic marketplace URLs.
   fashionAffiliateUrl String?
@@ -194,8 +195,8 @@ model Product {
   updatedAt           DateTime      @updatedAt
 
   logo                MediaAsset?   @relation("ProductLogo", fields: [logoMediaId], references: [id], onDelete: SetNull)
-  category            Category?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  subcategory         Subcategory?  @relation(fields: [subcategoryId], references: [id], onDelete: SetNull)
+  category            Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  subcategory         Subcategory? @relation(fields: [subcategoryId], references: [id], onDelete: SetNull)
 
   mediaItems          ProductMedia[]
   downloadConfig      ProductDownloadConfig?
@@ -209,6 +210,9 @@ model Product {
   wishlists           ProductWishlist[]
   views               ProductView[]
   updateSubscriptions ProductUpdateSubscription[]
+
+  // A product can belong to only one Weekly Offer at a time.
+  weeklyOffer         WeeklyOfferProduct?
 
   alternativesFrom    ProductAlternative[] @relation("AlternativeSource")
   alternativesTo      ProductAlternative[] @relation("AlternativeTarget")
@@ -257,11 +261,31 @@ model Category {
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
 
-  products      Product[]
-  subcategories Subcategory[]
+  products             Product[]
+  subcategories        Subcategory[]
+  weeklyOfferProducts  WeeklyOfferProduct[]
 
   @@unique([scope, slug])
   @@index([scope, displayOrder])
+}
+
+// Weekly Best Deals product assignment.
+// Each product can have only one Weekly Offer assignment.
+// Disabling or expiring an offer never deletes the original product.
+model WeeklyOfferProduct {
+  id         String   @id @default(cuid())
+  productId  String   @unique
+  categoryId String
+  isEnabled  Boolean  @default(false)
+  endsAt     DateTime?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@index([categoryId, isEnabled, endsAt])
+  @@index([isEnabled, endsAt])
 }
 
 model Subcategory {
@@ -286,7 +310,7 @@ model MediaAsset {
   id                 String        @id @default(cuid())
   name               String
   fileName           String
-  fileUrl            String
+  fileUrl             String
   storageKey         String?
   mimeType           String?
   mediaType          MediaType     @default(OTHER)
@@ -563,7 +587,7 @@ model FashionProductColorImage {
   colorName    String
   displayOrder Int        @default(0)
   createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  updatedAt   DateTime   @updatedAt
 
   product      Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
   media        MediaAsset @relation(fields: [mediaId], references: [id], onDelete: Cascade)
