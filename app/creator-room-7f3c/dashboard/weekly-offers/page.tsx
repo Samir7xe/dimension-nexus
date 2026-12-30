@@ -1,3 +1,4 @@
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -556,31 +557,49 @@ export default async function WeeklyOffersPage({
                 </select>
               </label>
 
-              <label>
-                Existing Fashion Product
+              <div className="product-picker-field">
+                <span className="product-picker-label">
+                  Existing Fashion Product
+                </span>
 
-                <select
-                  name="productId"
-                  required
-                  defaultValue=""
-                >
-                  <option value="" disabled>
-                    Select Existing Product
-                  </option>
-
+                <div className="product-picker">
                   {availableProducts.map((product) => (
-                    <option
+                    <label
+                      className="product-picker-item"
                       key={product.id}
-                      value={product.id}
                     >
-                      {product.name}
-                      {product.publishStatus !== "published"
-                        ? ` (${product.publishStatus})`
-                        : ""}
-                    </option>
+                      <input
+                        type="radio"
+                        name="productId"
+                        value={product.id}
+                        required
+                      />
+
+                      <span className="product-picker-info">
+                        <strong>{product.name}</strong>
+
+                        <small>
+                          {product.category?.name || "Uncategorized"}
+                        </small>
+
+                        <small>
+                          Selling Price:{" "}
+                          {product.sellingPrice?.toString() || "Not set"}
+                          {" · "}
+                          Original Price:{" "}
+                          {product.originalPrice?.toString() || "Not set"}
+                        </small>
+
+                        {product.publishStatus !== "published" && (
+                          <small className="product-picker-status">
+                            {product.publishStatus}
+                          </small>
+                        )}
+                      </span>
+                    </label>
                   ))}
-                </select>
-              </label>
+                </div>
+              </div>
 
               <button type="submit" className="add-button">
                 + Add Selected Product
@@ -1002,6 +1021,81 @@ export default async function WeeklyOffersPage({
           font-size: 11px;
           font-weight: 850;
           cursor: pointer;
+        }
+
+        /* SCROLLABLE PRODUCT PICKER */
+        .product-picker-field {
+          min-width: 0;
+          display: grid;
+          gap: 8px;
+        }
+
+        .product-picker-label {
+          color: var(--text);
+          font-size: 11px;
+          font-weight: 700;
+        }
+
+        .product-picker {
+          height: 350px;
+          overflow-y: auto;
+          overscroll-behavior: contain;
+          border: 1px solid rgba(128,160,180,.35);
+          border-radius: 10px;
+          background: var(--surface-strong);
+          scrollbar-width: thin;
+        }
+
+        .product-picker-item {
+          display: flex !important;
+          grid-template-columns: none !important;
+          align-items: flex-start;
+          gap: 11px !important;
+          padding: 12px;
+          border-bottom: 1px solid rgba(128,160,180,.18);
+          cursor: pointer;
+        }
+
+        .product-picker-item:last-child {
+          border-bottom: 0;
+        }
+
+        .product-picker-item > input[type="radio"] {
+          width: 17px;
+          min-width: 17px;
+          height: 17px;
+          min-height: 17px;
+          margin: 2px 0 0;
+          padding: 0;
+          accent-color: #e5ad43;
+        }
+
+        .product-picker-info {
+          min-width: 0;
+          display: grid;
+          gap: 5px;
+        }
+
+        .product-picker-info strong {
+          color: var(--text);
+          font-size: 11px;
+          overflow-wrap: anywhere;
+        }
+
+        .product-picker-info small {
+          color: var(--muted);
+          font-size: 9px;
+          line-height: 1.5;
+          overflow-wrap: anywhere;
+        }
+
+        .product-picker-info .product-picker-status {
+          color: #e5ad43;
+          text-transform: capitalize;
+        }
+
+        .product-picker-item:has(input:checked) {
+          background: rgba(229,173,67,.10);
         }
 
         .notice {
