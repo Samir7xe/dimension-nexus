@@ -5,6 +5,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
 import AdminShell from "../../admin-shell";
+import WeeklyOfferProductPicker from "@/components/WeeklyOfferProductPicker";
 
 const PAGE_PATH = "/creator-room-7f3c/dashboard/weekly-offers";
 const IST_OFFSET = "+05:30";
@@ -313,6 +314,15 @@ export default async function WeeklyOffersPage({
         isVisible: true,
         sellingPrice: true,
         originalPrice: true,
+        logo: {
+          select: {
+            id: true,
+            name: true,
+            mediaType: true,
+            mimeType: true,
+            altText: true,
+          },
+        },
         category: {
           select: { name: true },
         },
@@ -562,43 +572,20 @@ export default async function WeeklyOffersPage({
                   Existing Fashion Product
                 </span>
 
-                <div className="product-picker">
-                  {availableProducts.map((product) => (
-                    <label
-                      className="product-picker-item"
-                      key={product.id}
-                    >
-                      <input
-                        type="radio"
-                        name="productId"
-                        value={product.id}
-                        required
-                      />
-
-                      <span className="product-picker-info">
-                        <strong>{product.name}</strong>
-
-                        <small>
-                          {product.category?.name || "Uncategorized"}
-                        </small>
-
-                        <small>
-                          Selling Price:{" "}
-                          {product.sellingPrice?.toString() || "Not set"}
-                          {" · "}
-                          Original Price:{" "}
-                          {product.originalPrice?.toString() || "Not set"}
-                        </small>
-
-                        {product.publishStatus !== "published" && (
-                          <small className="product-picker-status">
-                            {product.publishStatus}
-                          </small>
-                        )}
-                      </span>
-                    </label>
-                  ))}
-                </div>
+                <WeeklyOfferProductPicker
+                  products={availableProducts.map((product) => ({
+                    id: product.id,
+                    name: product.name,
+                    publishStatus: product.publishStatus,
+                    sellingPrice:
+                      product.sellingPrice?.toString() || "",
+                    originalPrice:
+                      product.originalPrice?.toString() || "",
+                    categoryName:
+                      product.category?.name || "Uncategorized",
+                    logo: product.logo,
+                  }))}
+                />
               </div>
 
               <button type="submit" className="add-button">
@@ -1023,7 +1010,6 @@ export default async function WeeklyOffersPage({
           cursor: pointer;
         }
 
-        /* SCROLLABLE PRODUCT PICKER */
         .product-picker-field {
           min-width: 0;
           display: grid;
@@ -1034,68 +1020,6 @@ export default async function WeeklyOffersPage({
           color: var(--text);
           font-size: 11px;
           font-weight: 700;
-        }
-
-        .product-picker {
-          height: 350px;
-          overflow-y: auto;
-          overscroll-behavior: contain;
-          border: 1px solid rgba(128,160,180,.35);
-          border-radius: 10px;
-          background: var(--surface-strong);
-          scrollbar-width: thin;
-        }
-
-        .product-picker-item {
-          display: flex !important;
-          grid-template-columns: none !important;
-          align-items: flex-start;
-          gap: 11px !important;
-          padding: 12px;
-          border-bottom: 1px solid rgba(128,160,180,.18);
-          cursor: pointer;
-        }
-
-        .product-picker-item:last-child {
-          border-bottom: 0;
-        }
-
-        .product-picker-item > input[type="radio"] {
-          width: 17px;
-          min-width: 17px;
-          height: 17px;
-          min-height: 17px;
-          margin: 2px 0 0;
-          padding: 0;
-          accent-color: #e5ad43;
-        }
-
-        .product-picker-info {
-          min-width: 0;
-          display: grid;
-          gap: 5px;
-        }
-
-        .product-picker-info strong {
-          color: var(--text);
-          font-size: 11px;
-          overflow-wrap: anywhere;
-        }
-
-        .product-picker-info small {
-          color: var(--muted);
-          font-size: 9px;
-          line-height: 1.5;
-          overflow-wrap: anywhere;
-        }
-
-        .product-picker-info .product-picker-status {
-          color: #e5ad43;
-          text-transform: capitalize;
-        }
-
-        .product-picker-item:has(input:checked) {
-          background: rgba(229,173,67,.10);
         }
 
         .notice {
