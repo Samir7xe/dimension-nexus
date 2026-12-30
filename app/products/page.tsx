@@ -281,6 +281,8 @@ export default function ProductsPage() {
           <div className="all-products-grid">
             {products.map((product) => {
               const image = getProductImage(product);
+              const isWeeklyOffer =
+                product.weeklyOfferActive === true;
 
               const sellingPrice = formatPrice(
                 product.sellingPrice,
@@ -336,12 +338,12 @@ export default function ProductsPage() {
                       </span>
                     )}
 
-                    <span className="all-products-type">
-                      FASHION
-                    </span>
-
-                    {product.weeklyOfferActive === true && (
+                    {isWeeklyOffer ? (
                       <OfferRibbon />
+                    ) : (
+                      <span className="all-products-type">
+                        FASHION
+                      </span>
                     )}
 
                     {(sellingPrice || originalPrice) && (
@@ -361,7 +363,13 @@ export default function ProductsPage() {
                     )}
                   </div>
 
-                  <div className="all-products-card-info">
+                  <div
+                    className={`all-products-card-info ${
+                      isWeeklyOffer
+                        ? "weekly-offer-card-info"
+                        : ""
+                    }`}
+                  >
                     <h2>{product.name}</h2>
                   </div>
                 </Link>
@@ -587,6 +595,22 @@ export default function ProductsPage() {
           overflow-wrap: anywhere;
           -webkit-line-clamp: 2;
           -webkit-box-orient: vertical;
+        }
+
+        /* Orange product-name area for active Weekly Offers only */
+        .all-products-card-info.weekly-offer-card-info {
+          background: linear-gradient(
+            110deg,
+            #ffbd59,
+            #f28b2c 55%,
+            #e87824
+          );
+          border-top: 1px solid rgba(255,205,130,.8);
+        }
+
+        .all-products-card-info.weekly-offer-card-info h2 {
+          color: #321707;
+          text-shadow: 0 1px 0 rgba(255,255,255,.2);
         }
 
         .all-products-skeleton-card {
