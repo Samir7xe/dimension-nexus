@@ -1,4 +1,3 @@
-
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -26,6 +25,51 @@ function refreshWeeklyOfferPages() {
 function getText(formData: FormData, key: string) {
   const value = formData.get(key);
   return typeof value === "string" ? value.trim() : "";
+}
+
+function makeSlug(value: string) {
+  return value
+    .normalize("NFKC")
+    .toLowerCase()
+    .trim()
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 100);
+}
+
+async function createWeeklyOfferCategory(formData: FormData) {
+  "use server";
+
+  await requireAdmin();
+
+  const name = getText(formData, "name");
+  const slug = makeSlug(name);
+
+  if (!name || name.length > 100 || !slug) {
+    redirect(`${PAGE_PATH}?error=category-invalid`);
+  }
+
+  try {
+    const lastCategory = await prisma.category.findFirst({
+      where: { scope: "WEEKLY_OFFER" },
+      orderBy: { displayOrder: "desc" },
+      select: { displayOrder: true },
+    });
+
+    await prisma.category.create({
+      data: {
+        name,
+        slug,
+        scope: "WEEKLY_OFFER",
+        displayOrder: (lastCategory?.displayOrder ?? -1) + 1,
+      },
+    });
+  } catch {
+    redirect(`${PAGE_PATH}?error=category-duplicate`);
+  }
+
+  refreshWeeklyOfferPages();
+  redirect(`${PAGE_PATH}?success=category-created`);
 }
 
 function parseIstDateTime(date: string, time: string) {
@@ -150,6 +194,7 @@ async function updateWeeklyOfferProduct(formData: FormData) {
   });
 
   refreshWeeklyOfferPages();
+
   redirect(
     `${PAGE_PATH}?success=${enabled ? "enabled" : "disabled"}`
   );
@@ -198,20 +243,26 @@ function formatDate(value: Date | null) {
 }
 
 const errors: Record<string, string> = {
+  "category-invalid": "সঠিক Weekly Offer Category Name লিখুন।",
+  "category-duplicate":
+    "এই Category Name বা Slug আগে থেকেই রয়েছে। অন্য নাম ব্যবহার করুন।",
   selection: "Category এবং Product নির্বাচন করুন।",
   category: "Weekly Offer Category পাওয়া যায়নি।",
   product: "নির্বাচিত Fashion Product পাওয়া যায়নি।",
-  assigned: "এই Product ইতিমধ্যে একটি Weekly Offer Category-তে যুক্ত আছে।",
+  assigned:
+    "এই Product ইতিমধ্যে একটি Weekly Offer Category-তে যুক্ত আছে।",
   invalid: "অনুরোধটি সঠিক নয়।",
   notfound: "Weekly Offer Product পাওয়া যায়নি।",
   endtime: "ON করার জন্য ভবিষ্যতের সঠিক End Date এবং End Time দিন।",
 };
 
 const successes: Record<string, string> = {
+  "category-created": "Weekly Offer Category তৈরি হয়েছে।",
   added: "Product Weekly Offer Category-তে যুক্ত হয়েছে।",
   enabled: "Weekly Offer চালু হয়েছে।",
   disabled: "Weekly Offer বন্ধ হয়েছে।",
-  removed: "Product Weekly Offer থেকে সরানো হয়েছে। মূল Product অক্ষত আছে।",
+  removed:
+    "Product Weekly Offer থেকে সরানো হয়েছে। মূল Product অক্ষত আছে।",
 };
 
 export const dynamic = "force-dynamic";
@@ -268,9 +319,7 @@ export default async function WeeklyOffersPage({
     }),
 
     prisma.weeklyOfferProduct.findMany({
-      orderBy: [
-        { createdAt: "desc" },
-      ],
+      orderBy: [{ createdAt: "desc" }],
       include: {
         category: {
           select: {
@@ -391,38 +440,116 @@ export default async function WeeklyOffersPage({
           </div>
         )}
 
+        {/* CREATE CATEGORY */}
+        <section className="panel">
+          <div className="section-heading">
+            <span className="eyebrow">
+              CREATE WEEKLY OFFER CATEGORY
+            </span>
+
+            <h2>Add New Offer Category</h2>
+
+            <p>
+              Weekly Best Deals-এর জন্য নতুন Category তৈরি করুন।
+              শুধু Category Name দিলেই হবে।
+            </p>
+          </div>
+
+          <form
+            action={createWeeklyOfferCategory}
+            className="category-create-form"
+          >
+            <label>
+              Category Name
+
+              <input
+                type="text"
+                name="name"
+                required
+                maxLength={100}
+                placeholder="Enter Weekly Offer Category name"
+              />
+            </label>
+
+            <button type="submit" className="add-button">
+              + Add Category
+            </button>
+          </form>
+
+          <div className="created-category-list">
+            <div className="created-category-heading">
+              <strong>Created Weekly Offer Categories</strong>
+              <span>{categories.length}</span>
+            </div>
+
+            {categories.length === 0 ? (
+              <div className="empty">
+                এখনো কোনো Weekly Offer Category তৈরি করা হয়নি।
+              </div>
+            ) : (
+              <div className="created-category-items">
+                {categories.map((category, index) => (
+                  <div
+                    className="created-category-item"
+                    key={category.id}
+                  >
+                    <span>
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+
+                    <strong>{category.name}</strong>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* ADD EXISTING PRODUCT */}
         <section className="panel">
           <div className="section-heading">
             <span className="eyebrow">ADD EXISTING PRODUCT</span>
+
             <h2>Add Product to Weekly Offer</h2>
+
             <p>
-              একটি Category নির্বাচন করুন। এরপর সেই Category-তে
-              যোগ করার জন্য আগে থেকে থাকা Fashion Product নির্বাচন করুন।
+              একটি Weekly Offer Category নির্বাচন করুন। এরপর আগে
+              থেকে থাকা Fashion Product নির্বাচন করে যুক্ত করুন।
             </p>
           </div>
 
           {categories.length === 0 ? (
             <div className="empty">
-              প্রথমে Category Management থেকে Weekly Offer Category তৈরি করুন।
-              <Link href="/creator-room-7f3c/information/categories?scope=application">
-                Category Management খুলুন →
-              </Link>
+              Product যুক্ত করার আগে উপরের ফর্ম থেকে একটি Weekly
+              Offer Category তৈরি করুন।
             </div>
           ) : availableProducts.length === 0 ? (
             <div className="empty">
-              যোগ করার মতো নতুন Fashion Product নেই। Product ইতিমধ্যে
-              যুক্ত থাকলে সেটি আবার যোগ করা যাবে না।
+              যোগ করার মতো নতুন Fashion Product নেই। Product
+              ইতিমধ্যে যুক্ত থাকলে সেটি আবার যোগ করা যাবে না।
             </div>
           ) : (
-            <form action={addWeeklyOfferProduct} className="add-form">
+            <form
+              action={addWeeklyOfferProduct}
+              className="add-form"
+            >
               <label>
                 Weekly Offer Category
-                <select name="categoryId" required defaultValue="">
+
+                <select
+                  name="categoryId"
+                  required
+                  defaultValue=""
+                >
                   <option value="" disabled>
                     Select Offer Category
                   </option>
+
                   {categories.map((category) => (
-                    <option key={category.id} value={category.id}>
+                    <option
+                      key={category.id}
+                      value={category.id}
+                    >
                       {category.name}
                     </option>
                   ))}
@@ -431,12 +558,21 @@ export default async function WeeklyOffersPage({
 
               <label>
                 Existing Fashion Product
-                <select name="productId" required defaultValue="">
+
+                <select
+                  name="productId"
+                  required
+                  defaultValue=""
+                >
                   <option value="" disabled>
                     Select Existing Product
                   </option>
+
                   {availableProducts.map((product) => (
-                    <option key={product.id} value={product.id}>
+                    <option
+                      key={product.id}
+                      value={product.id}
+                    >
                       {product.name}
                       {product.publishStatus !== "published"
                         ? ` (${product.publishStatus})`
@@ -453,13 +589,16 @@ export default async function WeeklyOffersPage({
           )}
         </section>
 
+        {/* ASSIGNED PRODUCTS */}
         <section className="panel">
           <div className="section-heading">
             <span className="eyebrow">OFFER DIRECTORY</span>
+
             <h2>Assigned Products</h2>
+
             <p>
-              এখান থেকে Offer ON/OFF, End Date, End Time এবং Remove
-              পরিচালনা করুন।
+              এখান থেকে Offer ON/OFF, End Date, End Time এবং
+              Remove পরিচালনা করুন।
             </p>
           </div>
 
@@ -490,13 +629,17 @@ export default async function WeeklyOffersPage({
 
                       <div className="offer-product-info">
                         <h3>{item.product.name}</h3>
+
                         <span>
                           Original Category:{" "}
-                          {item.product.category?.name || "Uncategorized"}
+                          {item.product.category?.name ||
+                            "Uncategorized"}
                         </span>
+
                         <span>
                           Weekly Offer Category: {item.category.name}
                         </span>
+
                         <span className="product-slug">
                           /products/{item.product.slug}
                         </span>
@@ -522,12 +665,16 @@ export default async function WeeklyOffersPage({
                     <div className="offer-meta">
                       <span>
                         Selling Price:{" "}
-                        {item.product.sellingPrice?.toString() || "Not set"}
+                        {item.product.sellingPrice?.toString() ||
+                          "Not set"}
                       </span>
+
                       <span>
                         Original Price:{" "}
-                        {item.product.originalPrice?.toString() || "Not set"}
+                        {item.product.originalPrice?.toString() ||
+                          "Not set"}
                       </span>
+
                       <span>
                         End: {formatDate(item.endsAt)}
                       </span>
@@ -545,9 +692,12 @@ export default async function WeeklyOffersPage({
 
                       <label>
                         Offer Status
+
                         <select
                           name="enabled"
-                          defaultValue={item.isEnabled ? "true" : "false"}
+                          defaultValue={
+                            item.isEnabled ? "true" : "false"
+                          }
                         >
                           <option value="false">OFF</option>
                           <option value="true">ON</option>
@@ -556,25 +706,28 @@ export default async function WeeklyOffersPage({
 
                       <label>
                         End Date
+
                         <input
                           type="date"
                           name="endDate"
                           defaultValue={parts.date}
-                          required={false}
                         />
                       </label>
 
                       <label>
                         End Time
+
                         <input
                           type="time"
                           name="endTime"
                           defaultValue={parts.time}
-                          required={false}
                         />
                       </label>
 
-                      <button type="submit" className="save-button">
+                      <button
+                        type="submit"
+                        className="save-button"
+                      >
                         Save Offer Settings
                       </button>
                     </form>
@@ -591,6 +744,7 @@ export default async function WeeklyOffersPage({
                           name="id"
                           value={item.id}
                         />
+
                         <button
                           type="submit"
                           className="remove-button"
@@ -608,8 +762,8 @@ export default async function WeeklyOffersPage({
 
         <div className="safety-note">
           <strong>Important:</strong> Remove করলে শুধু Weekly Offer
-          assignment মুছে যাবে। মূল Fashion Product, তার ছবি, দাম এবং
-          Product View অপরিবর্তিত থাকবে।
+          assignment মুছে যাবে। মূল Fashion Product, তার ছবি, দাম
+          এবং Product View অপরিবর্তিত থাকবে।
         </div>
       </main>
 
@@ -739,13 +893,6 @@ export default async function WeeklyOffersPage({
           margin: 0;
         }
 
-        .add-form {
-          display: grid;
-          grid-template-columns: repeat(2,minmax(0,1fr));
-          gap: 13px;
-          margin-top: 18px;
-        }
-
         .weekly-admin label {
           min-width: 0;
           display: grid;
@@ -774,6 +921,74 @@ export default async function WeeklyOffersPage({
         .weekly-admin select:focus {
           border-color: #e5ad43;
           box-shadow: 0 0 0 2px rgba(229,173,67,.12);
+        }
+
+        .category-create-form {
+          display: grid;
+          grid-template-columns: minmax(0,1fr) auto;
+          align-items: end;
+          gap: 12px;
+          margin-top: 18px;
+        }
+
+        .created-category-list {
+          margin-top: 20px;
+        }
+
+        .created-category-heading {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 10px;
+          margin-bottom: 10px;
+          color: var(--text);
+          font-size: 11px;
+        }
+
+        .created-category-heading span {
+          padding: 5px 9px;
+          border: 1px solid rgba(229,173,67,.3);
+          border-radius: 20px;
+          color: #e5ad43;
+          font-size: 10px;
+        }
+
+        .created-category-items {
+          display: grid;
+          grid-template-columns: repeat(2,minmax(0,1fr));
+          gap: 8px;
+        }
+
+        .created-category-item {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          min-width: 0;
+          padding: 11px;
+          border: 1px solid rgba(128,160,180,.23);
+          border-radius: 9px;
+          background: var(--surface-strong);
+        }
+
+        .created-category-item span {
+          flex-shrink: 0;
+          color: #e5ad43;
+          font-size: 10px;
+          font-weight: 850;
+        }
+
+        .created-category-item strong {
+          min-width: 0;
+          color: var(--text);
+          font-size: 11px;
+          overflow-wrap: anywhere;
+        }
+
+        .add-form {
+          display: grid;
+          grid-template-columns: repeat(2,minmax(0,1fr));
+          gap: 13px;
+          margin-top: 18px;
         }
 
         .add-button,
@@ -820,12 +1035,6 @@ export default async function WeeklyOffersPage({
           font-size: 11px;
           line-height: 1.8;
           text-align: center;
-        }
-
-        .empty a {
-          color: var(--cyan);
-          text-decoration: none;
-          font-weight: 750;
         }
 
         .offer-list {
@@ -997,7 +1206,9 @@ export default async function WeeklyOffersPage({
             padding: 15px;
           }
 
-          .add-form {
+          .add-form,
+          .category-create-form,
+          .created-category-items {
             grid-template-columns: minmax(0,1fr);
           }
 
