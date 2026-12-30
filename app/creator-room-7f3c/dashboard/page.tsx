@@ -180,12 +180,21 @@ export default function AdminDashboardPage() {
               href="/creator-room-7f3c/dashboard/products/application_product"
               icon="▣"
             />
+
             <DashboardCard
-  title="Fashion Full Getup"
-  subtitle="Manage complete fashion getups"
-  href="/creator-room-7f3c/dashboard/fashion-getups"
-  icon="✦"
-/>
+              title="Fashion Full Getup"
+              subtitle="Manage complete fashion getups"
+              href="/creator-room-7f3c/dashboard/fashion-getups"
+              icon="✦"
+            />
+
+            <DashboardCard
+              title="Weekly Offer"
+              subtitle="Manage Weekly Best Deals products"
+              href="/creator-room-7f3c/dashboard/weekly-offers"
+              icon="★"
+              className="weekly-offer-dashboard-card"
+            />
           </div>
         </section>
 
@@ -512,6 +521,27 @@ export default function AdminDashboardPage() {
           text-align: left;
         }
 
+        /* Weekly Offer card */
+        .weekly-offer-dashboard-card {
+          border-color: #a77d32;
+          background:
+            radial-gradient(circle at 100% 0%, #e5ad4330, transparent 48%),
+            linear-gradient(135deg, #302817, #172438);
+        }
+
+        .weekly-offer-dashboard-card .card-icon {
+          border-color: #b58a3e;
+          background: #49391d;
+          color: #f5cc70;
+        }
+
+        .weekly-offer-dashboard-card:hover {
+          border-color: #f0c35d;
+          background:
+            radial-gradient(circle at 100% 0%, #e5ad4340, transparent 48%),
+            linear-gradient(135deg, #3b301c, #1b2b3e);
+        }
+
         /* Standard cards */
         .dashboard-card {
           position: relative;
@@ -723,6 +753,24 @@ export default function AdminDashboardPage() {
         html[data-theme="light"] .dashboard-card:hover {
           border-color: #079db8;
           background: #eaf6f7;
+        }
+
+        html[data-theme="light"] .weekly-offer-dashboard-card {
+          border-color: #d8b86b;
+          background:
+            radial-gradient(circle at 100% 0%, #e5ad4325, transparent 48%),
+            linear-gradient(135deg, #fffaf0, #f0f7f8);
+        }
+
+        html[data-theme="light"] .weekly-offer-dashboard-card .card-icon {
+          border-color: #e2c47e;
+          background: #fff1cf;
+          color: #9a6b12;
+        }
+
+        html[data-theme="light"] .weekly-offer-dashboard-card:hover {
+          border-color: #c28b25;
+          background: #fff5df;
         }
 
         html[data-theme="light"] .footer-brand strong {
