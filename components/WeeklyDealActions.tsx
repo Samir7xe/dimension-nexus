@@ -96,7 +96,7 @@ export default function WeeklyDealActions() {
         }
 
         .weekly-home-offer-shell :global(.offer-ribbon-tag) {
-          top: 21px;
+          top: -5px;
         }
 
         .weekly-home-best:hover {
