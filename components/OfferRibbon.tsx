@@ -1,72 +1,95 @@
 
 export default function OfferRibbon() {
   return (
-    <span className="offer-ribbon" aria-label="Special Offer">
-      <span className="offer-ribbon-thread" />
-      <span className="offer-ribbon-knot">✦</span>
-      <span className="offer-ribbon-tag">OFFER</span>
+    <span className="offer-ribbon" aria-label="Weekly Offer">
+      <span className="offer-ribbon-string offer-string-left" />
+      <span className="offer-ribbon-string offer-string-right" />
+      <span className="offer-ribbon-knot" />
+      <span className="offer-ribbon-tag">
+        <span className="offer-ribbon-hole" />
+        WEEKLY OFFER
+      </span>
 
       <style>{`
         .offer-ribbon {
           position: absolute;
-          top: 7px;
-          right: 7px;
+          top: 5px;
+          right: 5px;
           z-index: 5;
-          width: 43px;
+          width: 104px;
           height: 43px;
           pointer-events: none;
+          filter: drop-shadow(0 2px 3px rgba(0,0,0,.4));
         }
 
-        .offer-ribbon-thread {
+        .offer-ribbon-string {
           position: absolute;
           top: 1px;
-          right: 8px;
-          width: 25px;
-          height: 19px;
-          border-top: 1.5px solid #f7d98b;
-          border-right: 1.5px solid #f7d98b;
-          border-radius: 0 12px 0 0;
-          transform: rotate(12deg);
-          filter: drop-shadow(0 1px 1px rgba(0,0,0,.4));
+          width: 24px;
+          height: 17px;
+          border-top: 2px solid #ffe9a8;
+          border-radius: 50% 50% 0 0;
+          filter: drop-shadow(0 0 2px rgba(255,215,130,.8));
+        }
+
+        .offer-string-left {
+          left: 29px;
+          transform: rotate(24deg);
+        }
+
+        .offer-string-right {
+          right: 29px;
+          transform: rotate(-24deg);
         }
 
         .offer-ribbon-knot {
           position: absolute;
-          top: 12px;
-          right: 8px;
+          top: 10px;
+          left: 49px;
           z-index: 2;
-          display: grid;
-          width: 11px;
-          height: 11px;
-          place-items: center;
-          border: 1px solid #ffe9ae;
+          width: 9px;
+          height: 9px;
+          border: 1.5px solid #fff2c5;
           border-radius: 50%;
-          background: #b77b28;
-          color: #fff2c9;
-          font-size: 7px;
-          box-shadow: 0 1px 4px rgba(0,0,0,.35);
+          background: radial-gradient(circle at 35% 30%, #fff1b7, #d18a25 70%);
+          box-shadow: 0 0 7px rgba(255,213,115,.9);
         }
 
         .offer-ribbon-tag {
           position: absolute;
-          top: 23px;
-          right: 0;
-          display: grid;
-          width: 39px;
-          height: 17px;
-          place-items: center;
-          transform: rotate(-9deg);
-          border: 1px solid #ffe1a0;
-          border-radius: 5px 2px 5px 2px;
-          background: linear-gradient(135deg, #e84a4d, #a90d27);
-          color: #fff5d9;
-          font-size: 7px;
+          top: 21px;
+          left: 8px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 4px;
+          width: 88px;
+          height: 20px;
+          box-sizing: border-box;
+          transform: rotate(-3deg);
+          border: 1px solid #ffe8a5;
+          border-radius: 5px 3px 6px 3px;
+          background: linear-gradient(110deg, #ffbd42, #f07819 52%, #dc3c27);
+          color: #351405;
+          font-size: 8px;
           font-weight: 1000;
-          letter-spacing: 1px;
-          text-shadow: 0 1px 2px rgba(70,0,0,.6);
+          letter-spacing: .55px;
+          white-space: nowrap;
+          text-shadow: 0 1px 0 rgba(255,255,255,.25);
           box-shadow:
-            0 2px 5px rgba(0,0,0,.3),
-            inset 0 1px 2px rgba(255,255,255,.2);
+            0 2px 6px rgba(0,0,0,.35),
+            0 0 9px rgba(255,159,47,.55),
+            inset 0 1px 2px rgba(255,255,255,.55);
+        }
+
+        .offer-ribbon-hole {
+          width: 4px;
+          height: 4px;
+          flex: 0 0 4px;
+          border: 1px solid rgba(255,245,205,.9);
+          border-radius: 50%;
+          background: #8c3517;
+          box-shadow: inset 0 0 2px #321005;
         }
       `}</style>
     </span>
