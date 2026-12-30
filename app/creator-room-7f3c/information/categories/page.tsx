@@ -5,6 +5,7 @@ import { AdminShell } from "../../admin-shell";
 import CategoryOrderManager from "./category-order-manager";
 import type { CategoryOrderItem } from "./category-order-manager";
 import SubmitButton from "./submit-button";
+import WeeklyOfferCategoryManager from "./weekly-offer-category-manager";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/admin-auth";
 
@@ -353,6 +354,8 @@ export default async function CategoriesPage({
     error?: string;
     success?: string;
     scope?: string;
+    weeklyError?: string;
+    weeklySuccess?: string;
   }>;
 }) {
   await requireAdmin();
@@ -806,6 +809,11 @@ export default async function CategoriesPage({
           scope={scope}
           categories={orderCategories}
           saveOrderAction={saveCategoryOrder}
+        />
+
+        <WeeklyOfferCategoryManager
+          error={params.weeklyError}
+          success={params.weeklySuccess}
         />
 
         <p className="footnote">
