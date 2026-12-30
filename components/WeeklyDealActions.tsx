@@ -1,3 +1,4 @@
+
 import Link from "next/link";
 import OfferRibbon from "./OfferRibbon";
 
@@ -57,7 +58,7 @@ export default function WeeklyDealActions() {
         }
 
         .weekly-home-best {
-          overflow: hidden;
+          overflow: visible;
           border: 1px solid rgba(255, 190, 75, .75);
           background:
             radial-gradient(
@@ -82,15 +83,20 @@ export default function WeeklyDealActions() {
           width: 100%;
           height: 100%;
           flex: 1 1 auto;
+          overflow: visible;
         }
 
         .weekly-home-offer-shell :global(.offer-ribbon) {
-          top: 3px;
+          top: -8px;
           right: 50%;
           width: 104px;
           height: 43px;
           transform: translateX(50%) scale(1.08);
           transform-origin: center center;
+        }
+
+        .weekly-home-offer-shell :global(.offer-ribbon-tag) {
+          top: 32px;
         }
 
         .weekly-home-best:hover {
