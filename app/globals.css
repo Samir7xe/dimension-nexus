@@ -2457,3 +2457,89 @@ input:disabled {
     animation: none !important;
   }
 }
+
+
+/* =========================================================
+   DIMENSION NEXUS — GLOBAL SMOOTH INTERACTION LAYER
+   ========================================================= */
+
+/* Smooth interactive feedback */
+
+button,
+a,
+[role="button"],
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Consistent button interactions */
+
+button:not(:disabled),
+[role="button"] {
+  touch-action: manipulation;
+}
+
+button:not(:disabled):active,
+[role="button"]:active {
+  transform: scale(0.97);
+}
+
+/* Smooth links and interactive surfaces */
+
+a,
+button,
+[role="button"] {
+  -webkit-touch-callout: none;
+}
+
+/* Improve keyboard interaction */
+
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible {
+  scroll-margin-top: 100px;
+}
+
+/* Prevent accidental text selection on controls */
+
+button,
+[role="button"] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Improve mobile touch scrolling */
+
+.menu-panel,
+#site-navigation-panel,
+.language-menu {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+/* Prevent unnecessary animation work */
+
+@media (hover: hover) and (pointer: fine) {
+  button:not(:disabled),
+  a,
+  [role="button"] {
+    cursor: pointer;
+  }
+}
+
+/* Respect reduced motion preferences */
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
