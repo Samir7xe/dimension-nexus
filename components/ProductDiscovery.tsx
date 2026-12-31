@@ -172,6 +172,7 @@ export default function ProductDiscovery({
   const [hasMore, setHasMore] = useState(false);
 
   const requestRef = useRef(0);
+  const requestControllerRef = useRef<AbortController | null>(null);
 
   const hasActiveFilters = Boolean(
     search.trim() || type || category || selectedProduct
@@ -181,7 +182,13 @@ export default function ProductDiscovery({
 
   const loadProducts = useCallback(
     async (nextPage = 1, append = false) => {
+      // Invalidate and cancel the previous request.
       const requestId = ++requestRef.current;
+
+      requestControllerRef.current?.abort();
+
+      const controller = new AbortController();
+      requestControllerRef.current = controller;
 
       setLoading(true);
       setError("");
@@ -203,18 +210,21 @@ export default function ProductDiscovery({
 
         const response = await fetch(
           `/api/products?${params.toString()}`,
-          { cache: "no-store" }
+          {
+            cache: "no-store",
+            signal: controller.signal,
+          }
         );
 
         const data = await response.json();
+
+        if (requestId !== requestRef.current) return;
 
         if (!response.ok || !data.success) {
           throw new Error(
             data.message || "Products could not be loaded."
           );
         }
-
-        if (requestId !== requestRef.current) return;
 
         setProducts((current) =>
           append
@@ -236,7 +246,13 @@ export default function ProductDiscovery({
         setPage(data.page || nextPage);
         setHasMore(Boolean(data.hasMore));
       } catch (err) {
-        if (requestId !== requestRef.current) return;
+        if (
+          controller.signal.aborted ||
+          (err instanceof Error && err.name === "AbortError") ||
+          requestId !== requestRef.current
+        ) {
+          return;
+        }
 
         setError(
           err instanceof Error
@@ -245,6 +261,7 @@ export default function ProductDiscovery({
         );
       } finally {
         if (requestId === requestRef.current) {
+          requestControllerRef.current = null;
           setLoading(false);
         }
       }
@@ -257,7 +274,12 @@ export default function ProductDiscovery({
       loadProducts(1, false);
     }, search ? 350 : 0);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+
+      // Cancel any request started by this effect.
+      requestControllerRef.current?.abort();
+    };
   }, [loadProducts, search]);
 
   function handleTypeChange(value: string) {
@@ -843,7 +865,7 @@ export default function ProductDiscovery({
 
       {error && <p className="pd-error">{error}</p>}
 
-      {!loading && availableProducts.length === 0 ? (
+      {!loading && !error && availableProducts.length === 0 ? (
         <div className="pd-empty">
           <h3>No Products Found</h3>
           <p>Try changing your search or filters.</p>
