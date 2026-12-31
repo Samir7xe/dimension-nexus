@@ -1,7 +1,16 @@
 
-export default function OfferRibbon() {
+export default function OfferRibbon({
+  variant = "default",
+}: {
+  variant?: "default" | "card";
+}) {
+  const isCard = variant === "card";
+
   return (
-    <span className="offer-ribbon" aria-label="Weekly Offer">
+    <span
+      className={`offer-ribbon ${isCard ? "offer-ribbon-card" : ""}`}
+      aria-label="Weekly Offer"
+    >
       <span className="offer-ribbon-string offer-string-left" />
       <span className="offer-ribbon-string offer-string-right" />
       <span className="offer-ribbon-knot" />
@@ -90,6 +99,66 @@ export default function OfferRibbon() {
           border-radius: 50%;
           background: #8c3517;
           box-shadow: inset 0 0 2px #321005;
+        }
+
+        /* Compact folded ribbon for product cards only */
+        .offer-ribbon-card {
+          width: 86px;
+          height: 36px;
+        }
+
+        .offer-ribbon-card .offer-ribbon-string {
+          width: 19px;
+          height: 13px;
+        }
+
+        .offer-ribbon-card .offer-string-left {
+          left: 24px;
+        }
+
+        .offer-ribbon-card .offer-string-right {
+          right: 24px;
+        }
+
+        .offer-ribbon-card .offer-ribbon-knot {
+          top: 8px;
+          left: 40px;
+          width: 8px;
+          height: 8px;
+        }
+
+        .offer-ribbon-card .offer-ribbon-tag {
+          top: 17px;
+          left: 7px;
+          width: 72px;
+          height: 17px;
+          gap: 3px;
+          font-size: 6.5px;
+          letter-spacing: .35px;
+        }
+
+        .offer-ribbon-card .offer-ribbon-tag::before,
+        .offer-ribbon-card .offer-ribbon-tag::after {
+          content: "";
+          position: absolute;
+          top: 2px;
+          z-index: -1;
+          width: 9px;
+          height: 13px;
+          background: linear-gradient(110deg, #e87824, #b94324);
+          border: 1px solid #ffe8a5;
+        }
+
+        .offer-ribbon-card .offer-ribbon-tag::before {
+          left: -6px;
+          transform: skewY(25deg);
+          clip-path: polygon(0 0, 100% 15%, 100% 100%, 0 75%);
+        }
+
+        .offer-ribbon-card .offer-ribbon-tag::after {
+          right: -6px;
+          transform: skewY(-25deg);
+          clip-path: polygon(0 15%, 100% 0, 100% 75%, 0 100%);
         }
       `}</style>
     </span>
