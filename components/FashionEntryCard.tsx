@@ -121,7 +121,13 @@ export default function FashionEntryCard() {
             inset 0 0 22px rgba(77, 204, 195, .055),
             0 8px 24px rgba(0, 0, 0, .13);
           -webkit-tap-highlight-color: transparent;
-          transition: border-color .25s ease, transform .25s ease, box-shadow .25s ease;
+          touch-action: manipulation;
+          user-select: none;
+          -webkit-user-select: none;
+          transition:
+            border-color .25s ease,
+            transform .25s ease,
+            box-shadow .25s ease;
         }
 
         .fashion-entry-card::before {
@@ -152,6 +158,11 @@ export default function FashionEntryCard() {
             inset 0 0 26px rgba(77, 204, 195, .08),
             0 14px 32px rgba(0, 0, 0, .23),
             0 0 18px rgba(224, 190, 116, .08);
+        }
+
+        .fashion-entry-card:active {
+          transform: translateY(0) scale(.99);
+          transition-duration: .1s;
         }
 
         .fashion-entry-card:focus-visible {
@@ -358,13 +369,23 @@ export default function FashionEntryCard() {
           box-shadow:
             0 3px 13px rgba(0, 0, 0, .16),
             inset 0 0 10px rgba(255, 224, 157, .06);
-          transition: background .2s ease, border-color .2s ease, box-shadow .2s ease;
+          transition:
+            background .2s ease,
+            border-color .2s ease,
+            box-shadow .2s ease;
+          pointer-events: none;
         }
 
         .fashion-entry-card:hover .fashion-entry-button {
           background: linear-gradient(105deg, rgba(67, 213, 204, .34), rgba(197, 157, 82, .3));
           border-color: rgba(238, 211, 151, .9);
           box-shadow: 0 0 15px rgba(224, 190, 116, .13);
+        }
+
+        @media (hover: none) {
+          .fashion-entry-card:hover {
+            transform: none;
+          }
         }
 
         @media (max-width: 600px) {
@@ -426,6 +447,11 @@ export default function FashionEntryCard() {
           .fashion-entry-card,
           .fashion-entry-button {
             transition: none;
+          }
+
+          .fashion-entry-card:hover,
+          .fashion-entry-card:active {
+            transform: none;
           }
         }
       `}</style>
