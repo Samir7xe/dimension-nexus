@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -75,36 +74,59 @@ export default function ProductEngagement({
     setVisitorId(getVisitorId());
   }, []);
 
-  const loadReviews = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const loadReviews = useCallback(
+    async (signal: AbortSignal) => {
+      setLoading(true);
+      setError("");
 
-    try {
-      const response = await fetch(
-        `/api/products/${encodeURIComponent(slug)}/reviews?page=1&limit=20`,
-        { cache: "no-store" }
-      );
+      try {
+        const response = await fetch(
+          `/api/products/${encodeURIComponent(slug)}/reviews?page=1&limit=20`,
+          {
+            cache: "no-store",
+            signal,
+          }
+        );
 
-      const data = await response.json();
+        const data = await response.json();
 
-      if (!response.ok || !data.success) {
-        throw new Error(data.message || "Could not load reviews.");
+        if (signal.aborted) return;
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || "Could not load reviews.");
+        }
+
+        setReviews(data.reviews || []);
+        setAverageRating(Number(data.summary?.averageRating) || 0);
+        setTotalReviews(Number(data.summary?.totalReviews) || 0);
+      } catch (err) {
+        if (
+          signal.aborted ||
+          (err instanceof Error && err.name === "AbortError")
+        ) {
+          return;
+        }
+
+        setError(
+          err instanceof Error ? err.message : "Could not load reviews."
+        );
+      } finally {
+        if (!signal.aborted) {
+          setLoading(false);
+        }
       }
-
-      setReviews(data.reviews || []);
-      setAverageRating(Number(data.summary?.averageRating) || 0);
-      setTotalReviews(Number(data.summary?.totalReviews) || 0);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not load reviews."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [slug]);
+    },
+    [slug]
+  );
 
   useEffect(() => {
-    void loadReviews();
+    const controller = new AbortController();
+
+    void loadReviews(controller.signal);
+
+    return () => {
+      controller.abort();
+    };
   }, [loadReviews]);
 
   async function submitReview(event: React.FormEvent<HTMLFormElement>) {
@@ -559,12 +581,17 @@ export default function ProductEngagement({
           font: inherit;
           font-weight: 700;
           cursor: pointer;
+          touch-action: manipulation;
           transition: opacity .2s ease, transform .2s ease,
             border-color .2s ease;
         }
 
         .engagement-button:hover:not(:disabled) {
           transform: translateY(-1px);
+        }
+
+        .engagement-button:active:not(:disabled) {
+          transform: scale(.98);
         }
 
         .engagement-button:disabled {
@@ -623,6 +650,7 @@ export default function ProductEngagement({
         .engagement-form input,
         .engagement-form textarea,
         .engagement-form select {
+          box-sizing: border-box;
           width: 100%;
           min-width: 0;
           padding: 12px;
@@ -658,6 +686,7 @@ export default function ProductEngagement({
           background: transparent;
           font-size: 30px;
           cursor: pointer;
+          touch-action: manipulation;
         }
 
         .rating-picker button.selected {
@@ -760,7 +789,8 @@ export default function ProductEngagement({
             transition: none;
           }
 
-          .engagement-button:hover:not(:disabled) {
+          .engagement-button:hover:not(:disabled),
+          .engagement-button:active:not(:disabled) {
             transform: none;
           }
         }
