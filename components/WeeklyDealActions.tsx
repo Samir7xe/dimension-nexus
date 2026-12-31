@@ -88,7 +88,7 @@ export default function WeeklyDealActions() {
 
         
         .weekly-home-offer-shell .offer-ribbon {
-          top: -15px;
+          top: 0px;
           right: 50%;
           width: 104px;
           height: 43px;
