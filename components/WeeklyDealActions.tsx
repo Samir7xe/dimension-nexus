@@ -95,8 +95,8 @@ export default function WeeklyDealActions() {
   transform-origin: center center;
 }
 
-.weekly-home-offer-shell :global(.offer-ribbon-tag) {
-  top: -21px;
+.weekly-home-offer-shell .offer-ribbon-tag {
+  top: 1px;
   left: 8px;
 }
 
