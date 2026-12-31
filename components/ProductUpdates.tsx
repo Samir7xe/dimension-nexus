@@ -120,69 +120,102 @@ export default function ProductUpdates({
 
   const isApk = productType === "ANDROID_APK";
 
-  const loadSubscription = useCallback(async (id: string) => {
-    try {
-      const response = await fetch(
-        `/api/products/${encodeURIComponent(slug)}/updates?visitorId=${encodeURIComponent(id)}`,
-        { cache: "no-store" }
-      );
+  const loadSubscription = useCallback(
+    async (id: string, signal: AbortSignal) => {
+      try {
+        const response = await fetch(
+          `/api/products/${encodeURIComponent(slug)}/updates?visitorId=${encodeURIComponent(id)}`,
+          {
+            cache: "no-store",
+            signal,
+          }
+        );
 
-      const data = (await response.json()) as ApiResponse;
+        const data = (await response.json()) as ApiResponse;
 
-      if (!response.ok || !data.success) {
-        throw new Error(
-          data.message || "Could not load product update preferences."
+        if (signal.aborted) return;
+
+        if (!response.ok || !data.success) {
+          throw new Error(
+            data.message || "Could not load product update preferences."
+          );
+        }
+
+        setSubscribed(Boolean(data.isSubscribed));
+        setEmail(data.subscription?.email ?? "");
+      } catch (err) {
+        if (
+          signal.aborted ||
+          (err instanceof Error && err.name === "AbortError")
+        ) {
+          return;
+        }
+
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Could not load product update preferences."
         );
       }
+    },
+    [slug]
+  );
 
-      setSubscribed(Boolean(data.isSubscribed));
-      setEmail(data.subscription?.email ?? "");
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Could not load product update preferences."
-      );
-    }
-  }, [slug]);
+  const loadVersions = useCallback(
+    async (signal: AbortSignal) => {
+      if (!isApk) return;
 
-  const loadVersions = useCallback(async () => {
-    if (!isApk) return;
+      try {
+        const response = await fetch(
+          `/api/products/${encodeURIComponent(slug)}/versions?limit=20`,
+          {
+            cache: "no-store",
+            signal,
+          }
+        );
 
-    try {
-      const response = await fetch(
-        `/api/products/${encodeURIComponent(slug)}/versions?limit=20`,
-        { cache: "no-store" }
-      );
+        const data = (await response.json()) as ApiResponse;
 
-      const data = (await response.json()) as ApiResponse;
+        if (signal.aborted) return;
 
-      if (!response.ok || !data.success) {
-        throw new Error(
-          data.message || "Could not load version history."
+        if (!response.ok || !data.success) {
+          throw new Error(
+            data.message || "Could not load version history."
+          );
+        }
+
+        setVersions(data.versions ?? []);
+        setLatestVersion(data.latestVersion ?? null);
+        setTotalVersions(data.totalVersions ?? 0);
+        setHasMore(Boolean(data.hasMore));
+      } catch (err) {
+        if (
+          signal.aborted ||
+          (err instanceof Error && err.name === "AbortError")
+        ) {
+          return;
+        }
+
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Could not load APK version history."
         );
       }
-
-      setVersions(data.versions ?? []);
-      setLatestVersion(data.latestVersion ?? null);
-      setTotalVersions(data.totalVersions ?? 0);
-      setHasMore(Boolean(data.hasMore));
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Could not load APK version history."
-      );
-    }
-  }, [slug, isApk]);
+    },
+    [slug, isApk]
+  );
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
 
     async function initialize() {
+      setLoading(true);
+      setError("");
+
       const id = getVisitorId();
 
-      if (!active) return;
+      if (controller.signal.aborted) return;
 
       setVisitorId(id);
 
@@ -194,20 +227,22 @@ export default function ProductUpdates({
         return;
       }
 
-      await Promise.all([
-        loadSubscription(id),
-        loadVersions(),
-      ]);
-
-      if (active) {
-        setLoading(false);
+      try {
+        await Promise.all([
+          loadSubscription(id, controller.signal),
+          loadVersions(controller.signal),
+        ]);
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     }
 
     void initialize();
 
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [loadSubscription, loadVersions]);
 
@@ -558,6 +593,7 @@ export default function ProductUpdates({
           font-weight: 800;
           text-decoration: none;
           cursor: pointer;
+          touch-action: manipulation;
           transition:
             opacity 0.2s ease,
             transform 0.2s ease,
@@ -567,6 +603,10 @@ export default function ProductUpdates({
         .updates-button:hover:not(:disabled) {
           opacity: 0.9;
           transform: translateY(-1px);
+        }
+
+        .updates-button:active:not(:disabled) {
+          transform: scale(0.98);
         }
 
         .updates-button:disabled {
@@ -591,6 +631,7 @@ export default function ProductUpdates({
         }
 
         .updates-email-label input {
+          box-sizing: border-box;
           width: 100%;
           min-width: 0;
           min-height: 44px;
@@ -789,7 +830,8 @@ export default function ProductUpdates({
             transition: none;
           }
 
-          .updates-button:hover:not(:disabled) {
+          .updates-button:hover:not(:disabled),
+          .updates-button:active:not(:disabled) {
             transform: none;
           }
         }
