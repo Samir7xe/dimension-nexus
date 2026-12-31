@@ -91,13 +91,19 @@ export default function ProductRelatedProducts({
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
+
+    setLoading(true);
+    setProducts([]);
 
     async function loadAlternatives() {
       try {
         const response = await fetch(
           `/api/products/${encodeURIComponent(slug)}/alternatives`,
-          { cache: "no-store" }
+          {
+            cache: "no-store",
+            signal: controller.signal,
+          }
         );
 
         const data = (await response.json()) as ApiResponse;
@@ -108,22 +114,33 @@ export default function ProductRelatedProducts({
           );
         }
 
-        if (active) {
+        if (!controller.signal.aborted) {
           setProducts(
             (data.alternatives ?? []).map((item) => item.product)
           );
         }
       } catch (error) {
-        console.error("Related products loading failed:", error);
+        if (
+          error instanceof Error &&
+          error.name === "AbortError"
+        ) {
+          return;
+        }
+
+        if (!controller.signal.aborted) {
+          console.error("Related products loading failed:", error);
+        }
       } finally {
-        if (active) setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     }
 
     void loadAlternatives();
 
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [slug]);
 
@@ -472,10 +489,6 @@ export default function ProductRelatedProducts({
           .related-skeleton::after {
             animation: none;
           }
-        }
-
-        .related-view-link:hover {
-          text-decoration: underline;
         }
       `}</style>
     </>
