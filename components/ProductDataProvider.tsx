@@ -111,8 +111,15 @@ function preloadImagesInBackground(value: unknown) {
 
       const image = new window.Image();
 
+      // Ensure each image releases its loading slot only once.
+      let finished = false;
+
       const finish = () => {
+        if (finished) return;
+
+        finished = true;
         activeCount -= 1;
+
         loadNextImages();
       };
 
@@ -121,6 +128,8 @@ function preloadImagesInBackground(value: unknown) {
       image.decoding = "async";
       image.src = url;
 
+      // Cached images may already be complete.
+      // The guard above prevents double completion.
       if (image.complete) {
         finish();
       }
