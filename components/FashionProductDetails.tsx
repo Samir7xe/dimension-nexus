@@ -294,6 +294,24 @@ export default function FashionProductDetails({
   const [shareMessage, setShareMessage] = useState("");
   const [shopLoading, setShopLoading] = useState(false);
 
+  // Keep the gallery index valid when the product or its images change.
+  const previousSlugRef = useRef(slug);
+
+  useEffect(() => {
+    if (previousSlugRef.current !== slug) {
+      previousSlugRef.current = slug;
+      setActiveImage(0);
+      setDescriptionExpanded(false);
+      setLikeError("");
+      setShareMessage("");
+      return;
+    }
+
+    setActiveImage((current) =>
+      images.length === 0 ? 0 : Math.min(current, images.length - 1)
+    );
+  }, [slug, images.length]);
+
   // Keep the website Back arrow and mobile Back action consistent.
   const [productOrigin, setProductOrigin] = useState<
     "/fashion" | "/products"
@@ -345,7 +363,6 @@ export default function FashionProductDetails({
     }
 
     function handleMobileBack() {
-      // Follow the exact destination used by the website Back arrow.
       router.replace(destination);
     }
 
@@ -355,7 +372,7 @@ export default function FashionProductDetails({
       window.removeEventListener("popstate", handleMobileBack);
     };
   }, [router, slug]);
-  
+
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
   const shopRedirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -373,12 +390,14 @@ export default function FashionProductDetails({
 
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
 
     setNavigationReady(false);
     navigationSessionRef.current = null;
 
     const categoryStorageKey = (categoryId: string) =>
       `${navigationSessionKey}:${categoryId}`;
+
     const slugCategoryKey = (productSlug: string) =>
       `${navigationSessionKey}:slug:${productSlug}`;
 
@@ -388,20 +407,29 @@ export default function FashionProductDetails({
         if (!saved) return null;
 
         const parsed = JSON.parse(saved) as Partial<NavigationSession>;
+
         if (
           parsed.categoryId !== categoryId ||
           !Array.isArray(parsed.leftOrder) ||
           !Array.isArray(parsed.rightOrder) ||
           !Array.isArray(parsed.visited)
-        ) return null;
+        ) {
+          return null;
+        }
 
         const trail = Array.isArray(parsed.trail)
-          ? parsed.trail.filter((item): item is string => typeof item === "string")
+          ? parsed.trail.filter(
+              (item): item is string => typeof item === "string"
+            )
           : [];
+
         const existingIndex = trail.indexOf(slug);
         const normalizedTrail = trail.length > 0 ? [...trail] : [slug];
 
-        if (existingIndex < 0 && normalizedTrail[normalizedTrail.length - 1] !== slug) {
+        if (
+          existingIndex < 0 &&
+          normalizedTrail[normalizedTrail.length - 1] !== slug
+        ) {
           normalizedTrail.push(slug);
         }
 
@@ -411,7 +439,8 @@ export default function FashionProductDetails({
           rightOrder: parsed.rightOrder,
           visited: [...new Set([...parsed.visited, slug])],
           trail: normalizedTrail,
-          trailIndex: existingIndex >= 0 ? existingIndex : normalizedTrail.length - 1,
+          trailIndex:
+            existingIndex >= 0 ? existingIndex : normalizedTrail.length - 1,
         };
       } catch {
         return null;
@@ -424,6 +453,7 @@ export default function FashionProductDetails({
           categoryStorageKey(session.categoryId),
           JSON.stringify(session)
         );
+
         sessionStorage.setItem(slugCategoryKey(slug), session.categoryId);
       } catch {
         // Navigation remains available if session storage is disabled.
@@ -433,6 +463,7 @@ export default function FashionProductDetails({
     async function loadNavigation() {
       try {
         let cachedCategoryId: string | null = null;
+
         try {
           cachedCategoryId = sessionStorage.getItem(slugCategoryKey(slug));
         } catch {
@@ -441,7 +472,10 @@ export default function FashionProductDetails({
 
         if (cachedCategoryId) {
           const cachedSession = readSession(cachedCategoryId);
+
           if (cachedSession) {
+            if (cancelled) return;
+
             navigationSessionRef.current = cachedSession;
             saveSession(cachedSession);
             setNavigationReady(true);
@@ -454,20 +488,25 @@ export default function FashionProductDetails({
           {
             cache: "no-store",
             credentials: "same-origin",
+            signal: controller.signal,
           }
         );
+
         const data: NavigationResponse = await response.json();
 
         if (cancelled) return;
+
         if (!response.ok || !data.success || !data.current.categoryId) {
           setNavigationReady(true);
           return;
         }
 
         const categoryId = data.current.categoryId;
+
         const sameSubcategory = data.products.filter(
           (item) => item.subcategoryId === data.current.subcategoryId
         );
+
         const otherSubcategories = data.products.filter(
           (item) => item.subcategoryId !== data.current.subcategoryId
         );
@@ -476,12 +515,14 @@ export default function FashionProductDetails({
           ...shuffleNavigationItems(sameSubcategory),
           ...shuffleNavigationItems(otherSubcategories),
         ].map((item) => item.slug);
+
         const rightPriority = [
           ...shuffleNavigationItems(sameSubcategory),
           ...shuffleNavigationItems(otherSubcategories),
         ].map((item) => item.slug);
 
         let session = readSession(categoryId);
+
         if (!session) {
           session = {
             categoryId,
@@ -495,29 +536,40 @@ export default function FashionProductDetails({
 
         try {
           sessionStorage.setItem(slugCategoryKey(slug), categoryId);
+
           for (const product of data.products) {
-            sessionStorage.setItem(slugCategoryKey(product.slug), categoryId);
+            sessionStorage.setItem(
+              slugCategoryKey(product.slug),
+              categoryId
+            );
           }
         } catch {
           // The current navigation session still works without this cache.
         }
 
+        if (cancelled) return;
+
         navigationSessionRef.current = session;
         saveSession(session);
         setNavigationReady(true);
       } catch {
-        if (!cancelled) setNavigationReady(true);
+        if (!cancelled && !controller.signal.aborted) {
+          setNavigationReady(true);
+        }
       }
     }
 
     void loadNavigation();
+
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [slug]);
 
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
 
     async function loadLikes() {
       try {
@@ -525,6 +577,7 @@ export default function FashionProductDetails({
           method: "GET",
           cache: "no-store",
           credentials: "same-origin",
+          signal: controller.signal,
         });
 
         const data: LikeResponse = await response.json();
@@ -542,6 +595,7 @@ export default function FashionProductDetails({
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [likeEndpoint]);
 
@@ -611,6 +665,7 @@ export default function FashionProductDetails({
       if (session.trailIndex <= 0) return;
 
       session.trailIndex -= 1;
+
       const previousSlug = session.trail[session.trailIndex];
 
       try {
@@ -628,6 +683,7 @@ export default function FashionProductDetails({
 
     if (session.trailIndex < session.trail.length - 1) {
       session.trailIndex += 1;
+
       const nextTrailSlug = session.trail[session.trailIndex];
 
       try {
@@ -646,10 +702,16 @@ export default function FashionProductDetails({
     const nextSlug = session.leftOrder.find(
       (itemSlug) => !session.visited.includes(itemSlug)
     );
+
     if (!nextSlug) return;
 
     session.visited = [...new Set([...session.visited, nextSlug])];
-    session.trail = [...session.trail.slice(0, session.trailIndex + 1), nextSlug];
+
+    session.trail = [
+      ...session.trail.slice(0, session.trailIndex + 1),
+      nextSlug,
+    ];
+
     session.trailIndex = session.trail.length - 1;
 
     try {
@@ -657,6 +719,7 @@ export default function FashionProductDetails({
         `${navigationSessionKey}:${session.categoryId}`,
         JSON.stringify(session)
       );
+
       sessionStorage.setItem(
         `${navigationSessionKey}:slug:${nextSlug}`,
         session.categoryId
@@ -679,7 +742,11 @@ export default function FashionProductDetails({
     const endX = event.changedTouches[0]?.clientX;
     const endY = event.changedTouches[0]?.clientY;
 
-    if (endX === undefined || endY === undefined) return;
+    if (endX === undefined || endY === undefined) {
+      touchStartX.current = null;
+      touchStartY.current = null;
+      return;
+    }
 
     const deltaX = endX - touchStartX.current;
     const deltaY = endY - touchStartY.current;
@@ -694,6 +761,11 @@ export default function FashionProductDetails({
     } else {
       navigateFashionProduct("right");
     }
+  }
+
+  function handleTouchCancel() {
+    touchStartX.current = null;
+    touchStartY.current = null;
   }
 
   function openShop() {
@@ -718,6 +790,7 @@ export default function FashionProductDetails({
           text: name,
           url: productUrl,
         });
+
         return;
       }
 
@@ -731,6 +804,7 @@ export default function FashionProductDetails({
       temporaryInput.value = productUrl;
       temporaryInput.style.position = "fixed";
       temporaryInput.style.opacity = "0";
+
       document.body.appendChild(temporaryInput);
       temporaryInput.select();
 
@@ -765,6 +839,7 @@ export default function FashionProductDetails({
                 className="fashion-main-image"
                 onTouchStart={handleTouchStart}
                 onTouchEnd={handleTouchEnd}
+                onTouchCancel={handleTouchCancel}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -960,7 +1035,7 @@ export default function FashionProductDetails({
               var(--aurora-two),
               transparent 36%
             ),
-                        var(--bg);
+            var(--bg);
           color: var(--text);
         }
 
