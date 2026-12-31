@@ -456,6 +456,14 @@ export default function ProductsPage() {
           background: var(--bg-soft);
         }
 
+                .all-products-image-wrap .offer-ribbon {
+          top: 18px;
+          right: -25px;
+          transform: rotate(35deg);
+          transform-origin: center center;
+          z-index: 4;
+        }
+
         .all-products-image {
           display: block;
           width: 100%;
