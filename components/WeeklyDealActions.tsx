@@ -87,17 +87,17 @@ export default function WeeklyDealActions() {
         }
 
         .weekly-home-offer-shell :global(.offer-ribbon) {
-          top: -8px;
-          right: 50%;
-          width: 104px;
-          height: 43px;
-          transform: translateX(50%) scale(1.08);
-          transform-origin: center center;
-        }
+  top: -1px;
+  right: 50%;
+  width: 104px;
+  height: 43px;
+  transform: translateX(50%) scale(1.13);
+  transform-origin: center center;
+}
 
-        .weekly-home-offer-shell :global(.offer-ribbon-tag) {
-  top: -12px;
-  left: 13px;
+.weekly-home-offer-shell :global(.offer-ribbon-tag) {
+  top: 21px;
+  left: 8px;
 }
 
         .weekly-home-best:hover {
