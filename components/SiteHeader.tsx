@@ -410,8 +410,11 @@ export default function SiteHeader({
             aria-label="Select language"
             aria-expanded={languageOpen}
             onClick={() => {
+              if (menuOpen) {
+                closeMenu();
+              }
+
               setLanguageOpen((previous) => !previous);
-              setMenuOpen(false);
             }}
             style={{
               minWidth: 66,
@@ -507,7 +510,10 @@ export default function SiteHeader({
                     className="database-navigation-group"
                     key={item.id}
                   >
-                    <NavigationLink item={item} />
+                    <NavigationLink
+                      item={item}
+                      onNavigate={closeMenu}
+                    />
 
                     {item.children?.length > 0 && (
                       <div className="database-subnavigation">
@@ -515,6 +521,7 @@ export default function SiteHeader({
                           <NavigationLink
                             key={child.id}
                             item={child}
+                            onNavigate={closeMenu}
                           />
                         ))}
                       </div>
@@ -667,6 +674,7 @@ export default function SiteHeader({
         #site-navigation-panel {
           scrollbar-width: thin;
           scrollbar-color: var(--line) transparent;
+          -webkit-overflow-scrolling: touch;
         }
 
         .database-navigation {
