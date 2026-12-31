@@ -143,7 +143,7 @@ function ProductCard({ product }: { product: DealProduct }) {
           </div>
         )}
 
-        <OfferRibbon />
+        <OfferRibbon variant="card" />
 
         {discount !== null && (
           <span className="weekly-deal-discount">
@@ -496,6 +496,26 @@ export default function WeeklyBestDealsPage() {
           aspect-ratio: 3 / 4;
           overflow: hidden;
           background: var(--bg-soft);
+        }
+
+                .weekly-deal-card:has(.offer-ribbon) {
+          overflow: visible;
+        }
+
+        .weekly-deal-image-wrap:has(.offer-ribbon) {
+          overflow: visible;
+        }
+
+        .weekly-deal-image-wrap .offer-ribbon {
+          top: 2px;
+          right: -7px;
+          transform: rotate(35deg) scale(.82);
+          transform-origin: center center;
+          z-index: 4;
+        }
+
+        .weekly-deal-image-wrap:has(.offer-ribbon) > .weekly-deal-image {
+          border-radius: 10px 10px 0 0;
         }
 
         .weekly-deal-image {
