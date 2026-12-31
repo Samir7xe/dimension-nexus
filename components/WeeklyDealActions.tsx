@@ -105,6 +105,15 @@ export default function WeeklyDealActions() {
           transform: rotate(-3deg) scale(1.18);
           transform-origin: center center;
         }
+                .weekly-home-offer-shell .offer-ribbon-string {
+          top: -10px;
+          z-index: 3;
+        }
+
+        .weekly-home-offer-shell .offer-ribbon-knot {
+          top: -2px;
+          z-index: 4;
+        }
 
 
         .weekly-home-best:hover {
