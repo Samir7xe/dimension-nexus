@@ -86,19 +86,26 @@ export default function WeeklyDealActions() {
           overflow: visible;
         }
 
-        .weekly-home-offer-shell :global(.offer-ribbon) {
-  top: -1px;
-  right: 50%;
-  width: 104px;
-  height: 43px;
-  transform: translateX(50%) scale(1.15);
-  transform-origin: center center;
-}
+        
+        .weekly-home-offer-shell .offer-ribbon {
+          top: -15px;
+          right: 50%;
+          width: 104px;
+          height: 43px;
+          transform: translateX(50%) scale(1.15);
+          transform-origin: center center;
+        }
 
-.weekly-home-offer-shell .offer-ribbon-tag {
-  top: 1px;
-  left: 8px;
-}
+        .weekly-home-offer-shell .offer-ribbon-tag {
+          top: 1px;
+          left: 2px;
+          width: 100px;
+          height: 22px;
+          font-size: 9px;
+          transform: rotate(-3deg) scale(1.18);
+          transform-origin: center center;
+        }
+
 
         .weekly-home-best:hover {
           border-color: #ffe1a0;
