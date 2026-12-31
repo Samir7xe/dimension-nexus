@@ -1,7 +1,12 @@
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 type GalleryItem = {
   id: string;
@@ -27,48 +32,124 @@ export default function ProductGalleryViewer({
 
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
 
-  const close = useCallback(() => setActiveIndex(null), []);
+  const touchStartRef = useRef<number | null>(null);
+  const previousBodyOverflowRef = useRef<string | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  const close = useCallback(() => {
+    setActiveIndex(null);
+  }, []);
 
   const previous = useCallback(() => {
-    setActiveIndex((current) =>
-      current === null
-        ? null
-        : (current - 1 + images.length) % images.length
-    );
+    setActiveIndex((current) => {
+      if (current === null || images.length < 2) return current;
+
+      return (current - 1 + images.length) % images.length;
+    });
   }, [images.length]);
 
   const next = useCallback(() => {
-    setActiveIndex((current) =>
-      current === null
-        ? null
-        : (current + 1) % images.length
-    );
+    setActiveIndex((current) => {
+      if (current === null || images.length < 2) return current;
+
+      return (current + 1) % images.length;
+    });
   }, [images.length]);
 
+  // Keep the selected image index valid if the gallery changes.
+  useEffect(() => {
+    setActiveIndex((current) => {
+      if (current === null) return null;
+
+      if (images.length === 0) return null;
+
+      return Math.min(current, images.length - 1);
+    });
+  }, [images.length]);
+
+  // Keyboard navigation and scroll locking while the lightbox is open.
   useEffect(() => {
     if (activeIndex === null) return;
 
+    previousBodyOverflowRef.current = document.body.style.overflow;
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+
+    document.body.style.overflow = "hidden";
+
+    closeButtonRef.current?.focus();
+
     function handleKey(event: KeyboardEvent) {
-      if (event.key === "Escape") close();
-      if (event.key === "ArrowLeft") previous();
-      if (event.key === "ArrowRight") next();
+      if (event.key === "Escape") {
+        event.preventDefault();
+        close();
+      }
+
+      if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        previous();
+      }
+
+      if (event.key === "ArrowRight") {
+        event.preventDefault();
+        next();
+      }
     }
 
     document.addEventListener("keydown", handleKey);
-    document.body.style.overflow = "hidden";
 
     return () => {
       document.removeEventListener("keydown", handleKey);
-      document.body.style.overflow = "";
+
+      document.body.style.overflow =
+        previousBodyOverflowRef.current ?? "";
+
+      previousFocusRef.current?.focus();
+
+      previousBodyOverflowRef.current = null;
+      previousFocusRef.current = null;
     };
   }, [activeIndex, close, next, previous]);
-
-  const [touchStart, setTouchStart] = useState<number | null>(null);
 
   if (images.length === 0) return null;
 
   const activeImage =
     activeIndex === null ? null : images[activeIndex];
+
+  function handleTouchStart(
+    event: React.TouchEvent<HTMLDivElement>
+  ) {
+    touchStartRef.current =
+      event.touches[0]?.clientX ?? null;
+  }
+
+  function handleTouchEnd(
+    event: React.TouchEvent<HTMLDivElement>
+  ) {
+    const start = touchStartRef.current;
+    const end = event.changedTouches[0]?.clientX;
+
+    touchStartRef.current = null;
+
+    if (start === null || end === undefined) return;
+
+    const difference = end - start;
+
+    if (Math.abs(difference) < 55) return;
+
+    if (difference > 0) {
+      previous();
+    } else {
+      next();
+    }
+  }
+
+  function handleTouchCancel() {
+    touchStartRef.current = null;
+  }
 
   return (
     <>
@@ -78,7 +159,14 @@ export default function ProductGalleryViewer({
             type="button"
             className="gallery-viewer-thumb"
             key={item.id}
-            onClick={() => setActiveIndex(index)}
+            onClick={() => {
+              previousFocusRef.current =
+                document.activeElement instanceof HTMLElement
+                  ? document.activeElement
+                  : null;
+
+              setActiveIndex(index);
+            }}
             aria-label={`Open image ${index + 1} of ${images.length}`}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -89,6 +177,7 @@ export default function ProductGalleryViewer({
               fetchPriority={index === 0 ? "high" : "auto"}
               decoding="async"
             />
+
             <span>VIEW ↗</span>
           </button>
         ))}
@@ -101,28 +190,19 @@ export default function ProductGalleryViewer({
           aria-modal="true"
           aria-label={`${productName} image gallery`}
           onClick={close}
-          onTouchStart={(event) =>
-            setTouchStart(event.touches[0]?.clientX ?? null)
-          }
-          onTouchEnd={(event) => {
-            const end = event.changedTouches[0]?.clientX;
-
-            if (touchStart !== null && end !== undefined) {
-              const difference = end - touchStart;
-
-              if (difference > 55) previous();
-              if (difference < -55) next();
-            }
-
-            setTouchStart(null);
-          }}
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+          onTouchCancel={handleTouchCancel}
         >
           <div className="gallery-lightbox-top">
             <span>{productName}</span>
+
             <span>
               {(activeIndex ?? 0) + 1} / {images.length}
             </span>
+
             <button
+              ref={closeButtonRef}
               type="button"
               onClick={close}
               aria-label="Close gallery"
@@ -151,6 +231,8 @@ export default function ProductGalleryViewer({
             <img
               src={activeImage.url!}
               alt={activeImage.altText || activeImage.name || productName}
+              decoding="async"
+              draggable={false}
             />
           </div>
 
@@ -189,9 +271,12 @@ export default function ProductGalleryViewer({
           border-radius: 11px;
           background: #091a2d;
           cursor: pointer;
+          -webkit-tap-highlight-color: transparent;
+          touch-action: manipulation;
         }
 
         .gallery-viewer-thumb img {
+          display: block;
           width: 100%;
           height: 100%;
           object-fit: cover;
@@ -223,8 +308,12 @@ export default function ProductGalleryViewer({
           align-items: center;
           justify-content: center;
           padding: 65px 55px;
+          overflow: hidden;
           background: rgba(1, 8, 15, .97);
           backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
+          touch-action: pan-y;
+          overscroll-behavior: contain;
         }
 
         .gallery-lightbox-top {
@@ -244,6 +333,7 @@ export default function ProductGalleryViewer({
         }
 
         .gallery-lightbox-top button {
+          flex: 0 0 auto;
           width: 35px;
           height: 35px;
           border: 1px solid rgba(56,223,245,.3);
@@ -252,20 +342,26 @@ export default function ProductGalleryViewer({
           color: #e5ffff;
           font-size: 25px;
           cursor: pointer;
+          touch-action: manipulation;
         }
 
         .gallery-lightbox-image {
+          display: grid;
           width: 100%;
           height: 100%;
-          display: grid;
+          min-width: 0;
+          min-height: 0;
           place-items: center;
         }
 
         .gallery-lightbox-image img {
+          display: block;
           max-width: 100%;
           max-height: 100%;
           object-fit: contain;
           border-radius: 5px;
+          user-select: none;
+          -webkit-user-drag: none;
         }
 
         .gallery-lightbox-arrow {
@@ -281,6 +377,7 @@ export default function ProductGalleryViewer({
           color: #b4f1f1;
           font-size: 35px;
           cursor: pointer;
+          touch-action: manipulation;
         }
 
         .gallery-previous {
@@ -300,6 +397,7 @@ export default function ProductGalleryViewer({
           color: #9bb4b9;
           font-size: 10px;
           text-align: center;
+          pointer-events: none;
         }
 
         @media (max-width: 600px) {
