@@ -91,7 +91,7 @@ export default function WeeklyDealActions() {
   right: 50%;
   width: 104px;
   height: 43px;
-  transform: translateX(50%) scale(1.13);
+  transform: translateX(50%) scale(1.15);
   transform-origin: center center;
 }
 
