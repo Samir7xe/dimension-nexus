@@ -10,11 +10,16 @@ export default function FashionArtwork() {
     let cancelled = false;
     let artworkImage: HTMLImageElement | null = null;
 
+    const controller = new AbortController();
+
     async function loadArtwork() {
       try {
         const response = await fetch(
           '/fashion-artwork.txt/1000174989-base64.txt',
-          { cache: 'force-cache' }
+          {
+            cache: 'force-cache',
+            signal: controller.signal,
+          }
         );
 
         if (!response.ok) {
@@ -22,6 +27,8 @@ export default function FashionArtwork() {
         }
 
         const imageData = (await response.text()).trim();
+
+        if (cancelled || controller.signal.aborted) return;
 
         if (!imageData.startsWith('data:image/')) {
           throw new Error('Invalid fashion artwork data.');
@@ -31,7 +38,7 @@ export default function FashionArtwork() {
         artworkImage = image;
 
         image.onload = () => {
-          if (cancelled) return;
+          if (cancelled || controller.signal.aborted) return;
 
           const canvas = canvasRef.current;
           const context = canvas?.getContext('2d', {
@@ -59,6 +66,8 @@ export default function FashionArtwork() {
           const pixels = imagePixels.data;
 
           for (let i = 0; i < pixels.length; i += 4) {
+            if (cancelled || controller.signal.aborted) return;
+
             const red = pixels[i];
             const green = pixels[i + 1];
             const blue = pixels[i + 2];
@@ -73,16 +82,22 @@ export default function FashionArtwork() {
             }
           }
 
+          if (cancelled || controller.signal.aborted) return;
+
           context.putImageData(imagePixels, 0, 0);
         };
 
         image.onerror = () => {
-          artworkImage = null;
+          if (artworkImage === image) {
+            artworkImage = null;
+          }
         };
 
         image.src = imageData;
       } catch {
-        // Keep the canvas empty if the artwork cannot be loaded.
+        if (!cancelled && !controller.signal.aborted) {
+          // Keep the canvas empty if the artwork cannot be loaded.
+        }
       }
     }
 
@@ -90,10 +105,13 @@ export default function FashionArtwork() {
 
     return () => {
       cancelled = true;
+      controller.abort();
 
       if (artworkImage) {
         artworkImage.onload = null;
         artworkImage.onerror = null;
+        artworkImage.src = '';
+        artworkImage = null;
       }
     };
   }, []);
