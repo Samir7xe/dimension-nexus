@@ -335,7 +335,7 @@ export default function ProductsPage() {
                     )}
 
                     {isWeeklyOffer ? (
-                      <OfferRibbon />
+                      <OfferRibbon variant="card" />
                     ) : (
                       <span className="all-products-type">
                         FASHION
@@ -456,7 +456,7 @@ export default function ProductsPage() {
           background: var(--bg-soft);
         }
 
-                        .all-products-card:has(.offer-ribbon) {
+                                .all-products-card:has(.offer-ribbon) {
           overflow: visible;
         }
 
@@ -467,7 +467,7 @@ export default function ProductsPage() {
         .all-products-image-wrap .offer-ribbon {
           top: -8px;
           right: -25px;
-          transform: rotate(35deg);
+          transform: rotate(35deg) scale(.82);
           transform-origin: center center;
           z-index: 4;
         }
