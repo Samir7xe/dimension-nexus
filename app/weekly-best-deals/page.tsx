@@ -252,13 +252,28 @@ export default function WeeklyBestDealsPage() {
           </span>
 
           <div className="weekly-deals-title-row">
-            <span className="weekly-deals-title-star">★</span>
+            <span
+              className="weekly-deals-title-flourish"
+              aria-hidden="true"
+            >
+              ✦
+            </span>
+
             <h1>New Year Mega Sale</h1>
+
+            <span
+              className="weekly-deals-title-flourish"
+              aria-hidden="true"
+            >
+              ✦
+            </span>
           </div>
 
-          <p>
-            Start Your Year with Something Special.
-          </p>
+          <div className="weekly-deals-tagline">
+            <span className="weekly-tagline-line" />
+            <p>Start Your Year with Something Special.</p>
+            <span className="weekly-tagline-line" />
+          </div>
 
           {!loading && !error && productCount > 0 && (
             <span className="weekly-deals-count">
@@ -362,60 +377,157 @@ export default function WeeklyBestDealsPage() {
         .weekly-deals-main {
           width: min(1200px, 100%);
           margin: 0 auto;
-          padding: 20px 22px 65px;
+          padding: 8px 22px 65px;
         }
 
+        /* New Year campaign hero */
+
         .weekly-deals-hero {
-          padding: 20px 0 25px;
-          margin-bottom: 24px;
+          position: relative;
+          padding: 7px 0 15px;
+          margin-bottom: 19px;
           border-bottom: 1px solid var(--line);
+          text-align: left;
+          isolation: isolate;
+        }
+
+        .weekly-deals-hero::before {
+          content: "";
+          position: absolute;
+          top: 20px;
+          left: 50%;
+          width: min(420px, 100%);
+          height: 105px;
+          transform: translateX(-50%);
+          background: radial-gradient(
+            ellipse,
+            rgba(229,173,67,.11),
+            rgba(229,173,67,.035) 48%,
+            transparent 75%
+          );
+          pointer-events: none;
+          z-index: -1;
         }
 
         .weekly-deals-eyebrow {
+          display: inline-block;
           color: var(--cyan);
           font-size: 9px;
           font-weight: 900;
           letter-spacing: .19em;
+          line-height: 1.5;
         }
 
         .weekly-deals-title-row {
+          position: relative;
           display: flex;
           align-items: center;
-          gap: 12px;
-          margin-top: 12px;
+          justify-content: center;
+          gap: clamp(9px, 3vw, 20px);
+          width: 100%;
+          margin-top: 13px;
+          text-align: center;
         }
 
-        .weekly-deals-title-star {
+        .weekly-deals-title-flourish {
+          flex: 0 0 auto;
           color: #e5ad43;
-          font-size: 30px;
-          filter: drop-shadow(0 0 10px rgba(229,173,67,.45));
+          font-size: clamp(18px, 4vw, 27px);
+          line-height: 1;
+          text-shadow:
+            0 0 6px rgba(255,205,105,.75),
+            0 0 17px rgba(229,173,67,.55);
+          animation: newYearSparkle 3s ease-in-out infinite;
+        }
+
+        .weekly-deals-title-flourish:last-child {
+          animation-delay: 1.5s;
         }
 
         .weekly-deals-title-row h1 {
           margin: 0;
-          font-size: clamp(23px, 5vw, 34px);
-          font-weight: 900;
-          line-height: 1.25;
+          color: #f5d58a;
+          background: linear-gradient(
+            110deg,
+            #fff1bd 0%,
+            #e9b84e 28%,
+            #fff0b0 52%,
+            #d99432 78%,
+            #ffe7a0 100%
+          );
+          background-clip: text;
+          -webkit-background-clip: text;
+          -webkit-text-fill-color: transparent;
+          font-size: clamp(21px, 5vw, 36px);
+          font-weight: 1000;
+          letter-spacing: -.045em;
+          line-height: 1.2;
+          text-align: center;
+          filter: drop-shadow(0 2px 9px rgba(229,173,67,.24));
+        }
+
+        .weekly-deals-tagline {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 10px;
+          margin-top: 9px;
         }
 
         .weekly-deals-hero p {
-          margin: 10px 0 0;
+          margin: 0;
           color: var(--muted);
-          font-size: 12px;
-          line-height: 1.7;
+          font-size: clamp(10px, 2.4vw, 12px);
+          font-weight: 600;
+          letter-spacing: .025em;
+          line-height: 1.6;
+          text-align: center;
+        }
+
+        .weekly-tagline-line {
+          width: clamp(15px, 5vw, 34px);
+          height: 1px;
+          flex: 0 0 auto;
+          background: linear-gradient(
+            90deg,
+            transparent,
+            rgba(229,173,67,.8)
+          );
+        }
+
+        .weekly-tagline-line:last-child {
+          transform: rotate(180deg);
         }
 
         .weekly-deals-count {
-          display: inline-block;
-          margin-top: 13px;
-          padding: 6px 9px;
-          border: 1px solid rgba(229,173,67,.35);
+          display: block;
+          width: fit-content;
+          margin: 13px auto 0;
+          padding: 6px 12px;
+          border: 1px solid rgba(229,173,67,.4);
           border-radius: 6px;
-          background: rgba(229,173,67,.09);
+          background: linear-gradient(
+            110deg,
+            rgba(229,173,67,.07),
+            rgba(229,173,67,.15),
+            rgba(229,173,67,.07)
+          );
           color: #e5ad43;
           font-size: 8px;
           font-weight: 900;
-          letter-spacing: .1em;
+          letter-spacing: .15em;
+          box-shadow: 0 0 12px rgba(229,173,67,.08);
+        }
+
+        @keyframes newYearSparkle {
+          0%, 100% {
+            opacity: .75;
+            transform: scale(.92) rotate(-8deg);
+          }
+          50% {
+            opacity: 1;
+            transform: scale(1.12) rotate(8deg);
+          }
         }
 
         .weekly-category-section {
@@ -498,7 +610,7 @@ export default function WeeklyBestDealsPage() {
           background: var(--bg-soft);
         }
 
-                .weekly-deal-card:has(.offer-ribbon) {
+        .weekly-deal-card:has(.offer-ribbon) {
           overflow: visible;
         }
 
@@ -707,7 +819,43 @@ export default function WeeklyBestDealsPage() {
 
         @media(max-width:700px) {
           .weekly-deals-main {
-            padding: 12px 13px 55px;
+            padding: 6px 13px 55px;
+          }
+
+          .weekly-deals-hero {
+            padding: 5px 0 13px;
+            margin-bottom: 17px;
+          }
+
+          .weekly-deals-title-row {
+            gap: 8px;
+            margin-top: 11px;
+          }
+
+          .weekly-deals-title-row h1 {
+            font-size: clamp(19px, 5.2vw, 27px);
+            letter-spacing: -.04em;
+          }
+
+          .weekly-deals-title-flourish {
+            font-size: 18px;
+          }
+
+          .weekly-deals-tagline {
+            gap: 7px;
+            margin-top: 8px;
+          }
+
+          .weekly-deals-hero p {
+            font-size: 10px;
+          }
+
+          .weekly-tagline-line {
+            width: 15px;
+          }
+
+          .weekly-deals-count {
+            margin-top: 11px;
           }
 
           .weekly-category-track {
@@ -764,6 +912,18 @@ export default function WeeklyBestDealsPage() {
         }
 
         @media(max-width:350px) {
+          .weekly-deals-title-row {
+            gap: 5px;
+          }
+
+          .weekly-deals-title-row h1 {
+            font-size: 18px;
+          }
+
+          .weekly-deals-title-flourish {
+            font-size: 15px;
+          }
+
           .weekly-category-track {
             gap: 5px;
           }
