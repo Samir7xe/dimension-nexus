@@ -699,8 +699,16 @@ export default function WeeklyBestDealsPage() {
           white-space: nowrap;
         }
 
+        
         .weekly-deal-card-info {
           padding: 10px 10px 12px;
+          background: linear-gradient(
+            110deg,
+            #ffbd59,
+            #f28b2c 55%,
+            #e87824
+          );
+          border-top: 1px solid rgba(255,205,130,.8);
         }
 
         .weekly-deal-card-info h2 {
@@ -708,13 +716,14 @@ export default function WeeklyBestDealsPage() {
           min-height: 20px;
           margin: 0;
           overflow: hidden;
-          color: var(--text);
+          color: #321707;
           font-size: 12px;
           font-weight: 850;
           line-height: 1.5;
           overflow-wrap: anywhere;
           -webkit-line-clamp: 2;
           -webkit-box-orient: vertical;
+          text-shadow: 0 1px 0 rgba(255,255,255,.2);
         }
 
         .weekly-deals-state {
