@@ -253,11 +253,11 @@ export default function WeeklyBestDealsPage() {
 
           <div className="weekly-deals-title-row">
             <span className="weekly-deals-title-star">★</span>
-            <h1>Weekly Best Deals</h1>
+            <h1>New Year Mega Sale</h1>
           </div>
 
           <p>
-            Discover this week's selected fashion offers.
+            Start Your Year with Something Special.
           </p>
 
           {!loading && !error && productCount > 0 && (
