@@ -16,7 +16,7 @@ export default function OfferRibbon({
       <span className="offer-ribbon-knot" />
       <span className="offer-ribbon-tag">
         <span className="offer-ribbon-hole" />
-        WEEKLY OFFER
+        Big New Year
       </span>
 
       <style>{`
